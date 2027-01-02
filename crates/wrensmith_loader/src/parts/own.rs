@@ -21,6 +21,9 @@ use bevy::reflect::{GetTypeRegistration, TypePath};
 pub(super) trait InPlaceOf: Component + Clone + GetTypeRegistration + TypePath {
     type Real: Component;
 
+    /// Whether the one of Bevy waits for a system that says when it can come. [`Waits`] marks the thing until then.
+    const COMES_LATER: bool = false;
+
     /// Makes the one of Bevy with the same values.
     fn real(&self, world: &mut World) -> Self::Real;
 
@@ -30,6 +33,10 @@ pub(super) trait InPlaceOf: Component + Clone + GetTypeRegistration + TypePath {
     /// Takes away what [`Self::finish`] did.
     fn leave(_: &mut EntityWorldMut<'_>) {}
 }
+
+/// A thing with a part of ours whose one of Bevy did not come yet.
+#[derive(Component, Debug)]
+pub(super) struct Waits;
 
 /// Adds a part, when neither Bevy nor the game has one with this name that can be read.
 pub(super) fn add<T: InPlaceOf>(app: &mut App) {
@@ -50,7 +57,7 @@ pub(super) fn add<T: InPlaceOf>(app: &mut App) {
         })
         .on_remove(|mut world: DeferredWorld<'_>, HookContext { entity, .. }| {
             if let Ok(mut entity) = world.commands().get_entity(entity) {
-                entity.try_remove::<T::Real>();
+                entity.try_remove::<(T::Real, Waits)>();
                 entity.queue_silenced(|mut thing: EntityWorldMut<'_>| T::leave(&mut thing));
             }
         });
@@ -73,6 +80,10 @@ fn bring<T: InPlaceOf>(world: &mut World, entity: Entity) {
     let Some(ours) = world.get::<T>(entity).cloned() else {
         return;
     };
+    if T::COMES_LATER && world.get::<T::Real>(entity).is_none() {
+        world.entity_mut(entity).insert(Waits);
+        return;
+    }
     let real = ours.real(world);
     if let Ok(mut entity) = world.get_entity_mut(entity) {
         entity.insert(real);
@@ -89,7 +100,7 @@ fn bring<T: InPlaceOf>(world: &mut World, entity: Entity) {
     feature = "pan_camera",
 ))]
 macro_rules! in_place_of {
-    ($real:path $(=> $right:expr)?, $(#[$about:meta])* $vis:vis struct $name:ident { $($(#[$of_field:meta])* $field:ident: $kind:ty,)* }) => {
+    ($real:path $(; later = $later:literal)? $(=> $right:expr)?, $(#[$about:meta])* $vis:vis struct $name:ident { $($(#[$of_field:meta])* $field:ident: $kind:ty,)* }) => {
         #[derive(Clone, bevy::ecs::component::Component, Debug, bevy::reflect::Reflect)]
         #[reflect(Component, Default, Clone, no_auto_register)]
         $(#[$about])*
@@ -106,6 +117,7 @@ macro_rules! in_place_of {
 
         impl $crate::parts::own::InPlaceOf for $name {
             type Real = $real;
+            $(const COMES_LATER: bool = $later;)?
 
             fn real(&self, _: &mut bevy::ecs::world::World) -> Self::Real {
                 let ours = self.clone();

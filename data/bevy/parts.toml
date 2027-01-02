@@ -28,7 +28,8 @@
 # choose: the values that a person has to give before the part is added, because Bevy has no start value for them
 # start: what the app gives the other values then, as Bevy writes it
 # first: the path of a value, our name for it, and its unit. The other values show after
-#        "more", with the name from Bevy.
+#        "more", with the name from Bevy. The field shows degrees for "deg", hundredths for "%" and kilometres for
+#        "km", and the file keeps what Bevy has. "rgb" names three numbers after the colours
 #
 # `cargo run --manifest-path tools/bevy-values/Cargo.toml -- check` holds this file against Bevy.
 
@@ -1259,9 +1260,9 @@ read = "own"
 loader = ["bevy_light"]
 first = [
     ["medium", "Air"],
-    ["inner_radius", "Size of the planet", "m"],
-    ["outer_radius", "Air until", "m"],
-    ["ground_albedo", "Colour of the ground"],
+    ["inner_radius", "Planet", "km"],
+    ["outer_radius", "Air until", "km"],
+    ["ground_albedo", "Ground", "rgb"],
 ]
 
 [part."bevy_light::directional_light::SunDisk"]
@@ -1281,7 +1282,7 @@ name = "Light from the real sky"
 says = "Lets the sky of real air light the scene and show in shiny things."
 group = "light"
 use = "add"
-before = "Give the same camera \"Quality of the real sky\", and the scene a \"Sky of real air\". The camera has to be switched on from the start, because Bevy ends the whole game otherwise."
+before = "Give the same camera \"Quality of the real sky\", and the scene a \"Sky of real air\". A camera that has a light from pictures already keeps that one."
 on = "camera"
 read = "own"
 loader = ["bevy_light"]

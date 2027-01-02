@@ -3,25 +3,69 @@
 
 //! The sky of real air.
 
-use bevy::app::App;
+use bevy::app::{App, PostUpdate};
 use bevy::asset::{Assets, Handle};
+use bevy::camera::{Camera, Camera3d};
 use bevy::ecs::component::Component;
+use bevy::ecs::entity::Entity;
+use bevy::ecs::query::{With, Without};
 use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::resource::Resource;
+use bevy::ecs::system::{Commands, Query};
 use bevy::ecs::world::{EntityWorldMut, World};
-use bevy::light::{DirectionalLight, atmosphere::ScatteringMedium};
+use bevy::light::atmosphere::ScatteringMedium;
+use bevy::light::{DirectionalLight, EnvironmentMapLight, GeneratedEnvironmentMapLight};
 use bevy::math::{UVec2, Vec3};
 use bevy::reflect::Reflect;
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::transform::components::GlobalTransform;
 
-use super::own::{InPlaceOf, add, in_place_of};
+use super::own::{InPlaceOf, Waits, add, in_place_of};
 use crate::place::{forget_usual_place, stand_as_usual};
 
 pub(super) fn add_to(app: &mut App) {
     add::<Atmosphere>(app);
     add::<SunDisk>(app);
     add::<AtmosphereEnvironmentMapLight>(app);
+    app.add_systems(PostUpdate, bring_the_light);
+}
+
+/// A camera that shows a sky. Without the feature for it, no file can say that a camera does.
+#[cfg(feature = "bevy_pbr")]
+type ShowsTheSky = (With<Camera3d>, With<bevy::pbr::AtmosphereSettings>);
+#[cfg(not(feature = "bevy_pbr"))]
+type ShowsTheSky = With<Camera3d>;
+
+/// What can get the light of the sky. Bevy would draw it into the pictures of a light that the thing has already, and
+/// the graphics card refuses that.
+type Unlit = (
+    With<Waits>,
+    Without<EnvironmentMapLight>,
+    Without<GeneratedEnvironmentMapLight>,
+);
+
+/// Brings the light of the sky when a camera draws that sky. Bevy 0.20.1 ends the game for a light before that.
+fn bring_the_light(
+    waiting: Query<'_, '_, Entity, Unlit>,
+    cameras: Query<'_, '_, &Camera, ShowsTheSky>,
+    mut commands: Commands<'_, '_>,
+) {
+    let draws = |camera: &Camera| {
+        let size = camera.physical_target_size();
+        camera.is_active && size.is_some_and(|size| size.min_element() > 0)
+    };
+    if waiting.is_empty() || !cameras.iter().any(draws) {
+        return;
+    }
+    for thing in waiting {
+        commands.queue(move |world: &mut World| {
+            let Some(ours) = world.get::<AtmosphereEnvironmentMapLight>(thing).cloned() else {
+                return;
+            };
+            let real = ours.real(world);
+            world.entity_mut(thing).insert(real).remove::<Waits>();
+        });
+    }
 }
 
 /// The air of one planet, whose middle is where the thing stands.
@@ -125,8 +169,9 @@ impl AtmosphereEnvironmentMapLight {
 }
 
 in_place_of! {
-    bevy::light::AtmosphereEnvironmentMapLight => |mut real: bevy::light::AtmosphereEnvironmentMapLight| {
-        real.size = real.size.min(UVec2::splat(LARGEST));
+    bevy::light::AtmosphereEnvironmentMapLight; later = true => |mut real: bevy::light::AtmosphereEnvironmentMapLight| {
+        // The graphics card takes only a square, and Bevy ends the game for anything else.
+        real.size = UVec2::splat(real.size.max_element().min(LARGEST));
         real
     },
     /// Lets the sky light the scene, for a camera or for a `LightProbe`.
@@ -137,7 +182,28 @@ in_place_of! {
         /// Whether it also lights meshes that have a lightmap.
         affects_lightmapped_mesh_diffuse: bool,
         /// The size of each side of the picture of the sky. Bevy takes the next power of two, such as 128,
-        /// and it gets no larger than 4096.
+        /// and it gets no larger than 4096. The picture is a square, so the larger of the two counts.
         size: UVec2,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::world::World;
+    use bevy::math::UVec2;
+
+    use super::AtmosphereEnvironmentMapLight;
+
+    #[test]
+    fn a_picture_of_the_sky_is_a_square_that_the_graphics_card_takes() {
+        for (x, y, side) in [(256, 128, 256), (64, 64, 64), (3_000_000_000, 128, 4096)] {
+            let size = UVec2::new(x, y);
+            let ours = AtmosphereEnvironmentMapLight {
+                size,
+                ..AtmosphereEnvironmentMapLight::default()
+            };
+            let real = ours.in_bevy(&mut World::new());
+            assert_eq!(real.size, UVec2::splat(side), "{size}");
+        }
     }
 }

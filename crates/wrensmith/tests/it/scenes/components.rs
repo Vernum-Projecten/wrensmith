@@ -424,19 +424,62 @@ fn a_sky_comes_as_a_whole_and_there_is_one(cx: &mut TestAppContext) {
     assert_eq!(fs::read_to_string(&game).unwrap(), after);
 }
 
-/// The thing is the middle of the planet, so one with a place of its own cannot be it.
-#[gpui_kit::test]
-fn a_thing_that_stands_in_the_scene_gets_no_sky(cx: &mut TestAppContext) {
-    let post = "#Post\nbevy_transform::components::transform::Transform\n";
-    let (_desk, file, window) = select_in(post, cx);
+/// Chooses the sky in the window "Add component".
+fn add_the_sky(window: AnyWindowHandle, cx: &mut TestAppContext) {
     act(window, "scene::AddComponent", cx);
     wait_id("add-component", cx);
     type_keys("atmosphere", window, cx);
     wait_words("Sky of real air", cx);
     press(window, "enter", cx);
+}
+
+/// The sky is the middle of the planet. A light brings a place of its own that stands in no file.
+#[gpui_kit::test]
+fn a_thing_that_stands_in_the_scene_gets_no_sky(cx: &mut TestAppContext) {
+    let post = "#Post\nbevy_light::point_light::PointLight\n";
+    let (_desk, file, window) = select_in(post, cx);
+    add_the_sky(window, cx);
+    wait_words("No camera shows the sky yet", cx);
     let text = save(&file, window, cx);
-    assert!(text.starts_with(post), "{text}");
-    assert!(text.contains(&format!("#Sky {SKY}")), "{text}");
+    assert!(text.starts_with(&format!("{post}--\n#Sky {SKY}")), "{text}");
+}
+
+#[gpui_kit::test]
+fn a_sky_in_another_scene_is_the_only_one(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["valued.bsn"]);
+    let file = folder.join("assets/valued.bsn");
+    write(&folder.join("assets/air.bsn"), &format!("#Air\n{SKY}\n")).unwrap();
+    write(&folder.join("assets/world.bsn"), "#World\n:\"air.bsn\"\n").unwrap();
+    write(&file, &format!("{LAMP}--\n#Around\n:\"world.bsn\"\n")).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    go_on_in("valued.bsn", window, cx);
+    add_the_sky(window, cx);
+    wait_words("It is in another scene that stands in this one", cx);
+    let text = save(&file, window, cx);
+    assert!(!text.contains(SKY), "{text}");
+    assert_eq!(text.matches(SKY_ON_CAMERA).count(), 2, "{text}");
+}
+
+/// A thing that becomes a camera shows the sky that the scene has, in the same step.
+#[gpui_kit::test]
+fn a_component_that_makes_a_camera_brings_what_the_sky_needs(cx: &mut TestAppContext) {
+    let weapon = "bevy_camera::components::Camera3d\nbevy_camera::camera::Camera { order: 1 }";
+    let before = format!("#Post\n--\n#Sky\n{SKY}\n--\n#Weapon\n{weapon}\n");
+    let (_desk, file, window) = select_in(&before, cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("camera3d", window, cx);
+    wait_words("Camera for 3D", cx);
+    press(window, "enter", cx);
+    let text = save(&file, window, cx);
+    assert!(text.contains(weapon), "{text}");
+    let post = text.split("--").next().unwrap();
+    assert_eq!(post.matches(SKY_ON_CAMERA).count(), 1, "{text}");
+    assert_eq!(text.matches(SKY_ON_CAMERA).count(), 1, "{text}");
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    assert_eq!(save(&file, window, cx), before);
 }
 
 #[gpui_kit::test]

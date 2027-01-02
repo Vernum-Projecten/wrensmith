@@ -6,24 +6,39 @@
 //! In a game, the camera has to ask for the sky and for its light. The cameras of a scene never draw here, so the
 //! camera of the view asks in the same way as the first one of the scene does.
 
-use bevy::app::{App, Update};
+use bevy::app::{App, PostUpdate};
+use bevy::camera::visibility::VisibilitySystems;
 use bevy::camera::{Camera, Camera3d, Hdr};
 use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
-use bevy::ecs::query::With;
+use bevy::ecs::hierarchy::ChildOf;
+use bevy::ecs::query::{Has, With, Without};
+use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::system::{Commands, Query};
-use bevy::light::{Atmosphere, AtmosphereEnvironmentMapLight};
+use bevy::light::{
+    Atmosphere, AtmosphereEnvironmentMapLight, EnvironmentMapLight, GeneratedEnvironmentMapLight,
+};
 use bevy::math::{UVec2, UVec3};
 use bevy::pbr::AtmosphereSettings;
 use bevy::reflect::PartialReflect;
 
 use super::Shown;
 use crate::pace::Redraw;
+use crate::scene::ShownScene;
+use crate::select::HiddenOrLocked;
 use crate::view::ViewCamera;
 
+/// The most for each side of the picture that lights the scene. A game can have 4096, which takes 805 MB for one of
+/// the pictures that Bevy makes of it.
+const LARGEST_LIGHT: u32 = 512;
+
 pub(super) fn add_to(app: &mut App) {
-    app.add_systems(Update, show);
+    // What is hidden is known by then.
+    app.add_systems(
+        PostUpdate,
+        show.after(VisibilitySystems::VisibilityPropagate),
+    );
 }
 
 /// How a camera of the scene shows the sky in the game.
@@ -41,10 +56,29 @@ type Eye = (
     Option<&'static AtmosphereEnvironmentMapLight>,
 );
 
+/// A camera of the scene, and how it shows the sky.
+type InGame = (
+    Entity,
+    &'static Camera,
+    &'static SkyInGame,
+    Option<&'static SkyLightInGame>,
+    // A light from pictures stays in the game, and the sky lights nothing for that camera.
+    Has<EnvironmentMapLight>,
+    Has<GeneratedEnvironmentMapLight>,
+);
+
+/// What the view shows of the sky.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each one is another piece of the world"
+)]
 fn show(
     shown: Res<Shown>,
-    skies: Query<(), With<Atmosphere>>,
-    in_game: Query<(Entity, &Camera, &SkyInGame, Option<&SkyLightInGame>)>,
+    scene: Res<ShownScene>,
+    apart: Res<HiddenOrLocked>,
+    skies: Query<Entity, With<Atmosphere>>,
+    in_game: Query<InGame, Without<ViewCamera>>,
+    parents: Query<&ChildOf>,
     views: Query<Eye, (With<ViewCamera>, With<Camera3d>)>,
     mut redraw: ResMut<Redraw>,
     mut commands: Commands,
@@ -52,43 +86,38 @@ fn show(
     let Ok((view, camera, settings, light)) = views.single() else {
         return;
     };
+    let mut seen = skies.iter().filter(|sky| !apart.is_hidden(*sky));
     // Bevy panics for the light of a sky before a camera drew a sky.
-    let is_wanted = shown.sky && camera.is_active && !skies.is_empty();
-    let first = in_game
-        .iter()
-        .min_by_key(|(thing, camera, ..)| (camera.order, *thing));
+    let is_wanted = shown.sky && camera.is_active && seen.next().is_some();
+    // The one that the view begins at, as in `first_stand`.
+    let first = in_game.iter().min_by_key(|(entity, camera, ..)| {
+        let thing = scene.thing_of(*entity, &parents);
+        (!camera.is_active, camera.order, thing, *entity)
+    });
     // Without a camera that asks for it, the view shows the sky that "Add" would give it.
     let (wanted, wanted_light) = match first {
         _ if !is_wanted => (None, None),
-        Some((_, _, sky, light)) => (Some(within_reach(&sky.0)), light.map(|it| it.0.clone())),
+        Some((_, _, sky, light, has_own, makes_own)) => (
+            Some(within_reach(&sky.0)),
+            light
+                .filter(|_| !has_own && !makes_own)
+                .map(|light| light_within_reach(&light.0)),
+        ),
         None => (
             Some(AtmosphereSettings::default()),
             Some(AtmosphereEnvironmentMapLight::default()),
         ),
     };
-    if !is_same(settings, wanted.as_ref()) {
+    let is_new = !is_same(settings, wanted.as_ref());
+    if is_new {
         redraw.ask();
         match wanted {
             Some(wanted) => commands.entity(view).insert(wanted),
             None => commands.entity(view).remove::<(AtmosphereSettings, Hdr)>(),
         };
     }
-    let light_is_same = match (light, wanted_light.as_ref()) {
-        (Some(now), Some(wanted)) => {
-            (
-                now.intensity.to_bits(),
-                now.size,
-                now.affects_lightmapped_mesh_diffuse,
-            ) == (
-                wanted.intensity.to_bits(),
-                wanted.size,
-                wanted.affects_lightmapped_mesh_diffuse,
-            )
-        }
-        (None, None) => true,
-        _ => false,
-    };
-    if !light_is_same {
+    // The light keeps the pictures of the sky from when it came, and those are other ones now.
+    if is_new || !is_same_light(light, wanted_light.as_ref()) {
         redraw.ask();
         match wanted_light {
             Some(wanted) => commands.entity(view).insert(wanted),
@@ -96,6 +125,28 @@ fn show(
                 .entity(view)
                 .remove::<AtmosphereEnvironmentMapLight>(),
         };
+    }
+}
+
+fn is_same_light(
+    now: Option<&AtmosphereEnvironmentMapLight>,
+    wanted: Option<&AtmosphereEnvironmentMapLight>,
+) -> bool {
+    let values = |light: &AtmosphereEnvironmentMapLight| {
+        (
+            light.intensity.to_bits(),
+            light.size,
+            light.affects_lightmapped_mesh_diffuse,
+        )
+    };
+    now.map(values) == wanted.map(values)
+}
+
+/// Keeps the picture of the sky in a size that every graphics card has room for.
+fn light_within_reach(light: &AtmosphereEnvironmentMapLight) -> AtmosphereEnvironmentMapLight {
+    AtmosphereEnvironmentMapLight {
+        size: light.size.min(UVec2::splat(LARGEST_LIGHT)),
+        ..light.clone()
     }
 }
 
@@ -126,5 +177,31 @@ fn within_reach(settings: &AtmosphereSettings) -> AtmosphereSettings {
         aerial_view_lut_max_distance: settings.aerial_view_lut_max_distance,
         sky_max_samples: steps(settings.sky_max_samples),
         rendering_method: settings.rendering_method,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slip_of_the_hand_stays_within_reach_of_the_graphics_card() {
+        let settings = AtmosphereSettings {
+            sky_view_lut_size: UVec2::new(0, 3_000_000_000),
+            aerial_view_lut_size: UVec3::splat(3_000_000_000),
+            sky_max_samples: 0,
+            ..AtmosphereSettings::default()
+        };
+        let now = within_reach(&settings);
+        assert_eq!(now.sky_view_lut_size, UVec2::new(1, 1024));
+        assert_eq!(now.aerial_view_lut_size, UVec3::splat(128));
+        assert_eq!(now.sky_max_samples, 1);
+        let usual = AtmosphereSettings::default();
+        assert!(is_same(Some(&within_reach(&usual)), Some(&usual)));
+        let light = AtmosphereEnvironmentMapLight {
+            size: UVec2::splat(4096),
+            ..AtmosphereEnvironmentMapLight::default()
+        };
+        assert_eq!(light_within_reach(&light).size, UVec2::splat(512));
     }
 }

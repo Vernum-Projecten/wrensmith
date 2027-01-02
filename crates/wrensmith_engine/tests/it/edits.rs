@@ -159,8 +159,10 @@ fn the_view_shows_the_sky_of_the_scene() -> Outcome {
     let sun = format!(
         "#Sun bevy_light::directional_light::DirectionalLight {TRANSFORM} {{ rotation: glam::Quat {{ x: -0.5, w: 0.8660254 }} }}"
     );
+    // The graphics card refuses a light whose sides differ.
     let camera = "#Camera bevy_camera::components::Camera3d \
-        bevy_pbr::atmosphere::AtmosphereSettings bevy_light::probe::AtmosphereEnvironmentMapLight";
+        bevy_pbr::atmosphere::AtmosphereSettings bevy_light::probe::AtmosphereEnvironmentMapLight \
+        { size: glam::UVec2 { x: 256, y: 128 } }";
     let app = App::with(&format!("{sky} -- {sun} -- {camera}"))?;
     let drawing = app.draws()?;
     // Above the horizon, and away from the grid.

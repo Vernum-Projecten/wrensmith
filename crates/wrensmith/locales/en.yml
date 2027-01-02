@@ -1327,6 +1327,10 @@ things:
 inspector:
   reading: "Reading the values…"
   name: "Name of the thing"
+  # The three numbers of a colour. The field shows the first letter in English, and a screen reader says the word.
+  red: "Red"
+  green: "Green"
+  blue: "Blue"
   no_name: "This thing has no name."
   no_scene:
     title: "No scene is open"
@@ -1377,10 +1381,12 @@ inspector:
     no_number: "This has to be a number, such as 1.5."
     no_whole_number: "This has to be a whole number, such as 3."
   # Why a person can read a value and not change it.
+  air_of_earth: "Of the earth"
   locked:
     # A material has more than a colour, such as its shine and its pictures.
     material: "This material belongs to a model or to the game, so it stays as it is here."
     no_field: "You can see this value here. To change it, use the file of the scene."
+    air: "Bevy has no file for another air, so only the code of a game can change it."
     list: "A scene file has no way to write a list, so you can only see how long it is."
     colour: "This colour is brighter than white or of a kind that the colour field does not have. To change it, use the file of the scene."
     no_text: "Bevy has no way to write this value in a file."
@@ -1522,9 +1528,14 @@ add_component:
     code: "Your game needs this too. Add it to your own code."
   # The sky is one thing for the whole scene, also when a person wanted to give it to another thing.
   sky:
-    comes: "The sky is a thing of its own for the whole scene. Each 3D camera shows it, and the sun of the scene lights it. A scene without a sun gets one."
+    comes: "The sky is a thing of its own for the whole scene. The 3D cameras of this scene show it, and the sun lights it. A scene without a sun gets one."
     is_there: "This scene has a sky already"
-    is_selected: "A scene has one sky. It is selected now, and each camera shows it."
+    # The sky is there already, and the cameras or the game still need something for it.
+    needs: "The sky of this scene needs this to show in the game."
+    is_selected: "A scene has one sky. It is selected now."
+    is_inside: "It is in another scene that stands in this one. A scene has one sky, so no second one comes."
+    not_seen: "No camera shows the sky yet"
+    no_camera: "No 3D camera of this scene shows it in the game. Add one here. In a camera of another scene, add \"Quality of the real sky\"."
   # The line in Cargo.toml that belongs to a component.
   manifest:
     title: "Cargo.toml stays as it is"

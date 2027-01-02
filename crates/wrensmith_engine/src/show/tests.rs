@@ -5,19 +5,22 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy::app::First;
-use bevy::asset::Assets;
+use bevy::asset::{AssetId, Assets};
 use bevy::camera::{Camera, OrthographicProjection, Projection};
 use bevy::color::color_difference::EuclideanDistance as _;
 use bevy::color::{Color, ColorToComponents as _, LinearRgba, Oklaba};
 use bevy::ecs::query::With;
 use bevy::ecs::world::World;
-use bevy::math::{Mat3, Vec3};
+use bevy::image::Image;
+use bevy::light::GeneratedEnvironmentMapLight;
+use bevy::math::{Mat3, UVec2, Vec3};
 use bevy::mesh::Mesh3d;
-use bevy::pbr::StandardMaterial;
 use bevy::pbr::wireframe::WireframeConfig;
+use bevy::pbr::{AtmosphereSettings, StandardMaterial};
 use bevy::render::RenderApp;
 use bevy::transform::components::Transform;
-use wrensmith_link::message::{HelperKind, Refusal, Shading, ViewChange};
+use wrensmith_link::message::{HelperKind, HideAndLock, Refusal, Shading, ThingNumber, ViewChange};
+use wrensmith_scene::Edit;
 
 use super::sample::{Samples, go_on};
 use super::{AXES, Shown};
@@ -25,6 +28,7 @@ use crate::desk;
 use crate::pace::tests::round;
 use crate::questions::change_view;
 use crate::scene::Files;
+use crate::select::HiddenOrLocked;
 use crate::tools::table::{Held, Table, camera, thing};
 use crate::tools::{darker, lighter};
 use crate::view::ViewCamera;
@@ -241,4 +245,111 @@ fn a_sample_waits_for_every_file_of_the_scene() {
     waits.store(false, Ordering::Relaxed);
     table.rounds(1);
     assert!(draws_samples(&table));
+}
+
+const SETTINGS: &str = "bevy_pbr::atmosphere::AtmosphereSettings";
+const SKY_LIGHT: &str = "bevy_light::probe::AtmosphereEnvironmentMapLight";
+
+/// A camera of the scene that shows a sky which ends at this many metres, and draws in this order.
+fn camera_with_a_sky(name: &str, haze: u32, order: i32) -> String {
+    format!(
+        "#{name} bevy_camera::components::Camera3d bevy_camera::camera::Camera {{ order: {order} }} \
+         {SETTINGS} {{ aerial_view_lut_max_distance: {haze}.0 }} {SKY_LIGHT}"
+    )
+}
+
+/// Returns how far the haze of the view goes, when it shows a sky.
+fn haze(table: &mut Table) -> Option<f32> {
+    let world = table.app.world_mut();
+    let mut views = world.query_filtered::<&AtmosphereSettings, With<ViewCamera>>();
+    let settings = views.iter(world).next()?;
+    Some(settings.aerial_view_lut_max_distance)
+}
+
+/// Returns the picture that the light of the sky goes into. Each time that the light comes, it is another one.
+fn light(table: &mut Table) -> Option<AssetId<Image>> {
+    let world = table.app.world_mut();
+    let mut views = world.query_filtered::<&GeneratedEnvironmentMapLight, With<ViewCamera>>();
+    Some(views.iter(world).next()?.environment_map.id())
+}
+
+#[test]
+fn the_view_shows_the_sky_of_the_camera_that_it_begins_at() {
+    let sky = "#Sky bevy_light::atmosphere::Atmosphere".to_owned();
+    let things = [
+        sky,
+        camera_with_a_sky("First", 100, 0),
+        camera_with_a_sky("Second", 200, 0),
+        camera_with_a_sky("Below", 300, -1),
+    ];
+    let mut table = Table::with(&things[..3], &[]);
+    table.rest();
+    assert_eq!(haze(&mut table), Some(100.0));
+    let mut table = Table::with(&things, &[]);
+    table.rest();
+    assert_eq!(haze(&mut table), Some(300.0));
+}
+
+#[test]
+fn the_eye_in_the_tree_hides_the_sky() {
+    let sky = "#Sky bevy_light::atmosphere::Atmosphere".to_owned();
+    let mut table = Table::with(&[sky, camera_with_a_sky("Camera", 100, 0)], &[]);
+    table.rest();
+    for (is_hidden, shown) in [(true, None), (false, Some(100.0))] {
+        let sky = ThingNumber(table.thing("Sky").number());
+        let question = HideAndLock {
+            scene: table.path.clone(),
+            hidden: is_hidden.then_some(sky).into_iter().collect(),
+            locked: Vec::new(),
+        };
+        let world = table.app.world_mut();
+        world.resource_mut::<HiddenOrLocked>().set(question);
+        table.rounds(3);
+        assert_eq!(haze(&mut table), shown);
+        assert_eq!(light(&mut table).is_some(), shown.is_some());
+    }
+}
+
+/// Bevy keeps the pictures of the sky from when the light came. Without a new one the light would stand still.
+#[test]
+fn the_light_follows_a_sky_of_another_size() {
+    let sky = "#Sky bevy_light::atmosphere::Atmosphere".to_owned();
+    let mut table = Table::with(&[sky, camera_with_a_sky("Camera", 100, 0)], &[]);
+    table.rest();
+    let before = light(&mut table);
+    assert!(before.is_some());
+    table.rounds(3);
+    assert_eq!(light(&mut table), before);
+    let things = vec![table.thing("Camera")];
+    table.edits(vec![Edit::SetValue {
+        things,
+        part: SETTINGS.into(),
+        field: "sky_view_lut_size".parse().expect("a path"),
+        value: "glam::UVec2 { x: 200, y: 100 }".into(),
+    }]);
+    table.rounds(4);
+    let after = light(&mut table);
+    assert!(after.is_some() && after != before);
+}
+
+/// A camera of the scene with a light from a picture keeps that one in the game, and the sky lights nothing there.
+#[test]
+fn a_light_of_the_sky_is_a_square_and_leaves_another_light_alone() {
+    let sky = "#Sky bevy_light::atmosphere::Atmosphere".to_owned();
+    let size = "{ size: glam::UVec2 { x: 256, y: 128 } }";
+    let camera = format!("{} {size}", camera_with_a_sky("Camera", 100, 0));
+    let mut table = Table::with(&[sky, camera], &[]);
+    table.rest();
+    let picture = light(&mut table).expect("a light");
+    let pictures = table.app.world().resource::<Assets<Image>>();
+    let size = pictures.get(picture).expect("a picture").size();
+    assert_eq!(size, UVec2::splat(256));
+    let camera = table.entity(table.thing("Camera"));
+    let world = table.app.world_mut();
+    let mut views = world.query_filtered::<&GeneratedEnvironmentMapLight, With<ViewCamera>>();
+    let own = views.single(world).expect("a light").clone();
+    world.entity_mut(camera).insert(own);
+    table.rounds(3);
+    assert_eq!(light(&mut table), None);
+    assert_eq!(haze(&mut table), Some(100.0));
 }

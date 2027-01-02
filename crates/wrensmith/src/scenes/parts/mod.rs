@@ -50,8 +50,6 @@ actions!(
 /// A window with less height than this, in root sizes, has little room for words.
 const LOW: f32 = 30.;
 
-const PLACE: &str = "bevy_transform::components::transform::Transform";
-
 /// The parts that make a thing a camera.
 const CAMERAS: [&str; 2] = [
     "bevy_camera::components::Camera3d",
@@ -364,12 +362,7 @@ fn remember(kind: &'static str, cx: &App) {
 /// Goes on with a part that a person chose: asks what has to be asked, or adds it.
 fn choose(kind: &'static str, part: &'static PartName, target: Target, window: &Window, cx: &App) {
     if kind == sky::SKY {
-        // The thing is the middle of the planet, so one that stands in the scene cannot be it.
-        let on = match target.things.as_slice() {
-            [one] if !has(one, PLACE) => Some(one.thing),
-            _ => None,
-        };
-        return sky::add_to(target, on, window, cx);
+        return sky::add_to(target, window, cx);
     }
     let needs_camera = part.is_for_camera() && target.has_no_camera();
     let wanted = bevy_names::wanted(&[part]);
@@ -452,6 +445,9 @@ async fn add(adding: Adding, target: &Target, things: Vec<ThingNumber>, cx: &mut
         }
         What::Sky(edits) => edits.clone(),
     };
+    if edits.is_empty() {
+        return;
+    }
     let edit = EditScene {
         scene: target.scene.clone(),
         command: SceneCommand {
@@ -471,7 +467,7 @@ async fn add(adding: Adding, target: &Target, things: Vec<ThingNumber>, cx: &mut
     match answer {
         Ok(edited) if edited.step.is_some() => match &adding.what {
             What::Part(kind, _) => cx.update(|cx| remember(kind, cx)),
-            What::Sky(_) => sky::select_first(target, cx).await,
+            What::Sky(_) => sky::is_added(target, cx).await,
         },
         Ok(_) => {}
         Err(error) => cx.update(|cx| tell_not_changed(&error, cx)),

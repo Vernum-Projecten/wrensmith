@@ -492,7 +492,13 @@ impl Inspector {
     ) -> AnyElement {
         let fields = letters.enumerate().map(|(at, letter)| {
             let key = Key { at, ..key.clone() };
-            let name = SharedString::from(format!("{name} {letter}"));
+            let spoken = match letter.as_str() {
+                "R" => Text::new("inspector.red").into(),
+                "G" => Text::new("inspector.green").into(),
+                "B" => Text::new("inspector.blue").into(),
+                _ => SharedString::from(letter.clone()),
+            };
+            let name = SharedString::from(format!("{name} {spoken}"));
             // Only an angle says its unit, because three units beside each other take the room of the numbers.
             let unit = row.unit.as_deref().filter(|unit| *unit == "deg");
             div().flex_1().min_w(rems(NUMBER)).child(self.number(
@@ -524,9 +530,9 @@ impl Inspector {
             return div().into_any_element();
         };
         let colour = match letter.as_deref() {
-            Some("X") => cx.theme().red,
-            Some("Y") => cx.theme().green,
-            Some("Z") => cx.theme().blue,
+            Some("X" | "R") => cx.theme().red,
+            Some("Y" | "G") => cx.theme().green,
+            Some("Z" | "B") => cx.theme().blue,
             _ => cx.theme().muted_foreground,
         };
         let has_letter = letter.is_some();
@@ -659,6 +665,7 @@ fn locked(shown: &Words, why: Why, cx: &App) -> AnyElement {
     };
     let reason = match why {
         Why::NoField => Text::new("inspector.locked.no_field"),
+        Why::Air => Text::new("inspector.locked.air"),
         Why::List => Text::new("inspector.locked.list"),
         Why::Colour => Text::new("inspector.locked.colour"),
         Why::Material => Text::new("inspector.locked.material"),

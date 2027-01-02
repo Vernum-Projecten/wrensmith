@@ -7,13 +7,16 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::time::{Duration, Instant};
 
+use bevy::asset::RenderAssetUsages;
 use bevy::camera::RenderTarget;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use bevy::reflect::TypeRegistry;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
-use bevy::render::render_resource::TextureFormat;
+use bevy::render::render_resource::{
+    Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+};
 use bevy::render::settings::{RenderCreation, WgpuSettings};
 use bevy::render::{RenderApp, RenderPlugin};
 use bevy::scene::{Ready, ScenePatch, ScenePatchInstance};
@@ -327,49 +330,192 @@ fn is_lit_by_the_sky(app: &App) -> bool {
     })
 }
 
+/// A game on a graphics card with a sky and one camera, which has these parts of a file and `own` from the code.
+fn game_with_a_sky(
+    folder: &std::path::Path,
+    camera: &str,
+    own: impl FnOnce(&mut EntityWorldMut),
+) -> Result<(App, Entity), Box<dyn std::error::Error>> {
+    // The folder for temporary files is behind a link on macOS, and Bevy watches the real one.
+    let folder = folder.canonicalize()?;
+    let sky = "#Sky bevy_light::atmosphere::Atmosphere";
+    fs::write(folder.join("sky.bsn"), sky)?;
+    fs::write(folder.join("camera.bsn"), format!("#Camera {camera}"))?;
+    let mut app = game_on(default(), &folder.to_string_lossy(), |_| {});
+    let server = app.world().resource::<AssetServer>().clone();
+    let world = app.world_mut();
+    let picture = Image::new_target_texture(64, 64, TextureFormat::Rgba8UnormSrgb, None);
+    let picture = world.resource_mut::<Assets<Image>>().add(picture);
+    world.spawn(ScenePatchInstance(server.load("sky.bsn")));
+    let mut camera = world.spawn((
+        Camera3d::default(),
+        RenderTarget::Image(picture.into()),
+        ScenePatchInstance(server.load("camera.bsn")),
+    ));
+    own(&mut camera);
+    let camera = camera.id();
+    Ok((app, camera))
+}
+
+fn wait_for_the_light(app: &mut App) -> bool {
+    let begun = Instant::now();
+    while !is_lit_by_the_sky(app) && begun.elapsed() < Duration::from_secs(60) {
+        draw(app, 1);
+    }
+    draw(app, 20);
+    is_lit_by_the_sky(app)
+}
+
+/// Bevy ends a game when the graphics card refuses something.
+fn draw(app: &mut App, pictures: u32) {
+    for _ in 0..pictures {
+        app.update();
+        assert_eq!(app.should_exit(), None, "the game goes on");
+    }
+}
+
+/// Draws long enough for the shaders, without a look at the light.
+fn draw_for_a_while(app: &mut App) {
+    let begun = Instant::now();
+    while begun.elapsed() < Duration::from_secs(5) {
+        draw(app, 1);
+    }
+}
+
+const SHOWS_THE_SKY: &str = "bevy_pbr::atmosphere::AtmosphereSettings \
+    bevy_light::probe::AtmosphereEnvironmentMapLight";
+
 /// Somebody can delete the sky in the editor while the game runs and reads the file again. A camera still asks for its
 /// light then.
 #[test]
 #[ignore = "it needs a graphics card"]
 fn a_sky_can_go_and_come_back_while_the_game_runs() -> Result<(), Box<dyn std::error::Error>> {
     let folder = tempfile::tempdir()?;
-    fs::write(
-        folder.path().join("sky.bsn"),
-        "#Sky bevy_light::atmosphere::Atmosphere",
-    )?;
-    fs::write(
-        folder.path().join("camera.bsn"),
-        "#Camera bevy_pbr::atmosphere::AtmosphereSettings bevy_light::probe::AtmosphereEnvironmentMapLight",
-    )?;
-    let mut app = game_on(default(), &folder.path().to_string_lossy(), |_| {});
-    let server = app.world().resource::<AssetServer>().clone();
-    let world = app.world_mut();
-    let picture = Image::new_target_texture(64, 64, TextureFormat::Rgba8UnormSrgb, None);
-    let picture = world.resource_mut::<Assets<Image>>().add(picture);
-    world.spawn((
-        Camera3d::default(),
-        RenderTarget::Image(picture.into()),
-        ScenePatchInstance(server.load("camera.bsn")),
-    ));
+    let (mut app, _) = game_with_a_sky(folder.path(), SHOWS_THE_SKY, |_| {})?;
     for _ in 0..3 {
-        let sky = app
-            .world_mut()
-            .spawn(ScenePatchInstance(server.load("sky.bsn")))
-            .id();
-        let begun = Instant::now();
-        while !is_lit_by_the_sky(&app) && begun.elapsed() < Duration::from_secs(60) {
-            app.update();
-        }
-        assert!(is_lit_by_the_sky(&app));
-        for _ in 0..20 {
-            app.update();
-        }
+        assert!(wait_for_the_light(&mut app));
         let world = app.world_mut();
-        assert!(world.get::<bevy::light::Atmosphere>(sky).is_some());
+        let mut skies = world.query_filtered::<Entity, With<bevy::light::Atmosphere>>();
+        let sky = skies.single(world)?;
         world.despawn(sky);
-        for _ in 0..20 {
+        draw(&mut app, 20);
+        let sky = app.world().resource::<AssetServer>().load("sky.bsn");
+        app.world_mut().spawn(ScenePatchInstance(sky));
+    }
+    Ok(())
+}
+
+/// Bevy ends the game for a picture of the sky that is no square.
+#[test]
+#[ignore = "it needs a graphics card"]
+fn a_light_of_the_sky_without_equal_sides_lights_the_game() -> Result<(), Box<dyn std::error::Error>>
+{
+    let folder = tempfile::tempdir()?;
+    let camera = format!("{SHOWS_THE_SKY} {{ size: glam::UVec2 {{ x: 256, y: 128 }} }}");
+    let (mut app, _) = game_with_a_sky(folder.path(), &camera, |_| {})?;
+    assert!(wait_for_the_light(&mut app));
+    Ok(())
+}
+
+/// Bevy would draw the light of the sky into the pictures of the person, and end the game for that.
+#[test]
+#[ignore = "it needs a graphics card"]
+fn a_camera_with_a_light_of_its_own_keeps_it() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let (mut app, camera) = game_with_a_sky(folder.path(), SHOWS_THE_SKY, |camera| {
+        let mut picture = Image::new_fill(
+            Extent3d {
+                width: 32,
+                height: 32,
+                depth_or_array_layers: 6,
+            },
+            TextureDimension::D2,
+            &[0; 8],
+            TextureFormat::Rgba16Float,
+            RenderAssetUsages::all(),
+        );
+        picture.texture_view_descriptor = Some(TextureViewDescriptor {
+            dimension: Some(TextureViewDimension::Cube),
+            ..default()
+        });
+        let picture = camera.world_scope(|world| {
+            let mut pictures = world.resource_mut::<Assets<Image>>();
+            pictures.add(picture)
+        });
+        camera.insert(EnvironmentMapLight {
+            diffuse_map: picture.clone(),
+            specular_map: picture,
+            intensity: 7.5,
+            ..default()
+        });
+    })?;
+    draw_for_a_while(&mut app);
+    let light = app.world().get::<EnvironmentMapLight>(camera);
+    assert_eq!(light.map(|light| light.intensity), Some(7.5));
+    Ok(())
+}
+
+/// Bevy ends the game for the light of the sky while no camera draws.
+#[test]
+#[ignore = "it needs a graphics card"]
+fn a_camera_that_is_switched_on_later_gets_the_light_of_the_sky()
+-> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let (mut app, camera) = game_with_a_sky(folder.path(), SHOWS_THE_SKY, |camera| {
+        camera.insert(Camera {
+            is_active: false,
+            ..default()
+        });
+        // Another one draws, and shows no sky.
+        let target = camera.get::<RenderTarget>().cloned();
+        camera.world_scope(|world| {
+            world.spawn((Camera3d::default(), target.unwrap_or_default()));
+        });
+    })?;
+    draw_for_a_while(&mut app);
+    let mut camera = app
+        .world_mut()
+        .get_mut::<Camera>(camera)
+        .ok_or("a camera")?;
+    camera.is_active = true;
+    assert!(wait_for_the_light(&mut app));
+    Ok(())
+}
+
+/// Bevy gives a sky its place below the scene only once, and a file that is read again must not lose it.
+#[test]
+fn a_sky_stays_around_the_scene_when_its_file_is_read_again()
+-> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    // The folder for temporary files is behind a link on macOS, and Bevy watches the real one.
+    let file = folder.path().canonicalize()?.join("a.bsn");
+    let sky = |radius: u32| {
+        format!("#Sky bevy_light::atmosphere::Atmosphere {{ inner_radius: {radius}.0 }}")
+    };
+    fs::write(&file, sky(50))?;
+    let folder = file.parent().ok_or("a folder")?;
+    let mut app = game(&folder.to_string_lossy());
+    let scene: Handle<ScenePatch> = app.world().resource::<AssetServer>().load("a.bsn");
+    let thing = app.world_mut().spawn(ScenePatchInstance(scene)).id();
+    for radius in [50_u32, 60, 70] {
+        let begun = Instant::now();
+        let mut written = Instant::now();
+        fs::write(&file, sky(radius))?;
+        let is_there = |app: &App| {
+            let sky = app.world().get::<bevy::light::Atmosphere>(thing);
+            sky.is_some_and(|sky| sky.inner_radius == radius as f32)
+        };
+        while !is_there(&app) && begun.elapsed() < Duration::from_secs(30) {
             app.update();
+            // A busy system can lose the news of one change.
+            if written.elapsed() > Duration::from_secs(5) {
+                fs::write(&file, sky(radius))?;
+                written = Instant::now();
+            }
         }
+        (0..3).for_each(|_| app.update());
+        let place = app.world().get::<GlobalTransform>(thing).ok_or("a place")?;
+        assert_eq!(place.translation(), Vec3::Y * -(radius as f32));
     }
     Ok(())
 }
@@ -378,23 +524,22 @@ fn a_sky_can_go_and_come_back_while_the_game_runs() -> Result<(), Box<dyn std::e
 #[test]
 fn a_number_that_would_end_the_game_is_put_right() -> Result<(), Box<dyn std::error::Error>> {
     let folder = tempfile::tempdir()?;
-    let scene = "#Camera bevy_camera_controller::pan_camera::PanCamera { min_zoom: 5.0, max_zoom: 3.0 }
-        bevy_light::probe::AtmosphereEnvironmentMapLight { size: glam::UVec2 { x: 3000000000, y: 128 } }";
+    let scene =
+        "#Camera bevy_camera_controller::pan_camera::PanCamera { min_zoom: 5.0, max_zoom: 3.0 }";
     fs::write(folder.path().join("a.bsn"), scene)?;
     let mut app = game(&folder.path().to_string_lossy());
     let file: Handle<ScenePatch> = app.world().resource::<AssetServer>().load("a.bsn");
     let thing = app.world_mut().spawn(ScenePatchInstance(file)).id();
-    let size = |app: &App| {
-        let light = app
+    let pans = |app: &App| {
+        let camera = app
             .world()
-            .get::<bevy::light::AtmosphereEnvironmentMapLight>(thing);
-        light.map(|light| light.size)
+            .get::<bevy::camera_controller::pan_camera::PanCamera>(thing);
+        camera.is_some()
     };
     let begun = Instant::now();
-    while size(&app).is_none() && begun.elapsed() < Duration::from_secs(30) {
+    while !pans(&app) && begun.elapsed() < Duration::from_secs(30) {
         app.update();
     }
-    assert_eq!(size(&app), Some(UVec2::new(4096, 128)));
     let camera = app
         .world()
         .get::<bevy::camera_controller::pan_camera::PanCamera>(thing);

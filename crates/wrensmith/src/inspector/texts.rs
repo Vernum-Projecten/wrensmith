@@ -40,6 +40,8 @@ pub(super) fn of_one(unit: Option<&str>) -> f64 {
         // Bevy has angles in radians, and shares from 0 to 1.
         Some("deg") => 180. / std::f64::consts::PI,
         Some("%") => 100.,
+        // The file has metres.
+        Some("km") => 0.001,
         _ => 1.,
     }
 }
@@ -144,6 +146,10 @@ pub(super) fn number_for_person(text: &str, number: Number, of_one: f64) -> Stri
     };
     if of_one > 1. {
         return rounded(value * of_one);
+    }
+    if of_one < 1. {
+        // To the millimetre.
+        return (((value * of_one * 1e6).round() / 1e6) + 0.).to_string();
     }
     if value.abs() < LEFT_OVER {
         return "0".to_owned();
@@ -360,9 +366,14 @@ mod tests {
 
     #[test]
     fn a_unit_has_numbers_for_people() {
-        for (unit, typed, in_file) in [("deg", "60", "1.0471976"), ("%", "20", "0.2")] {
+        for (unit, typed, in_file) in [
+            ("deg", "60", "1.0471976"),
+            ("%", "20", "0.2"),
+            ("km", "6360", "6360000.0"),
+            ("km", "0.0125", "12.5"),
+        ] {
             let of_one = of_one(Some(unit));
-            let share = limits("0.0", "1.5");
+            let share = limits("0.0", if unit == "km" { "1e9" } else { "1.5" });
             let file = number_for_file(typed, Number::Single, of_one, &share).unwrap();
             assert_eq!(file, in_file);
             assert_eq!(number_for_person(&file, Number::Single, of_one), typed);

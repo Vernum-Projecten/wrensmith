@@ -864,10 +864,15 @@ These rules hold for every component:
   with values for you stand in groups below it. Those that Bevy keeps for itself share one
   closed line at the end.
 - **The sky:** "Sky" in "Add something" is one step for the whole sky. It adds the sky as a thing of its own, a sun
-  when the scene has none, and what each 3D camera needs to show it. A camera that comes later gets that too. A scene
-  has one sky: adding another one selects the first, and gives the cameras what they miss. The component "Sky of real
-  air" does the same, because a thing that stands in the scene cannot be the middle of a planet. The 3D view shows the
-  sky as the game does, and "Sky" in its menu "Show" hides it there.
+  when the scene has none, and what each 3D camera needs to show it. A camera that comes later gets that too. Two kinds
+  of cameras keep what they have: one that draws on top of another gets no sky, because that would hide the picture
+  below, and one with a light from pictures keeps that light. A scene has one sky: adding another one selects the
+  first, and gives the cameras what they miss. A sky in another scene that stands in this one counts too, and the app
+  says so. It also says when no camera shows the sky. The component "Sky of real air" does the same as "Sky", because
+  each thing that stands in the scene would put the middle of the planet there. The 3D view shows the sky as the game
+  does. "Sky" in its menu "Show" hides it there, and so does the eye of the sky in the tree.
+- **Large lengths** of a planet are in kilometres, and the file keeps metres. The ground of the sky is a colour that Bevy
+  keeps as three numbers from 0 to 1, so its fields are R, G and B, and a screen reader says the words.
 - **Whole scene:** values that belong to the whole scene, such as the background colour, show
   when you select the scene in the tree. Bevy calls them resources.
 - **Not listed by Bevy:** Bevy leaves 219 of its components out of its own list. The useful ones

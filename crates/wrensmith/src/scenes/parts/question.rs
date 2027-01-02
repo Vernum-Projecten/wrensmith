@@ -20,6 +20,7 @@ use gpui_kit::{
     ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use semver::Version;
+use wrensmith_link::message::SceneEdit;
 use wrensmith_project::features::ByHand;
 
 use super::manifest::Needs;
@@ -186,7 +187,17 @@ fn ask_for_the_library(
 fn parts(adding: &Adding, target: &Target, camera: Option<Div>, cx: &App) -> Vec<AnyElement> {
     let changes = features(adding, cx);
     let What::Part(kind, part) = adding.what else {
-        let words = text("sky", Text::new("add_component.sky.comes"));
+        let words = match &adding.what {
+            What::Sky(edits)
+                if edits
+                    .iter()
+                    .any(|edit| matches!(edit, SceneEdit::Add { .. })) =>
+            {
+                Text::new("add_component.sky.comes")
+            }
+            _ => Text::new("add_component.sky.needs"),
+        };
+        let words = text("sky", words);
         return in_room([Some(v_flex().child(words)), changes]);
     };
     let who_not = target.who_not(kind, part);

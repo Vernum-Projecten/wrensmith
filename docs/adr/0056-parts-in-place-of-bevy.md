@@ -30,10 +30,15 @@ add them without code. On 30 December 2026 the newest Bevy
    the scene would stop ours. It also ends the program for `OrderIndependentTransparencySettings` on a camera with
    smooth edges, and for `AtmosphereEnvironmentMapLight` while no camera draws a sky. A camera of the scene never draws
    in the view, so `AtmosphereSettings` stays out too. The inspector shows the values from the scene. The camera of the
-   view takes the values of the sky and its light from the first camera of the scene that has them, so the view shows
-   the sky of the game (added on 2027-01-02, #456).
-8. **Ours puts a number right that would end the game.** The picture of the sky gets no larger than 4096, and the
-   farthest zoom of a `PanCamera` is never nearer than the nearest one. The file keeps what the person wrote.
+   view takes the values of the sky and its light from the camera of the scene that has them and draws first, so the
+   view shows the sky of the game (added on 2027-01-02, #456).
+8. **Ours puts a number right that would end the game.** The picture of the sky is a square and gets no larger than
+   4096, and the farthest zoom of a `PanCamera` is never nearer than the nearest one. The file keeps what the person
+   wrote. In the view the picture gets no larger than 512, because one of 4096 takes 805 MB.
+9. **The light of the sky comes when a camera draws a sky.** Bevy 0.20.1 ends the game for an
+   `AtmosphereEnvironmentMapLight` while every camera is switched off. Ours waits until one is on. It never comes to a
+   thing with a light from pictures, because Bevy would draw the sky into those pictures, and the graphics card refuses
+   that (added on 2027-01-02, #456).
 
 ## What we looked at
 
