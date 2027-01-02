@@ -5,7 +5,7 @@
 
 use gpui_kit::SharedString;
 use wrensmith_link::message::{SceneEdit, SceneText, ThingNumber};
-use wrensmith_scene::misplaced;
+use wrensmith_scene::{lacking, misplaced};
 
 use super::Target;
 use super::chosen::{Alike, Chosen};
@@ -13,9 +13,11 @@ use crate::bevy_names::{self, MATERIAL, MESH};
 use crate::language::Text;
 use crate::scenes::add as things;
 
+const FLAT_SHAPE: &str = "bevy_mesh::components::Mesh2d";
+
 /// These show nothing as they come, and a mark that goes away then would say that all is well.
 const EMPTY: [&str; 4] = [
-    "bevy_mesh::components::Mesh2d",
+    FLAT_SHAPE,
     "bevy_mesh::skinning::SkinnedMesh",
     "bevy_sprite::text2d::Text2d",
     "bevy_ui::widget::text::Text",
@@ -29,6 +31,8 @@ pub(super) struct Missing {
     counts: [usize; 2],
     /// The parts that are missing, in the order in which they come, each with the things that lack it.
     parts: Vec<(&'static str, Vec<ThingNumber>)>,
+    /// Whether a flat shape is as good as one with depth.
+    takes_flat: bool,
 }
 
 impl Missing {
@@ -57,7 +61,14 @@ impl Missing {
                 }
             }
         }
-        (!parts.is_empty()).then_some(Self { on, counts, parts })
+        let with_flat = lacking(kind, &[kind, FLAT_SHAPE]);
+        let takes_flat = with_flat.is_none_or(|it| !it.missing.contains(&MESH));
+        (!parts.is_empty()).then_some(Self {
+            on,
+            counts,
+            parts,
+            takes_flat,
+        })
     }
 
     /// Says what the part belongs on.
@@ -73,7 +84,10 @@ impl Missing {
     /// Returns our names of what comes, or of what a person can add first.
     pub(super) fn names(&self, target: &Target) -> Option<String> {
         let comes = self.can_come(target);
-        let parts = self.parts.iter().map(|(part, _)| *part);
+        let parts = self.parts.iter().map(|(part, _)| match *part {
+            MESH if self.takes_flat && target.chosen.is_flat => FLAT_SHAPE,
+            part => part,
+        });
         let parts = parts.filter(|part| comes || target.can_add(part));
         let names = parts.map(|part| match bevy_names::part(part) {
             _ if comes && part == MESH => Text::new("add_component.ask.cube").into(),
