@@ -45,7 +45,8 @@ use std::time::{Duration, Instant};
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
-    CameraPlace, Input, InputNumber, PathInProject, Refusal, ThingNumber, ViewSize, WhyUnseen,
+    CameraMove, CameraPlace, Input, InputNumber, PathInProject, Refusal, ThingNumber, ViewSize,
+    WhyUnseen,
 };
 use wrensmith_project::look::Game;
 use wrensmith_project::scenes::HiddenOrLocked;
@@ -95,8 +96,8 @@ pub(crate) struct Engine {
     places: BTreeMap<PathInProject, CameraPlace>,
     /// The scenes that the engine of now looks at from there.
     placed: BTreeSet<PathInProject>,
-    /// When a key moved the camera last, and in which gesture.
-    moved: Option<(u64, Instant)>,
+    /// How a key moved the camera last, in which gesture, and when.
+    moved: Option<(u64, CameraMove, Instant)>,
     /// How many changes of the view the engine did not answer yet.
     changes_asked: u32,
     /// What is selected in each scene with a tab. It stays while the engine starts again.

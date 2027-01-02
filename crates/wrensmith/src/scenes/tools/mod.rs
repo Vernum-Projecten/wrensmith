@@ -263,7 +263,8 @@ pub(super) struct Over {
 /// Makes what lies over the picture: the tools where a line begins, how the view shows the scene at its end, and the
 /// mark of the axes below.
 ///
-/// The second bar is one button when both do not fit beside each other. How wide they are depends on the language, the
+/// The second bar is one button when both do not fit beside each other. The tools show their values only as long as they
+/// fit on one line, because more lines would cover the view of somebody with large text. How wide they are depends on the language, the
 /// size of the text and the steps, so they are measured.
 pub(super) fn over(
     now: Over,
@@ -273,20 +274,21 @@ pub(super) fn over(
     let (view, focus) = (view.clone(), focus.clone());
     let place = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
         let both = view.update(cx, |_, cx| {
-            let tools = over_the_picture(tools(now.tools, &focus, cx), cx);
+            let tools = over_the_picture(tools(now.tools, true, &focus, cx), cx);
             let looks = looks::bar(now.looks, now.sight, false, &focus, cx);
             [tools, over_the_picture(looks, cx)]
         });
         let natural = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
-        let widths = both.map(|bar| {
+        let [tools, looks] = both.map(|bar| {
             let mut bar = bar.into_any_element();
             bar.layout_as_root(natural, window, cx).width
         });
-        let room = scaled(2. * EDGE + BESIDE, cx);
-        let is_small = widths.into_iter().fold(room, |all, one| all + one) > bounds.size.width;
+        let wide = bounds.size.width - scaled(2. * EDGE, cx);
+        let has_words = tools <= wide;
+        let is_small = tools + scaled(BESIDE, cx) + looks > wide;
         let has_mark = bounds.size.height >= scaled(HIGH, cx);
         let mut all = view.update(cx, |_, cx| {
-            bars(&now, [is_small, has_mark], &focus, cx).into_any_element()
+            bars(&now, [has_words, is_small, has_mark], &focus, cx).into_any_element()
         });
         let space = bounds.size.map(AvailableSpace::Definite);
         all.prepaint_as_root(bounds.origin, space, window, cx);
@@ -311,12 +313,12 @@ fn row(id: &'static str, cx: &App) -> Toolbar {
 
 fn bars(
     now: &Over,
-    [is_small, has_mark]: [bool; 2],
+    [has_words, is_small, has_mark]: [bool; 3],
     focus: &FocusHandle,
     cx: &Context<SceneView>,
 ) -> impl IntoElement + use<> {
     let has_tools = now.tools.tool.is_some();
-    let tools = has_tools.then(|| over_the_picture(tools(now.tools, focus, cx), cx));
+    let tools = has_tools.then(|| over_the_picture(tools(now.tools, has_words, focus, cx), cx));
     let looks = looks::bar(now.looks, now.sight, is_small, focus, cx);
     // Without the room for both, the second one goes below the first. Between them the pointer reaches the view.
     let bars = div()
@@ -367,7 +369,7 @@ fn over_the_picture(bar: Toolbar, cx: &App) -> Div {
         .child(bar)
 }
 
-fn tools(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> Toolbar {
+fn tools(now: Tools, has_words: bool, focus: &FocusHandle, cx: &Context<SceneView>) -> Toolbar {
     let group = ToolbarGroup::new("tool")
         .label(Text::new("tools.tools"))
         .flex()
@@ -399,11 +401,13 @@ fn tools(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> Toolbar {
         group.content(marked(button, is_chosen, cx))
     });
     // In a narrow view the rest goes on in the next line.
-    snapping::buttons(now, focus, cx).into_iter().fold(
-        row("tools", cx)
-            .flex_wrap()
-            .content(group)
-            .content(axes::button(now.space, focus, cx)),
-        Toolbar::content,
-    )
+    snapping::buttons(now, has_words, focus, cx)
+        .into_iter()
+        .fold(
+            row("tools", cx)
+                .flex_wrap()
+                .content(group)
+                .content(axes::button(now.space, has_words, focus, cx)),
+            Toolbar::content,
+        )
 }

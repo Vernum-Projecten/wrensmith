@@ -204,15 +204,15 @@ impl Engine {
     }
 
     /// Returns how much of a step the camera goes now. While a key stays down, each press goes as far as the time
-    /// since the last one, so the camera moves evenly on every computer.
-    pub(crate) fn part_of_a_step(&mut self, cx: &App) -> f32 {
+    /// since the last one, so the camera moves evenly on every computer. Another key begins with a whole step.
+    pub(crate) fn part_of_a_step(&mut self, step: &CameraMove, cx: &App) -> f32 {
         let now = cx.background_executor().now();
         let Some(gesture) = self.viewing.gesture else {
             return 1.;
         };
-        let last = self.moved.replace((gesture, now));
-        let last = last.filter(|(last, _)| *last == gesture);
-        last.map_or(1., |(_, at)| {
+        let last = self.moved.replace((gesture, step.clone(), now));
+        let last = last.filter(|(last, before, _)| *last == gesture && before == step);
+        last.map_or(1., |(.., at)| {
             let between = now.saturating_duration_since(at).min(BETWEEN);
             between.as_secs_f32() / STEP.as_secs_f32()
         })

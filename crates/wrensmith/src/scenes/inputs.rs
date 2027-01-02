@@ -334,6 +334,8 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             let is_live = own.update(cx, |view, cx| {
                 let is_live = view.is_live(cx);
                 if is_live {
+                    // A press with the wheel is a flight, and no click.
+                    view.held.right_click = None;
                     view.give(Input::Wheel { by }, cx);
                 }
                 is_live

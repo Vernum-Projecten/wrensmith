@@ -270,7 +270,10 @@ pub(super) fn handle<E: InteractiveElement>(
         .filter(|(.., way)| !is_flat || !matches!(way, Way::Turn(..)))
         .fold(element, |element, (_, _, action, way)| {
             super::on(element, action.as_ref(), engine, move |engine, cx| {
-                let part = engine.part_of_a_step(cx);
+                let Some(step) = way.message(1.) else {
+                    return;
+                };
+                let part = engine.part_of_a_step(&step, cx);
                 if let Some(to) = way.message(part) {
                     engine.move_camera(to, cx);
                 }

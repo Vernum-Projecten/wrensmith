@@ -561,6 +561,18 @@ fn a_right_click_opens_the_menu_of_the_tree(cx: &mut TestAppContext) {
     person.simulate_mouse_up(middle, MouseButton::Right, none);
     cx.run_until_parked();
     assert!(!words(window, cx).iter().any(|it| it == "Put on the ground"));
+    // The wheel moves the camera, so that is no click either.
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_move(middle, None, none);
+    person.simulate_mouse_down(middle, MouseButton::Right, none);
+    person.simulate_event(ScrollEvent {
+        position: middle,
+        delta: ScrollDelta::Lines(point(0., 1.)),
+        ..Default::default()
+    });
+    person.simulate_mouse_up(middle, MouseButton::Right, none);
+    cx.run_until_parked();
+    assert!(!words(window, cx).iter().any(|it| it == "Put on the ground"));
     let mut person = VisualTestContext::from_window(window, cx);
     person.simulate_mouse_down(middle, MouseButton::Right, none);
     person.simulate_mouse_up(middle, MouseButton::Right, none);
@@ -704,6 +716,41 @@ fn a_small_view_has_one_button_for_how_it_shows_a_scene(cx: &mut TestAppContext)
     wait_words("Side of the view: Top", cx);
 }
 
+/// Somebody who needs large text has little room there.
+#[gpui_kit::test]
+fn everything_over_the_smallest_view_can_be_reached(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_words("Side of the view: Perspective", cx);
+    VisualTestContext::from_window(window, cx).simulate_resize(size(px(800.), px(500.)));
+    for percent in [100, 200] {
+        size_text(percent, &desk, window, cx);
+        let all = [
+            "select",
+            "move",
+            "turn",
+            "scale",
+            "axes",
+            "steps",
+            "angles",
+            "view-menu",
+        ];
+        for id in all {
+            wait_for(id, cx, move |window| {
+                let view = window.find("view").bounds();
+                let found = window.try_find(id).map(|found| found.bounds());
+                found.is_some_and(|it| {
+                    view.contains(&it.origin) && view.contains(&it.bottom_right())
+                })
+            });
+        }
+        wait_words("Steps for moving: 0.5 m", cx);
+        click("view-menu", cx);
+        wait_words("4 m/s", cx);
+        press(window, "escape", cx);
+        wait_without("4 m/s", cx);
+    }
+}
+
 /// Each press while a key stays down goes only as far as the time since the last one.
 #[gpui_kit::test]
 fn a_key_that_stays_down_moves_the_camera_evenly(cx: &mut TestAppContext) {
@@ -718,6 +765,10 @@ fn a_key_that_stays_down_moves_the_camera_evenly(cx: &mut TestAppContext) {
         cx.executor().advance_clock(Duration::from_secs(1));
         again("-", window, cx);
         goes(&desk, "Zoom { factor: Amount(0.91", cx);
+        // Another key does its whole step, also before the first one goes up.
+        key_down("=", window, cx);
+        goes(&desk, "Zoom { factor: Amount(1.25)", cx);
+        key_up("=", window, cx);
         key_up("-", window, cx);
     }
 }
@@ -729,11 +780,19 @@ fn a_right_click_with_an_unsteady_hand_moves_nothing(cx: &mut TestAppContext) {
     let middle = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
     let mut person = VisualTestContext::from_window(window, cx);
     person.simulate_mouse_move(middle, None, Modifiers::default());
-    for (by, is_told) in [(3., false), (6., true)] {
+    // After the wheel it is a flight, also when the hand hardly moves.
+    for (by, has_wheel, is_told) in [(3., false, false), (3., true, true), (6., false, true)] {
         let (right, none) = (MouseButton::Right, Modifiers::default());
         let before = inputs(&desk).lines().count();
         let mut person = VisualTestContext::from_window(window, cx);
         person.simulate_mouse_down(middle, right, none);
+        if has_wheel {
+            person.simulate_event(ScrollEvent {
+                position: middle,
+                delta: ScrollDelta::Lines(point(0., 1.)),
+                ..Default::default()
+            });
+        }
         person.simulate_mouse_move(middle + point(px(by), px(0.)), right, none);
         person.simulate_mouse_up(middle + point(px(by), px(0.)), right, none);
         let up = "button: Right, down: false";
@@ -753,7 +812,7 @@ fn a_right_click_with_an_unsteady_hand_moves_nothing(cx: &mut TestAppContext) {
         let moved = all.iter().skip(down.unwrap() + 1);
         let moved = moved.take_while(|line| !line.contains(up));
         let moved = moved.filter(|line| line.contains("PointerMoved")).count();
-        assert_eq!(moved > 0, is_told, "{by}: {all:?}");
+        assert_eq!(moved > 0, is_told, "{by}, {has_wheel}: {all:?}");
         press(window, "escape", cx);
     }
 }

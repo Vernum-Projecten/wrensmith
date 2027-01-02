@@ -9,7 +9,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::{
     Action, App, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, SharedString,
-    Styled, actions,
+    Styled, actions, div,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -142,7 +142,12 @@ pub(super) fn handle<E: InteractiveElement>(element: E, engine: &Entity<Engine>)
 }
 
 /// Makes the two buttons with the steps: for moving, with those for scaling in its list, and for turning.
-pub(super) fn buttons(now: Tools, focus: &FocusHandle, cx: &App) -> Vec<impl IntoElement + use<>> {
+pub(super) fn buttons(
+    now: Tools,
+    has_words: bool,
+    focus: &FocusHandle,
+    cx: &App,
+) -> Vec<impl IntoElement + use<>> {
     let words = |of, number: u16| match of {
         StepOf::Distance => Text::new("tools.metres").with(&[("count", &metres(number))]),
         _ => Text::new("tools.degrees").with(&[("count", &number.to_string())]),
@@ -165,7 +170,7 @@ pub(super) fn buttons(now: Tools, focus: &FocusHandle, cx: &App) -> Vec<impl Int
             .compact()
             .icon(icon)
             .h(scaled(28., cx))
-            .child(short)
+            .child(if has_words { short } else { div() })
             .dropdown_caret(true)
             .accessibility_label(name.clone())
             .with_tip(name)
