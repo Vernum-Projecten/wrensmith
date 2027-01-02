@@ -1666,8 +1666,8 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 - `ureq` 3.6.1 (MIT or Apache-2.0, Martin Algesten) asks GitHub and fetches the packages.
   <https://docs.rs/ureq/3.6.1/ureq/>
 - `minisign` 0.11.0 (MIT, Frank Denis) makes the keys and signatures of the tests. Its usual kind of key is
-  SLH-DSA now, and `minisign-verify` 0.2.5 in the updater only reads Ed25519. So our keys are made as
-  Ed25519.
+  SLH-DSA now. `minisign-verify` 0.3.2 reads both (2027-01-02), and 0.2.5 in the apps up
+  to 0.2.0-alpha.2 only Ed25519. So our keys are made as Ed25519.
   <https://docs.rs/minisign/0.11.0/minisign/>
 - `cargo-packager-updater` 0.2.3 (2025-07-21) checks the download with a minisign key, and
   takes the version from a JSON file without a signature.
