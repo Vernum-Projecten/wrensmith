@@ -15,7 +15,7 @@ mod options;
 mod select;
 mod unseen;
 
-pub use aims::Aims;
+pub use aims::{Aims, CameraInGame, DrawsIn};
 pub use camera::{CameraMove, CameraPlace, CameraStand, MoveCamera, ViewSide};
 pub use handles::{HandleSpace, HandleTool, MoveThings, SnapSteps, ThingMove};
 pub use number::{Amount, Position};

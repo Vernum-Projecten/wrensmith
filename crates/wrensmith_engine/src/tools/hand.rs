@@ -24,7 +24,7 @@ use bevy::window::WindowEvent;
 use wrensmith_link::message::SelectHow;
 
 use super::handles;
-use crate::gaze::{BeforeMoving, Drag, Eye, Flight, Journey, now};
+use crate::gaze::{BeforeMoving, Drag, Eye, Flight, Journey, has_no_nearer, now};
 use crate::pace::Redraw;
 use crate::select::{self, Picker};
 use crate::view::ViewCamera;
@@ -307,6 +307,9 @@ pub(crate) fn slide(world: &mut World, by: Vec2) {
 
 /// Comes nearer to a place, which stays where it is in the view.
 pub(crate) fn zoom(world: &mut World, place: Vec3, factor: f32) {
+    if has_no_nearer(world) {
+        return;
+    }
     world.resource_mut::<Journey>().stop();
     with_camera(world, |mut camera| {
         let look = camera.look().nearer(place, factor);

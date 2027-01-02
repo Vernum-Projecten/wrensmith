@@ -13,6 +13,7 @@
 //! - `snapping`: whether they go in steps, and how large
 //! - `speed`: how fast the camera flies
 //! - `steps`: the same with the keys, one step at a time
+//! - `through`: looking through a camera of the scene
 
 mod aim;
 mod axes;
@@ -24,6 +25,7 @@ mod sides;
 mod snapping;
 mod speed;
 mod steps;
+mod through;
 
 pub(crate) use aim::item as item_for;
 pub(crate) use camera::FocusOnSelection;
@@ -39,10 +41,11 @@ use gpui_kit::{
 };
 pub(crate) use ground::PutOnTheGround;
 pub(crate) use looks::Wireframe;
+pub(crate) use through::{BACK, LOOK, LookThroughCamera};
 use wrensmith_link::message::{HandleTool, ViewChange};
 
 use super::view::{KEY_CONTEXT, KEY_NAME, SceneView};
-use crate::engine::{Engine, Eye, Looks, Sight, Tools};
+use crate::engine::{Aim, Engine, Eye, Looks, Sight, Tools};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place, State};
 use crate::pieces::{Flat, WithTip};
@@ -122,6 +125,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
     ground::add_items(menus);
     aim::add_items(menus);
     looks::add_items(menus);
+    through::add_items(menus);
     sides::add_items(menus);
     speed::add_items(menus);
 }
@@ -136,6 +140,7 @@ pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
         .or_else(|| ground::why_not(action))
         .or_else(|| aim::why_not(action))
         .or_else(|| looks::why_not(action))
+        .or_else(|| through::why_not(action))
         .or_else(|| sides::why_not(action))
         .or_else(|| speed::is_one(action).then(|| Text::new("tools.why_no_side")))
 }
@@ -159,8 +164,12 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
     let sight = engine.read(cx).sight();
     let element = sides::handle(element, sight.is_none(), engine);
     let of_window = engine.read(cx);
-    let aim = of_window.scene_in_view();
-    let aim = aim.and_then(|scene| of_window.aim(scene));
+    let scene = of_window.scene_in_view();
+    let aim = scene.and_then(|scene| of_window.aim(scene));
+    let now = scene.and_then(|scene| of_window.through(scene));
+    let selected = scene.and_then(|scene| of_window.selected(scene).first().copied());
+    let camera = selected.filter(|_| aim == Some(Aim::Camera));
+    let element = through::handle(element, camera, now, engine);
     let element = aim::handle(element, aim, engine);
     let Some(now) = engine.read(cx).tools().tool else {
         return element;
@@ -216,9 +225,12 @@ pub(crate) fn follow<V: 'static>(
             let selected = engine.scene_in_view().map(|scene| engine.selected(scene));
             let has_selection = selected.is_some_and(|it| !it.is_empty());
             let now = (engine.tools(), engine.looks(), engine.sight());
-            let aim = engine.scene_in_view();
-            let aim = aim.and_then(|scene| engine.aim(scene));
-            let what = (now, has_selection, aim);
+            let scene = engine.scene_in_view();
+            let aim = scene.and_then(|scene| engine.aim(scene));
+            let camera = scene.and_then(|scene| engine.selected(scene).first().copied());
+            let camera = camera.filter(|_| aim == Some(Aim::Camera));
+            let through = scene.and_then(|scene| engine.through(scene));
+            let what = (now, has_selection, aim, camera, through);
             if last.replace(what) != Some(what) {
                 mark_items(now, window, cx);
                 cx.notify();

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use bevy::app::{App, PostUpdate};
+use bevy::camera::visibility::RenderLayers;
 use bevy::camera::{
     Camera, Camera2d, Camera3d, CameraUpdateSystems, PerspectiveProjection, Projection,
     RenderTarget,
@@ -21,7 +22,7 @@ use bevy::transform::helper::TransformHelper;
 use super::View;
 use crate::gaze::{self, Journey};
 use crate::scene::ShownScene;
-use crate::show::IsOnInGame;
+use crate::show::{IsOnInGame, LAYER, PartInGame};
 
 /// The one camera that draws the view. The cameras of the scene never draw in the editor.
 ///
@@ -72,7 +73,8 @@ pub(crate) fn look(world: &mut World, from: Stand) {
     // A way that began in another scene leads nowhere in this one.
     world.resource_mut::<Journey>().stop();
     let controls = gaze::controls(&from.lens);
-    let mut camera = world.spawn((ViewCamera, from.place, from.lens, controls));
+    let layers = RenderLayers::from_layers(&[0, LAYER]);
+    let mut camera = world.spawn((ViewCamera, from.place, from.lens, controls, layers));
     match from.kind {
         Kind::Flat => camera.insert(Camera2d),
         Kind::Deep => camera.insert(Camera3d::default()),
@@ -163,7 +165,9 @@ fn hold_back_scene_cameras(
     for (entity, mut camera) in &mut cameras {
         if camera.is_active && scene.contains(entity, &parents) {
             camera.is_active = false;
-            commands.entity(entity).insert(IsOnInGame(true));
+            // It was just made, and Bevy did not cut its part to the view yet.
+            let in_game = (IsOnInGame(true), PartInGame::of(&camera));
+            commands.entity(entity).insert(in_game);
         }
     }
 }

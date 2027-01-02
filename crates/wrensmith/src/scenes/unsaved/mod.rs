@@ -353,8 +353,8 @@ fn open(
         .detach();
 }
 
-/// Waits for what the desk of a project does not have yet: a change whose file comes first, and what the person did right
-/// behind a click. Nothing when it has everything.
+/// Waits for what the desk of a project does not have yet: a change whose file comes first, what the person did right
+/// behind a click, and a move of the camera that the view looks through. Nothing when it has everything.
 fn still_coming(
     project: &Entity<Project>,
     scenes: &Entity<OpenScenes>,
@@ -363,6 +363,9 @@ fn still_coming(
 ) -> Option<Task<()>> {
     let engine = project.read(cx).engine().clone();
     let mut all = vec![when_all_went(&engine, cx)];
+    all.extend(engine.update(cx, |engine, cx| {
+        engine.end_the_move(|scene| closes.has(scene), cx)
+    }));
     let coming = scenes.read(cx).coming().filter(|it| closes.has(&it.scene));
     all.extend(coming.map(|it| it.ends.clone()));
     all.retain(|it| !it.is_closed());

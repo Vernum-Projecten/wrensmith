@@ -49,7 +49,7 @@ pub(crate) fn not_changed(error: &DeskError) -> SharedString {
 }
 
 /// Says it in the corner, for an edit that has no place of its own on the screen.
-pub(super) fn tell_not_changed(error: &DeskError, cx: &mut App) {
+pub(crate) fn tell_not_changed(error: &DeskError, cx: &mut App) {
     // Nobody waits for it any more.
     if matches!(error, DeskError::OtherProject | DeskError::Closed) {
         return;

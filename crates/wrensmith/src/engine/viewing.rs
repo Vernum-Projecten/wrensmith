@@ -238,7 +238,8 @@ impl Engine {
 
     /// Notes from where the camera looks at a scene.
     fn note_the_place(&mut self, scene: PathInProject, state: &ViewState) {
-        if self.placed.contains(&scene) {
+        // The place of a camera is none of the person.
+        if self.placed.contains(&scene) && state.through.is_none() {
             let place = CameraPlace {
                 camera: state.camera,
                 side: state.side,
@@ -473,7 +474,7 @@ impl Engine {
     /// Returns the same for any thing.
     pub(crate) fn aim_of(&self, scene: &PathInProject, thing: ThingNumber) -> Option<Aim> {
         let aims = self.aims(scene)?;
-        if aims.cameras.contains(&thing) {
+        if aims.cameras.iter().any(|camera| camera.thing == thing) {
             Some(Aim::Camera)
         } else {
             aims.lights.contains(&thing).then_some(Aim::Light)

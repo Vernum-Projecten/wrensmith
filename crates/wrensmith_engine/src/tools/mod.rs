@@ -31,7 +31,10 @@ pub(crate) use ground::{ground_at, places_below};
 pub(crate) use hand::let_go;
 pub(crate) use handles::LAYER;
 pub(crate) use preview::{end_drag, news, note_press};
-pub(crate) use shift::{Aside, Group, Shift, place_at_view, places_in};
+pub(crate) use shift::{
+    Aside, Group, Shift, around_without_place, inner_place, outer_place, place_at_view, places_in,
+    what_differs,
+};
 
 /// It needs the part of Bevy that draws.
 pub(crate) struct ToolsPlugin;

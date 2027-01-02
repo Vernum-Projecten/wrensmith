@@ -68,10 +68,10 @@ pub use values::{
     ChoiceInfo, DescribeTypes, DescribedTypes, FieldInfo, LeftOutPart, PartFrom, PartNow,
     ReadValues, ThingValues, TypeInfo, ValueKind, ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
 };
-pub use view::{MOST_PIXELS, PixelSize, Point, ViewSize};
+pub use view::{MOST_PIXELS, PixelArea, PixelSize, Point, ViewSize};
 pub use viewing::{
-    Aims, Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool,
-    HelperKind, HideAndLock, MoveCamera, MoveThings, NamedThing, Position, ReadSelection, ReadView,
-    Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingMove, ViewChange, ViewSide,
-    ViewState, WhyUnseen,
+    Aims, Amount, CameraInGame, CameraMove, CameraPlace, CameraStand, ChangeView, DrawsIn,
+    HandleSpace, HandleTool, HelperKind, HideAndLock, MoveCamera, MoveThings, NamedThing, Position,
+    ReadSelection, ReadView, Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps,
+    ThingMove, ViewChange, ViewSide, ViewState, WhyUnseen,
 };

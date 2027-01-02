@@ -17,7 +17,10 @@ use wrensmith_link::message::{
 };
 use wrensmith_scene::ThingId;
 
-use crate::gaze::{Eye, Look, SPEEDS, Speed, UpIsDown, go, go_at_once, go_on, now, turn_of};
+use crate::gaze::{
+    Eye, Look, SPEEDS, Speed, Through, UpIsDown, go, go_at_once, go_on, has_no_nearer, leave,
+    look_through, now, turn_of,
+};
 use crate::pace::Redraw;
 use crate::scene::{self, ShownScene};
 use crate::select::{self, Bodies, HiddenOrLocked, Selected};
@@ -59,6 +62,8 @@ pub(super) fn state(world: &mut World) -> ViewState {
         state.right = position(camera.place.rotation * Vec3::X);
         state.height = Amount::new(camera.look().height).unwrap_or_default();
     }
+    let through = world.resource::<Through>().thing();
+    state.through = through.map(|thing| ThingNumber(thing.number()));
     state
 }
 
@@ -141,10 +146,23 @@ pub(crate) fn change(world: &mut World, changes: &[ViewChange]) -> Result<ViewSt
 }
 
 pub(crate) fn move_camera(world: &mut World, to: &CameraMove) -> Result<ViewState, Refusal> {
+    match to {
+        CameraMove::Through(thing) => {
+            let is_one = look_through(world, ThingId::from_number(thing.0));
+            is_one.then_some(()).ok_or(Refusal::NoSuchThing)?;
+            return Ok(state(world));
+        }
+        CameraMove::Orbit { .. } | CameraMove::Pan { .. } | CameraMove::Zoom { .. } => {}
+        // They go somewhere else, and the camera stays where it is.
+        _ => {
+            leave(world);
+        }
+    }
     let Some((look, side)) = now(world) else {
         return Ok(state(world));
     };
     match to {
+        CameraMove::Back {} => {}
         CameraMove::Selection => {
             let scene = scene::in_view(world).cloned();
             let selected = world.resource::<Selected>();
@@ -183,6 +201,9 @@ pub(crate) fn move_camera(world: &mut World, to: &CameraMove) -> Result<ViewStat
         CameraMove::Zoom { factor } => {
             if factor.get() <= 0.0 {
                 return Err(Refusal::NotUnderstood);
+            }
+            if has_no_nearer(world) {
+                return Ok(state(world));
             }
             go_on(world, look.nearer(look.target, factor.get()), side);
         }

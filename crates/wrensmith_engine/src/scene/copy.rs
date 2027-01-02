@@ -169,6 +169,7 @@ pub(crate) fn show(world: &mut World, question: ShowScene) -> Result<Loaded, Ref
         Refusal::NotUnderstood
     })?;
     tools::let_go(world);
+    gaze::leave(world);
     gaze::keep(world);
     hide(world);
     // Things can have gone while another scene was in front.
@@ -234,6 +235,7 @@ pub(crate) fn read_values(
 pub(crate) fn forget(world: &mut World, scene: &PathInProject) {
     if world.resource::<SceneCopy>().shown() == Some(scene) {
         tools::let_go(world);
+        gaze::leave(world);
         hide(world);
     }
     let mut selected = world.resource_mut::<Selected>();
@@ -251,6 +253,7 @@ pub(crate) fn forget(world: &mut World, scene: &PathInProject) {
 /// Forgets every scene, because their project closed.
 pub(crate) fn forget_all(world: &mut World) {
     tools::let_go(world);
+    gaze::leave(world);
     hide(world);
     *world.resource_mut::<Selected>() = Selected::default();
     world.resource_mut::<HiddenOrLocked>().forget_all();

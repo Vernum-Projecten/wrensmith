@@ -4,6 +4,7 @@
 //! The picture of the open scene, the camera in it, and the window that Bevy believes in.
 
 mod camera;
+mod small;
 
 use bevy::app::{App, Plugin};
 use bevy::asset::{AssetId, Assets, Handle, RenderAssetUsages};
@@ -24,6 +25,7 @@ use crate::gaze::Journey;
 use crate::input;
 use crate::tools;
 pub(crate) use camera::{Kind, Stand, ViewCamera, first_stand, look};
+use small::Small;
 
 pub(crate) struct ViewPlugin;
 
@@ -31,6 +33,7 @@ impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<View>().init_resource::<Journey>();
         camera::add_to(app);
+        small::add_to(app);
     }
 }
 
@@ -41,6 +44,7 @@ pub(crate) struct View {
     /// The same picture, when the app wants to see it.
     target: Option<ImageRenderTarget>,
     shows: InputNumber,
+    small: Small,
 }
 
 impl View {
@@ -57,6 +61,15 @@ impl View {
     /// Returns the last input that Bevy heard of.
     pub(crate) const fn shows(&self) -> InputNumber {
         self.shows
+    }
+
+    /// Returns the small picture of what the selected camera sees.
+    pub(crate) const fn small(&self) -> &Small {
+        &self.small
+    }
+
+    pub(crate) const fn small_mut(&mut self) -> &mut Small {
+        &mut self.small
     }
 
     /// Returns where the pointer of Bevy's picking is, which is the picture and not the window.
@@ -92,8 +105,10 @@ pub(crate) fn height(world: &mut World) -> f32 {
 /// It takes another format when it finds nothing, and then has to make every pipeline twice.
 pub(crate) fn prepare(world: &mut World) {
     if world.resource::<View>().picture.is_none() {
-        let picture = new_picture(world);
-        world.resource_mut::<View>().picture = Some(picture);
+        let (picture, small) = (new_picture(world), new_picture(world));
+        let mut view = world.resource_mut::<View>();
+        view.picture = Some(picture);
+        view.small.picture = Some(small);
     }
 }
 
@@ -131,6 +146,8 @@ pub(crate) fn resize(world: &mut World, size: ViewSize) {
     }
     resize_window(world, size);
     camera::follow_view(world);
+    let area = size.camera();
+    small::place(world, area.filter(|area| area.is_in(size.pixels())));
 }
 
 fn new_picture(world: &mut World) -> Handle<Image> {
@@ -139,8 +156,11 @@ fn new_picture(world: &mut World) -> Handle<Image> {
     // It exists on the graphics card only, so nothing fills or uploads it.
     let usage = RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD;
     let mut image = Image::new_uninit(extent, TextureDimension::D2, format, usage);
-    image.texture_descriptor.usage =
-        TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC;
+    // The small picture is copied into the large one.
+    image.texture_descriptor.usage = TextureUsages::RENDER_ATTACHMENT
+        | TextureUsages::TEXTURE_BINDING
+        | TextureUsages::COPY_SRC
+        | TextureUsages::COPY_DST;
     world.resource_mut::<Assets<Image>>().add(image)
 }
 

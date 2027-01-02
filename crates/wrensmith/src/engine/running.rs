@@ -148,9 +148,6 @@ impl Engine {
         let Some(process) = process.take() else {
             return;
         };
-        if let Some(size) = self.view {
-            link.input(Input::View { size });
-        }
         let has = self.has_focus;
         link.input(Input::Focus { has });
         self.give_tool(&link);
@@ -164,6 +161,7 @@ impl Engine {
             has: Has::Nothing,
             _process: process,
         });
+        self.give_view(cx);
         self.problems.forget_the_engine();
         // A look that goes on hands over to this engine too.
         if self.looking.is_none() {
@@ -225,7 +223,15 @@ impl Engine {
             // One can come late, and the folder is back since then. So it is not said here which it is.
             News::Event(Event::FolderMissing { .. }) => return self.lack_the_folder(cx),
             News::Event(Event::ViewChanged { scene, state }) => {
+                self.hear_of_the_camera(scene.as_ref(), state.through, cx);
                 return self.hear_of_the_view(scene, &state, cx);
+            }
+            News::Event(Event::CameraMoved {
+                scene,
+                camera,
+                without_transform,
+            }) => {
+                return self.write_the_place(scene, &camera, without_transform, cx);
             }
             News::Event(Event::SelectionChanged { scene, selection }) => {
                 return self.hear_of_the_selection(scene, selection.things, cx);

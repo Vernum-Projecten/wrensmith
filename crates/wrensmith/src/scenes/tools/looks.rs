@@ -41,6 +41,8 @@ actions!(
         ToggleEmpty,
         /// Shows or hides the sky of the scene.
         ToggleSky,
+        /// Shows or hides the small picture of what the selected camera sees.
+        ToggleCameraPicture,
     ]
 );
 
@@ -71,7 +73,7 @@ impl Help {
     }
 }
 
-fn helps() -> [Help; 5] {
+fn helps() -> [Help; 6] {
     [
         Help {
             name: Text::new("tools.grid"),
@@ -97,6 +99,11 @@ fn helps() -> [Help; 5] {
             name: Text::new("tools.sky"),
             action: Box::new(ToggleSky),
             part: |show| &mut show.sky,
+        },
+        Help {
+            name: Text::new("small_picture.title"),
+            action: Box::new(ToggleCameraPicture),
+            part: |show| &mut show.camera_picture,
         },
     ]
 }

@@ -12,19 +12,19 @@ use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::component::{ActiveTheme, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, AppContext, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable,
-    HitboxBehavior, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render,
-    RenderImage, Role, ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, canvas, div, point, relative, rems,
+    AnyElement, App, AppContext, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle,
+    Focusable, HitboxBehavior, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
+    Render, RenderImage, Role, ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement,
+    Styled, Subscription, Task, Window, canvas, div, point, relative, rems,
 };
-use wrensmith_link::message::{PathInProject, PixelSize, Position, ViewSize};
+use wrensmith_link::message::{PathInProject, PixelArea, PixelSize, Position, ViewSize};
 
 use super::add::{self, AddHere};
 use super::compare::{self, Comparing, LookAgain};
 use super::inputs::{self, Held};
 use super::open::{Opened, has_work, send_typed};
 use super::unsaved::{self, Closes};
-use super::{name, things, tools};
+use super::{name, small, things, through, tools};
 use crate::engine::{Engine, Status};
 use crate::language::Text;
 use crate::panels::documents::{Document, Then};
@@ -47,7 +47,9 @@ pub(super) struct SceneView {
     /// The tab is in front of the others.
     is_in_front: bool,
     /// The picture on the screen. It stays while the engine starts again.
-    picture: Option<Arc<RenderImage>>,
+    pub(super) picture: Option<Arc<RenderImage>>,
+    /// Where in it the small picture of a camera is.
+    pub(super) small_at: Option<PixelArea>,
     pub(super) held: Held,
     /// Where the words about the file are, when they need more room than there is.
     pub(super) words: ScrollHandle,
@@ -139,6 +141,7 @@ impl SceneView {
             focus,
             is_in_front: false,
             picture: None,
+            small_at: None,
             held: Held::default(),
             words: ScrollHandle::default(),
             comparing,
@@ -170,9 +173,9 @@ impl SceneView {
         let scene = &self.scene;
         let screen = self.engine.read(cx).screen().clone();
         let new = screen.update(cx, |screen, _| screen.picture_of(scene));
-        if let Some(new) = new {
+        if let Some((new, small_at)) = new {
             self.drop_picture(window);
-            self.picture = Some(new);
+            (self.picture, self.small_at) = (Some(new), small_at);
             cx.notify();
         }
     }
@@ -191,6 +194,24 @@ impl SceneView {
         self.picture.is_some()
             && matches!(engine.status(&self.scene, cx), Status::IsOpen { .. })
             && engine.screen().read(cx).shows(&self.scene)
+    }
+
+    /// Returns the one line over the picture that matters most.
+    fn line_over_it(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        // Two of them would cover a small view.
+        let other = self.about_the_file(window, cx);
+        let other = other.or_else(|| self.about_the_circle(window, cx));
+        if let Some(through) = self.about_the_camera_of_the_view(other.is_some(), window, cx) {
+            // The way back stays in sight, and what is above it scrolls when there is too little room.
+            let other = other.map(|other| v_flex().w_full().min_h_0().child(other));
+            let way_back = div().w_full().flex_shrink_0().child(through);
+            let both = v_flex().w_full().min_h_0().children(other).child(way_back);
+            return Some(both.into_any_element());
+        }
+        other
+            // This one has the button that shows everything again.
+            .or_else(|| self.about_the_hidden(window, cx))
+            .or_else(|| self.about_the_cameras(window, cx))
     }
 }
 
@@ -229,7 +250,7 @@ impl Document for SceneView {
 
 impl SceneView {
     /// Draws the newest picture, and tells the engine how large the next one has to be.
-    fn measured(&self, cx: &Context<Self>) -> impl Styled + IntoElement + use<> {
+    fn measured(&self, has_small: bool, cx: &Context<Self>) -> impl Styled + IntoElement + use<> {
         let picture = self.picture.clone();
         let own = cx.entity();
         let (engine, scene) = (self.engine.clone(), self.scene.clone());
@@ -243,7 +264,10 @@ impl SceneView {
                     // Fails when the tab closed in the meantime.
                     cx.defer(move |cx| drop(drawn.update(cx, |_, cx| cx.notify())));
                 }
+                // The card of the small picture says right after this whether it goes somewhere else.
+                let small = engine.read(cx).small_at().filter(|_| has_small);
                 if let Some(size) = view_size(bounds, window.scale_factor())
+                    && let size = size.with_camera(small)
                     && engine.read(cx).needs_size(&scene, size)
                 {
                     engine.update(cx, |engine, cx| engine.resize(size, cx));
@@ -264,7 +288,8 @@ impl Render for SceneView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_live = self.is_live(cx);
         let label = Text::new("scene.view").with(&[("name", &name(&self.scene))]);
-        let measured = self.measured(cx);
+        let small = self.small(cx);
+        let measured = self.measured(small.is_some(), cx);
         let engine = self.engine.read(cx);
         let looks = engine
             .looks()
@@ -275,15 +300,11 @@ impl Render for SceneView {
             sight: engine.sight(),
             eye: *engine.camera().read(cx),
         });
-        // Two of them would cover a small view.
-        let line = self
-            .about_the_file(window, cx)
-            .or_else(|| self.about_the_circle(window, cx))
-            // This one has the button that shows everything again.
-            .or_else(|| self.about_the_hidden(window, cx))
-            .or_else(|| self.about_the_cameras(window, cx));
+        let is_through = is_live && self.engine.read(cx).through(&self.scene).is_some();
+        let line = self.line_over_it(window, cx);
         let card = self.card(line.is_some(), window, cx);
         let has_card = card.is_some();
+        let small = small.filter(|_| !has_card);
         // The card keeps the other half of a small view, and that can be too little for two buttons.
         let line = line.map(|line| {
             if has_card {
@@ -333,12 +354,17 @@ impl Render for SceneView {
                 // It lies over the picture, so nothing moves when a line comes or goes.
                 v_flex()
                     .absolute()
-                    .bottom_0()
-                    .left_0()
-                    .w_full()
-                    .max_h(relative(if has_card { 0.5 } else { 1. }))
-                    .children(line),
-            );
+                    .inset_0()
+                    .justify_end()
+                    .children(small.map(small::in_the_corner))
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .max_h(relative(if has_card { 0.5 } else { 1. }))
+                            .children(line),
+                    ),
+            )
+            .children(is_through.then(|| through::frame(cx)));
         v_flex()
             .relative()
             .size_full()
@@ -363,14 +389,16 @@ fn snapped(edge: Pixels, scale: f32) -> ScaledPixels {
 
 /// Counts the pixels between the edges.
 fn pixels(bounds: Bounds<Pixels>, scale: f32) -> Size<u32> {
-    let between = |from: Pixels, to: Pixels| {
-        let whole = |edge: Pixels| i32::from(DevicePixels::from(snapped(edge, scale)));
-        u32::try_from(whole(to).saturating_sub(whole(from))).unwrap_or(0)
-    };
     Size {
-        width: between(bounds.left(), bounds.right()),
-        height: between(bounds.top(), bounds.bottom()),
+        width: between(bounds.left(), bounds.right(), scale),
+        height: between(bounds.top(), bounds.bottom(), scale),
     }
+}
+
+/// Counts the pixels from one edge to another one.
+pub(super) fn between(from: Pixels, to: Pixels, scale: f32) -> u32 {
+    let whole = |edge: Pixels| i32::from(DevicePixels::from(snapped(edge, scale)));
+    u32::try_from(whole(to).saturating_sub(whole(from))).unwrap_or(0)
 }
 
 /// Paints the picture over the whole view. One of another size keeps its form, and loses a part

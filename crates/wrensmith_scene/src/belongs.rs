@@ -111,6 +111,14 @@ pub fn misplaced(part: &str, beside: &[&str]) -> Option<Misplaced> {
     all_known.then(|| lacking(part, beside)).flatten()
 }
 
+/// Whether a part of Bevy works on a camera and changes what it shows, such as Bloom. `part` is its whole name.
+#[must_use]
+pub fn is_for_a_camera(part: &str) -> bool {
+    const ON: [&str; 3] = ["camera", "camera or probe", "camera or sun"];
+    let on = OURS.part.get(part).and_then(|part| part.on.as_deref());
+    on.is_some_and(|on| ON.contains(&on))
+}
+
 /// Whether a key in a scene is a name or a part of Bevy, and nothing of the game, of an add-on or of another scene.
 #[must_use]
 pub fn is_known(key: &str) -> bool {
@@ -126,7 +134,7 @@ fn is_of_bevy(part: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{BROUGHT, OURS, lacking, misplaced};
+    use super::{BROUGHT, OURS, is_for_a_camera, lacking, misplaced};
 
     const LINES: &str = "bevy_pbr::wireframe::WireframeColor";
     const MESH: &str = "bevy_mesh::components::Mesh3d";
@@ -166,6 +174,15 @@ mod tests {
         // Bevy has more parts than its list, and none of them brings a shape.
         let inner = "bevy_light::cluster::VisibleClusterableObjects";
         assert!(misplaced(LINES, &[LINES, inner]).is_some());
+    }
+
+    #[test]
+    fn what_changes_the_picture_of_a_camera_is_known() {
+        assert!(is_for_a_camera("bevy_post_process::bloom::settings::Bloom"));
+        assert!(is_for_a_camera("bevy_light::probe::EnvironmentMapLight"));
+        for other in [MESH, "bevy_light::spot_light::SpotLight", "village::House"] {
+            assert!(!is_for_a_camera(other), "{other}");
+        }
     }
 
     #[test]

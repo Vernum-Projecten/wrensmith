@@ -11,7 +11,8 @@ use wrensmith_link::Trouble;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     FindPlaces, FindPlacesIn, FoundPlaces, GroupThings, MoveThings, PathInProject, PlaceThings,
-    Reason, ReasonCode, Refusal, SceneAuthor, SceneEdited, Text, ThingNumber, UngroupThings,
+    Reason, ReasonCode, Refusal, SceneAuthor, SceneEdited, Text, ThingAt, ThingMove, ThingNumber,
+    UngroupThings,
 };
 use wrensmith_scene::{
     Command, CommandError, CommandName, Document, Edit, Gesture, Holder, Place, ThingId, ThingView,
@@ -140,6 +141,42 @@ impl Wanted {
         }
     }
 
+    /// Returns the place that the question itself names, which needs no engine.
+    fn says_where(&self, room: &Room) -> Option<Result<FoundPlaces, Refusal>> {
+        let Self::By(question) = self else {
+            return None;
+        };
+        let ThingMove::To {
+            translation,
+            rotation,
+            without_transform,
+        } = &question.by
+        else {
+            return None;
+        };
+        let find = || {
+            let opened = room.scenes.get(&question.scene);
+            let document = opened.ok_or(Refusal::SceneNotOpen)?.scene.document();
+            let [thing] = question.things.as_slice() else {
+                return Err(Refusal::NotUnderstood);
+            };
+            let id = ThingId::from_number(thing.0);
+            document.thing(id).ok_or(Refusal::NoSuchThing)?;
+            let mut found = FoundPlaces::default();
+            found.places.push(ThingAt {
+                thing: *thing,
+                translation: *translation,
+                rotation: *rotation,
+                scale: None,
+            });
+            let around = std::iter::successors(owner(document, id), |it| owner(document, *it));
+            let around = around.map(words::number);
+            found.without_transform = around.filter(|it| without_transform.contains(it)).collect();
+            Ok(found)
+        };
+        Some(find())
+    }
+
     /// Whether the things only get another order, which needs no engine.
     fn stays_in_its_list(&self, room: &Room) -> bool {
         let Some(opened) = room.scenes.get(self.scene()) else {
@@ -209,6 +246,11 @@ impl Moving {
         // Another order in the same list changes no place.
         if self.asked.is_none() && self.question.stays_in_its_list(room) {
             let done = run(room, &self.question, &FoundPlaces::default());
+            self.reply.send(done.map_err(Into::into));
+            return None;
+        }
+        if let Some(found) = self.question.says_where(room) {
+            let done = found.and_then(|found| run(room, &self.question, &found));
             self.reply.send(done.map_err(Into::into));
             return None;
         }
@@ -292,7 +334,7 @@ impl Moving {
                 scene: scene.clone(),
                 version,
                 things: question.things.clone(),
-                by: question.by,
+                by: question.by.clone(),
                 space: question.space,
             })
         } else {

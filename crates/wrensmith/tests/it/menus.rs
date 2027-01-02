@@ -130,6 +130,9 @@ const VIEW: &[&str] = &[
     "Cameras",
     "Empty things",
     "Sky",
+    "What the camera sees",
+    "Look through this camera",
+    "Back to my view",
     "Fly at 0.5 m/s",
     "Fly at 1 m/s",
     "Fly at 2 m/s",
@@ -259,7 +262,7 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
 fn each_system_has_its_menus_in_the_planned_order() {
     let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Group|Ungroup|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Put on the ground|Put this camera where I look|Put this light where I look";
     let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Group|Ungroup|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Put on the ground|Put this camera where I look|Put this light where I look|-|Settings…";
-    let view = "Find a command…|-|Side of the view|-|Lit|Unlit|Wireframe|-|Grid|Lights|Cameras|Empty things|Sky|-|Speed of the camera|-|Focus on the selection|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
+    let view = "Find a command…|-|Side of the view|-|Lit|Unlit|Wireframe|-|Grid|Lights|Cameras|Empty things|Sky|What the camera sees|-|Look through this camera|Back to my view|-|Speed of the camera|-|Focus on the selection|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
                 Strong contrast";
     let window = "Minimise|Maximise|Full screen|-|Background work";
     // The projects that were opened before come into "Open recent" when there are any.

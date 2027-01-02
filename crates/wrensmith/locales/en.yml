@@ -2061,9 +2061,38 @@ unsaved:
 
 # The tab of one scene, with its 3D view.
 # One line over the inspector, for the thing that is selected.
+# The small picture in a corner of the 3D view while one camera is selected.
+small_picture:
+  # Also the name of its switch, in the menu "Show".
+  title: "What the camera sees"
+  off: "This camera is off when the game starts."
+  # For a camera that draws on top of another one in the game.
+  alone: "What this camera alone sees"
+  over: "The game draws it over %{name}."
+  over_another: "The game draws it over another camera."
+  under: "The game draws %{name} over it."
+  under_another: "The game draws another camera over it."
+  # For one of two players beside each other, or a small map.
+  part: "It draws in a part of the window."
+  elsewhere: "It draws into an image or another window."
+
+# While the 3D view looks through a camera of the scene.
+through:
+  look: "Look through this camera"
+  back: "Back to my view"
+  moves: "You look through %{name}. When you move the view, the camera moves too."
+  locked: "You look through %{name}. It is locked, so the view does not move."
+  # For a camera without a name, in the two sentences above.
+  a_camera: "a camera"
+  why_no_camera: "Select one camera first that you do not look through yet."
+  why_not_back: "You look from your own view already."
+
 # The line over the 3D view about the cameras of the scene. "Order" and "on" are names in the inspector.
 cameras:
   all_off: "No camera of this scene is on. Switch one on, unless your code brings one."
+  # For a small window. A screen reader gets the whole sentence.
+  all_off_short: "No camera is on."
+  same_order_short: "Two cameras have the same Order."
   same_order: "%{one} and %{other} are both on and have the same Order, so one draws over the other. Give one of them another Order, or switch it off."
   same_order_without_names: "Two cameras are on and have the same Order, so one draws over the other. Give one of them another Order, or switch it off."
 

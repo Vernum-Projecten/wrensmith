@@ -404,13 +404,38 @@ Order. Its tip says that code can choose another one. Two cameras that are on wi
 Bevy can draw either of them over the other, and a line over the bottom of the view names them, unless one of them draws
 in a part of the window only. When no camera of a scene is on, a line says to switch one on, unless the
 code brings one. That line stays away when the scene has a component of the game or of an add-on, or another
-scene, because those can switch a camera on.
+scene, because those can switch a camera on. In a small window both lines have a few words only, so that the tools stay
+in sight, and a screen reader gets the whole sentence.
 
-At the other end of the view two buttons say how it shows the scene. "Lit" shows it with its lights, "Unlit" in the own
-colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those. "Show"
-has the grid, the marks of lights, cameras and empty things, and the sky. What you hide there stays hidden at the next
-start of the app, and the look begins with "Lit". Nothing of it changes the scene. A flat scene has only "Show". The
-View menu has all of it.
+While one camera is selected, a small picture in the lower left corner shows what it sees, with the sky, the fog and
+every other part of that camera, and without the grid and the marks. It is 16 to 9, the form of the usual window, and
+it stays above the line at the bottom. A camera that is off says so in it. So does one that draws over another camera
+or under one, one for a part of the window, and one that draws into an image or another window. For a part of the
+window it has the form of that part, and the rest of the card stays plain. A camera that draws into an image is shown
+16 to 9, whatever form the image has. The picture goes when it would cover more than 60 per cent of the width of the
+view or half of its height. What you hide in the 3D view is missing in it too, and so is the light while the view
+shows "Unlit". Effects that change with time are not in it, such as eyes that get used to the light, and neither are
+effects that the code of the game adds.
+
+"Look through this camera" shows the scene with the place and the lens of the selected camera. The button in the title of
+the small picture has it, and so have the right-click menu, the View menu and the palette. When you move the view, the
+camera moves too, and each move is one step of undo. Moves that follow each other within half a second are one, such as
+the lines of a wheel. Nearer means that the camera goes there, and its lens stays. For a camera without depth
+nothing gets larger that way, so the wheel does nothing there. A change of the camera from elsewhere
+takes the view along, such as an undo or a value in the inspector. A locked camera does not move, and neither does the
+view. A blue frame and a line with the name of the camera say where you are, and a small window has only the name and the
+button there, as it has below a line about the file.
+
+"Back to my view" in that line, `Escape`, `F`, a straight side, another tab and the end of the camera lead back to where
+you looked before, and the camera stays where you put it. Closing the scene or the app ends a move first, so the
+question about unsaved work knows it. The app never starts in a camera. The view has the sky of that
+camera. Its fog and its effects show in the small picture only.
+
+At the other end of the view two buttons say how it shows the scene. "Lit" shows it with its lights, "Unlit" in the
+own colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those.
+"Show" has the grid, the marks of lights, cameras and empty things, the sky, and "What the camera sees". What you hide
+there stays hidden at the next start of the app, and the look begins with "Lit". Nothing of it changes the scene. A
+flat scene has only "Show". The View menu has all of it.
 
 The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
 thing that was selected last. The Edit menu has both choices too.

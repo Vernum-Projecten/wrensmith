@@ -122,7 +122,11 @@ pub(crate) fn find_places(
         let group = viewing::group_of(world, &question.scene, &question.things)?;
         tools::places_below(world, &group)
     } else {
-        let asked = (question.things.as_slice(), question.by, question.space);
+        let asked = (
+            question.things.as_slice(),
+            question.by.clone(),
+            question.space,
+        );
         let (group, by) = viewing::work_out(world, &question.scene, asked)?;
         group.places(by)
     };

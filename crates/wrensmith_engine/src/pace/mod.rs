@@ -32,7 +32,8 @@ use crate::select::{self, Selected};
 #[cfg(feature = "own")]
 use crate::small::SmallPictures;
 use crate::start::CardWatch;
-use crate::{input, picture, questions, scene, show, view};
+use crate::view::View;
+use crate::{gaze, input, picture, questions, scene, show, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
 pub(crate) use redraw::Redraw;
@@ -108,6 +109,8 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         // Telling the app is no change of it, and the systems that follow it would never rest.
         let mut selected = app.world_mut().resource_mut::<Selected>();
         selected.bypass_change_detection().tell(link);
+        // The app waits with closing a scene until the view left its camera, and has the last place then.
+        gaze::tell_camera(app.world_mut(), link);
         told_view = questions::tell_view(app.world_mut(), link, told_view);
         told_unseen = select::tell_unseen(app.world_mut(), link, told_unseen);
         told_aims = select::tell_aims(app.world_mut(), link, told_aims);
@@ -164,6 +167,10 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
 /// Decides whether this round draws, and what the picture is for.
 fn decide(world: &mut World, outlook: Outlook) -> bool {
     show::let_the_scene_go_first(world);
+    world
+        .resource_mut::<View>()
+        .small_mut()
+        .go_on(outlook.is_whole);
     world.resource_mut::<Redraw>().decide(outlook)
 }
 
@@ -192,6 +199,7 @@ fn update(app: &mut App, more: bool) -> (bool, Outlook) {
     if draws {
         app.update_sub_app_by_label(RenderApp);
         app.world_mut().clear_trackers();
+        app.world_mut().resource_mut::<View>().small_mut().drew();
         app.world().resource::<Files>().loading().drew();
     }
     (draws || waits, outlook)

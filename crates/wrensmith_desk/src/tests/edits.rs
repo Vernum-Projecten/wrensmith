@@ -473,6 +473,46 @@ fn things_go_to_another_place_of_the_tree_as_one_step() -> Outcome {
     Ok(())
 }
 
+/// A component can bring the `Transform` that the file does not name, and only the engine knows that.
+#[test]
+fn a_named_place_changes_nothing_else_in_the_file() -> Outcome {
+    let transform = "bevy_transform::components::transform::Transform";
+    let text = format!("#House\nbevy_ecs::hierarchy::Children [\n    #Eye\n    {transform}\n]\n");
+    for gets_one in [false, true] {
+        let place = Place::with(&text)?;
+        let app = place.start()?;
+        let all = app.ask(ReadTree { scene: scene() })?;
+        let [house, eye] = [0, 1].map(|at| all[at].info.thing);
+        // No engine runs, and somebody else is named too.
+        app.ask(MoveThings {
+            scene: scene(),
+            things: vec![eye],
+            by: ThingMove::To {
+                translation: Some([1.0, 2.0, 3.0]),
+                rotation: None,
+                without_transform: if gets_one {
+                    vec![house, eye]
+                } else {
+                    vec![eye]
+                },
+            },
+            space: HandleSpace::World,
+            author: SceneAuthor::Person,
+            gesture: None,
+        })?;
+        let at = "translation: glam::Vec3 { x: 1.0, y: 2.0, z: 3.0 }";
+        let moved = text.replace(transform, &format!("{transform} {{ {at} }}"));
+        if gets_one {
+            assert_eq!(app.text().matches(transform).count(), 2, "{}", app.text());
+        } else {
+            assert_eq!(app.text(), moved);
+        }
+        app.ask(Undo { scene: scene() })?;
+        assert_eq!(app.text(), text);
+    }
+    Ok(())
+}
+
 /// Another scene can bring things that this file does not name.
 #[test]
 fn only_a_holder_with_other_things_says_that_they_can_move() -> Outcome {

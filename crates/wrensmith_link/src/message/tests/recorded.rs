@@ -15,8 +15,8 @@ use wrensmith_project::trust::FolderMark;
 use super::super::key::NAMED_KEYS;
 use super::super::{
     Button, CloseProject, Done, End, Event, FolderFound, Input, Key, Leaving, Loaded, Modifiers,
-    NamedKey, OpenProject, PathInProject, PixelSize, Point, ProjectFolder, Question, Reason,
-    ReasonCode, Refusal, Scroll, Text, ViewSize,
+    NamedKey, OpenProject, PathInProject, PixelArea, PixelSize, Point, ProjectFolder, Question,
+    Reason, ReasonCode, Refusal, Scroll, Text, ViewSize,
 };
 use super::{Outcome, bytes};
 use crate::channel::Address;
@@ -149,6 +149,8 @@ fn inputs() -> Vec<Sample> {
     let input = |name, input: Input| sample(name, Kind::Input, &input);
     let pixels = PixelSize::new(3200, 2000).expect("a size");
     let size = ViewSize::new(pixels, 2.0).expect("a scale");
+    let small = PixelSize::new(596, 335).expect("a size");
+    let small = PixelArea::new(20, 1600, small);
     let all = Modifiers {
         control: true,
         alt: true,
@@ -173,6 +175,12 @@ fn inputs() -> Vec<Sample> {
         sample("names_of_keys", Kind::Input, &keys),
         sample("names_of_buttons", Kind::Input, &buttons),
         input("view", Input::View { size }),
+        input(
+            "view_with_a_camera",
+            Input::View {
+                size: size.with_camera(Some(small)),
+            },
+        ),
         input(
             "moved",
             Input::PointerMoved {

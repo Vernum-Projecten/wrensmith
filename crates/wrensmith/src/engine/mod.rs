@@ -35,6 +35,7 @@ mod running;
 mod screen;
 mod showing;
 mod small;
+mod through;
 mod tries;
 mod trusted;
 mod values;
@@ -48,8 +49,8 @@ use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
 use wrensmith_desk::Project as Desk;
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
-    Aims, CameraMove, CameraPlace, Input, InputNumber, PathInProject, Reason, Refusal, ThingNumber,
-    ViewSize, WhyUnseen,
+    Aims, CameraMove, CameraPlace, Input, InputNumber, PathInProject, PixelArea, Reason, Refusal,
+    ThingNumber, ViewSize, WhyUnseen,
 };
 use wrensmith_project::look::Game;
 use wrensmith_project::scenes::HiddenOrLocked;
@@ -77,6 +78,7 @@ pub(crate) use process::Why;
 pub(crate) use screen::Screen;
 pub use small::small_picture;
 pub(crate) use small::{NoPicture, picture_from};
+pub(crate) use through::SeenThrough;
 pub(crate) use viewing::{Aim, Eye, Looks, Sight, Tools, steps_of};
 
 /// The engine of one project, as its window sees it.
@@ -120,6 +122,8 @@ pub(crate) struct Engine {
     row: order::Row,
     /// Why nobody can see the thing that was selected last, as the engine said it last.
     unseen: Option<(PathInProject, ThingNumber, WhyUnseen)>,
+    /// The camera that the view looks through.
+    through: through::Through,
     /// The cameras and lights of the scene that the engine has in its view.
     aims: Option<(PathInProject, Aims)>,
     /// How often something new came from the scenes in a scene.
@@ -207,6 +211,7 @@ impl Engine {
             row: order::Row::default(),
             unseen: None,
             aims: None,
+            through: through::Through::default(),
             other_scenes_read: 0,
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),
@@ -306,9 +311,9 @@ impl Engine {
             self.front = Some(scene.clone());
             self.clear_the_view(cx);
             self.load(cx);
-        } else if !was_seen && let (Stage::Runs(running), Some(size)) = (&self.stage, self.view) {
+        } else if !was_seen {
             // A scene in which nothing moves gets a new picture only when somebody asks.
-            running.link.input(Input::View { size });
+            self.give_view(cx);
         }
         self.go_on(cx);
         self.look(cx);
@@ -421,9 +426,38 @@ impl Engine {
     /// Tells the engine how large the view in use is.
     pub(crate) fn resize(&mut self, view: ViewSize, cx: &mut Context<Self>) {
         self.view = Some(view);
-        if let Stage::Runs(running) = &self.stage {
-            let input = running.link.input(Input::View { size: view });
+        if let Some(input) = self.give_view(cx) {
             self.screen.update(cx, |screen, _| screen.begin_with(input));
+        }
+    }
+
+    /// Hands the size of the view over to the engine that runs.
+    pub(super) fn give_view(&self, cx: &mut Context<Self>) -> Option<InputNumber> {
+        let Stage::Runs(running) = &self.stage else {
+            return None;
+        };
+        let size = self.view?;
+        let input = running.link.input(Input::View { size });
+        let small = size.camera();
+        self.screen
+            .update(cx, |screen, _| screen.note_small(input, small));
+        Some(input)
+    }
+
+    /// Returns where the small picture of the selected camera is in the view.
+    pub(crate) fn small_at(&self) -> Option<PixelArea> {
+        self.view?.camera()
+    }
+
+    /// Whether the engine has to know another place for it in the view of this scene.
+    pub(crate) fn needs_small(&self, scene: &PathInProject, at: Option<PixelArea>) -> bool {
+        self.front.as_ref() == Some(scene) && self.view.is_some() && self.small_at() != at
+    }
+
+    /// Tells the engine where it goes, or that there is no room for it.
+    pub(crate) fn place_small(&mut self, at: Option<PixelArea>, cx: &mut Context<Self>) {
+        if let Some(view) = self.view {
+            self.resize(view.with_camera(at), cx);
         }
     }
 

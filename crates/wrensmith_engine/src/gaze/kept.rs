@@ -21,7 +21,7 @@ use crate::view::{self, Kind, Stand, ViewCamera};
 pub(crate) struct Kept(HashMap<PathInProject, Place>);
 
 #[derive(Clone, Debug)]
-struct Place {
+pub(super) struct Place {
     kind: Kind,
     /// The lens of the free look.
     lens: Projection,
@@ -36,43 +36,51 @@ impl Kept {
     }
 }
 
-/// Keeps where the view looks, before another scene comes into it.
-pub(crate) fn keep(world: &mut World) {
-    let Some(scene) = scene::in_view(world).cloned() else {
-        return;
-    };
-    let Some((look, side)) = now(world) else {
-        return;
-    };
+/// Returns where the view looks, or will soon.
+pub(super) fn place_now(world: &mut World) -> Option<Place> {
+    let (look, side) = now(world)?;
     let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
-    let Ok(camera) = cameras.single(world) else {
-        return;
-    };
+    let camera = cameras.single(world).ok()?;
     let kind = if camera.is_flat {
         Kind::Flat
     } else {
         Kind::Deep
     };
     let lens = camera.gaze.free.clone();
-    let place = Place {
+    Some(Place {
         kind,
         lens,
         look,
         side,
+    })
+}
+
+impl Place {
+    pub(super) fn bring_back(self, world: &mut World) {
+        let stand = Stand {
+            kind: self.kind,
+            place: Transform::default(),
+            lens: self.lens,
+        };
+        view::look(world, stand);
+        go_at_once(world, self.look, self.side);
+    }
+}
+
+/// Keeps where the view looks, before another scene comes into it.
+pub(crate) fn keep(world: &mut World) {
+    let Some(scene) = scene::in_view(world).cloned() else {
+        return;
     };
-    world.resource_mut::<Kept>().0.insert(scene, place);
+    if let Some(place) = place_now(world) {
+        world.resource_mut::<Kept>().0.insert(scene, place);
+    }
 }
 
 /// Looks at a scene as before, when it was in the view already.
 pub(crate) fn bring_back(world: &mut World, scene: &PathInProject) {
-    let Some(kept) = world.resource_mut::<Kept>().0.remove(scene) else {
-        return;
-    };
-    let stand = Stand {
-        kind: kept.kind,
-        place: Transform::default(),
-        lens: kept.lens,
-    };
-    view::look(world, stand);
-    go_at_once(world, kept.look, kept.side);
+    let kept = world.resource_mut::<Kept>().0.remove(scene);
+    if let Some(kept) = kept {
+        kept.bring_back(world);
+    }
 }

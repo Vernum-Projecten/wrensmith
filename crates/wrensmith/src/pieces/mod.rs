@@ -21,6 +21,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme, Disableable, FocusableExt, Icon, Sizable, StyledExt, h_flex, v_flex,
 };
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, AnyElement, App, Context, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
     Interactivity, IntoElement, ParentElement, Role, ScrollHandle, SharedString,
@@ -459,12 +460,49 @@ pub(crate) fn is_tight(window: &Window) -> bool {
 /// button can go below the words.
 pub(crate) const LINE_ROOM: f32 = 7.25;
 
+/// Makes a line for a window without room for more than a few words and one button. A screen reader hears all the words.
+pub(crate) fn short_line(
+    id: &'static str,
+    (colour, icon): (Hsla, impl Into<Icon>),
+    short: SharedString,
+    words: LiveRegion,
+    button: Option<Button>,
+    cx: &App,
+) -> AnyElement {
+    h_flex()
+        .id(id)
+        .test_support()
+        .occlude()
+        .relative()
+        .flex_row_dir(cx)
+        .w_full()
+        .gap_2()
+        .px_2()
+        .py_1()
+        .bg(cx.theme().background.blend(colour.opacity(0.1)))
+        .border_t_1()
+        .border_color(colour)
+        .child(mark(icon).text_color(colour))
+        .child(
+            div()
+                .id("short-words")
+                .test_support()
+                .flex_1()
+                .min_w_0()
+                .child(short)
+                .when(button.is_some(), Styled::truncate),
+        )
+        .children(button.map(Styled::flex_shrink_0))
+        .child(div().absolute().size_0().overflow_hidden().child(words))
+        .into_any_element()
+}
+
 /// Makes a line that says what is wrong, with the buttons that repair it. Put it over something, so that nothing moves
 /// when it comes, and in a column that says how high it may become. Words that do not fit scroll, and the buttons stay
 /// in sight. What is behind it hears no pointer.
 pub(crate) fn line(
     id: &'static str,
-    (colour, icon): (Hsla, IconName),
+    (colour, icon): (Hsla, impl Into<Icon>),
     words: LiveRegion,
     scroll: &ScrollHandle,
     buttons: impl IntoIterator<Item = Button>,
@@ -517,8 +555,8 @@ pub(crate) fn line(
 }
 
 /// Makes a mark at the start of a row, as wide as every other one.
-pub(crate) fn mark(icon: IconName) -> Icon {
-    Icon::new(icon).size(rems(1.25)).flex_shrink_0()
+pub(crate) fn mark(icon: impl Into<Icon>) -> Icon {
+    icon.into().size(rems(1.25)).flex_shrink_0()
 }
 
 #[cfg(test)]

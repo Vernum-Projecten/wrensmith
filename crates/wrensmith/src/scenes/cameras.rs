@@ -12,12 +12,13 @@ use wrensmith_project::Foreign;
 
 use super::view::SceneView;
 use crate::language::Text;
-use crate::pieces::line;
+use crate::pieces::{is_tight, line, short_line};
 
-/// Returns what is hardly what a person wants of the cameras.
-fn words(aims: &Aims) -> Option<SharedString> {
+/// Returns what is hardly what a person wants of the cameras, and the same in a few words.
+fn words(aims: &Aims) -> Option<(SharedString, Text)> {
     if aims.all_off {
-        return Some(Text::new("cameras.all_off").into());
+        let short = Text::new("cameras.all_off_short");
+        return Some((Text::new("cameras.all_off").into(), short));
     }
     let [one, other] = aims.same_order.as_ref()?;
     let name = |of: &NamedThing| {
@@ -30,14 +31,25 @@ fn words(aims: &Aims) -> Option<SharedString> {
         }
         _ => Text::new("cameras.same_order_without_names").into(),
     };
-    Some(words)
+    Some((words, Text::new("cameras.same_order_short")))
 }
 
 impl SceneView {
     pub(super) fn about_the_cameras(&self, window: &Window, cx: &App) -> Option<AnyElement> {
-        let words = words(self.engine.read(cx).aims(&self.scene)?)?;
+        let (words, short) = words(self.engine.read(cx).aims(&self.scene)?)?;
         let words = LiveRegion::new("why", words);
         let looks = (cx.theme().warning, IconName::TriangleAlert);
+        if is_tight(window) {
+            // The whole sentence would cover the tools.
+            return Some(short_line(
+                "about-cameras",
+                looks,
+                short.into(),
+                words,
+                None,
+                cx,
+            ));
+        }
         Some(line(
             "about-cameras",
             looks,

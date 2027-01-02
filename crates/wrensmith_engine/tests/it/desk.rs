@@ -194,7 +194,7 @@ impl Drawing {
     }
 
     /// Waits for a picture that shows an input.
-    fn picture_of(&self, input: InputNumber) -> Outcome<Picture> {
+    pub(crate) fn picture_of(&self, input: InputNumber) -> Outcome<Picture> {
         let found = RefCell::new(None);
         wait_until("a picture of the input", || {
             let picture = self.engine.picture();

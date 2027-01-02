@@ -133,11 +133,10 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Look in 3D, Look in 2D | | SCN-45 | 1 |
 | Side of the view: in perspective, or from the top, bottom, front, back, right or left | `5`, `7`, `Mod+7`, `1`, `Mod+1`, `3`, `Mod+3` in the 3D view | SCN-13 | 1, in the app |
 | Lit, Unlit, Wireframe | | SCN-14 | 1, in the app |
-| Grid, Lights, Cameras, Empty things, Sky | | SCN-14, SCN-54 | 1, in the app |
+| Grid, Lights, Cameras, Empty things, Sky, What the camera sees | | SCN-14, SCN-50, SCN-54 | 1, in the app |
+| Look through this camera, Back to my view | `Escape` in the 3D view for the second | SCN-60 | 1, in the app |
 | Speed of the camera, from 0.5 to 32 m/s | | SCN-13 | 1, in the app |
 | Collision shapes | | SCN-14, SCN-24 | 2 |
-| What the camera sees: the small picture while a camera is chosen. On at first | | SCN-50 | 1 |
-| Look through this camera, Back to my view | | SCN-60 | 1 |
 | Hide the selection, Show only the selection | | SCN-12 | 1 |
 | Saved views | | SCN-44 | Later |
 | Second view of the scene | | DSK-12 | Later |
@@ -347,6 +346,7 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `l` | Lets a click in the 3D view go past what is selected, or not any more |
 | `SceneView && !Input` | `delete` | Deletes the selected things, with what is in them |
 | `SceneView && !Input` | `backspace` | The same |
+| `SceneView && !Input` | `Escape` | Goes back to your own view, when you look through a camera. During a drag it takes the drag back |
 | `SceneList > Input` | `mod-d` | Makes a copy of the chosen scene beside it |
 | `SceneList > Input` | `f2` | Lets you type another name for the chosen scene, in its row |
 | `SceneTree && !Input` | `alt-up` | Moves the chosen things before the one above |
@@ -379,7 +379,7 @@ In the bars at the sides `Shift+F10` opens the menu of the system at the top of 
 | The bar with the places | Show names |
 | The title or the tab of a panel | Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel. Where it stands already is not in the list. Also with `Shift+F10` |
 | A tab of the terminal | New terminal, Rename, End |
-| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Put this camera (or light) where I look, Hide or show, Lock or unlock, Rename, Delete. In the 3D view also Add something…, which puts it where you clicked. In the app. Line up, Add a component, Ask about this and Open its code are planned |
+| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Put this camera (or light) where I look, Look through this camera, Hide or show, Lock or unlock, Rename, Delete. In the 3D view also Add something…, which puts it where you clicked. In the app. Line up, Add a component, Ask about this and Open its code are planned |
 | A place without a thing in the 3D view | Paste, Add something…, which puts it where you clicked. In the app. Play from here and Reset the view are planned |
 | The title of a component in the inspector | Remove. When it has to stay, a grey line says why |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |

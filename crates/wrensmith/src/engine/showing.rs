@@ -133,17 +133,12 @@ impl Engine {
     }
 
     fn is_shown(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
-        let Stage::Runs(running) = &self.stage else {
-            return;
-        };
-        if !self.is_in_front(scene) {
+        if !matches!(self.stage, Stage::Runs(_)) || !self.is_in_front(scene) {
             return;
         }
         self.misses.count = 0;
         // Every picture after this input shows the scene.
-        let from = self
-            .view
-            .map(|size| running.link.input(Input::View { size }));
+        let from = self.give_view(cx);
         self.screen
             .update(cx, |screen, _| screen.show(scene.clone(), from));
         self.not_taken.remove(scene);
@@ -171,6 +166,7 @@ impl Engine {
     /// Takes no picture until a scene is in the view.
     pub(super) fn clear_the_view(&mut self, cx: &mut Context<Self>) {
         self.in_view = None;
+        self.forget_the_camera();
         self.screen.update(cx, |screen, _| screen.clear());
     }
 }

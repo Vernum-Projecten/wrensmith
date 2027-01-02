@@ -120,6 +120,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             } => {
                 let pixels = size.pixels();
                 writeln!(sizes, "{} {}", pixels.width(), pixels.height())?;
+                let small = size.camera().map(|small| small.size);
+                add_line(&program, "camera_sizes", &format!("{small:?}"))?;
                 link.show(drawing(pixels, number)?);
             }
             FromApp::Asked(Asked::HideAndLock(asked, reply)) => hand.hide(&asked, reply),

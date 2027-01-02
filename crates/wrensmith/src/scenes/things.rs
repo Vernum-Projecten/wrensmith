@@ -20,6 +20,7 @@ use wrensmith_link::message::{
 
 use super::commands::is_in_text;
 use super::open::{OpenScenes, Opened};
+use super::tools;
 use super::tools::{FocusOnSelection, PutOnTheGround, item_for};
 use super::{hidden, list, reasons, view};
 use crate::engine::{Aim, Apart, Engine, Needs, in_order_with, refuse};
@@ -118,6 +119,9 @@ pub(crate) fn on_a_thing(aim: Option<Aim>) -> Vec<Choices> {
         (Text::new("tools.to_the_ground"), Box::new(PutOnTheGround)),
     ];
     goes.extend(aim.map(item_for));
+    if aim == Some(Aim::Camera) {
+        goes.push((tools::LOOK, Box::new(tools::LookThroughCamera)));
+    }
     vec![
         vec![
             (Text::new("menu.edit.cut"), Box::new(Cut)),

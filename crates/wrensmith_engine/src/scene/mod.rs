@@ -51,7 +51,7 @@ pub(crate) use shown::ShownScene;
 #[cfg(test)]
 pub(crate) use source::Loader;
 
-use crate::gaze::Kept;
+use crate::gaze::{Kept, Through};
 use crate::select::{HiddenOrLocked, Selected};
 
 /// Returns where the paths in a scene lead now.
@@ -86,7 +86,8 @@ impl Plugin for ScenePlugin {
             .init_resource::<ShownScene>()
             .init_resource::<Selected>()
             .init_resource::<HiddenOrLocked>()
-            .init_resource::<Kept>();
+            .init_resource::<Kept>()
+            .init_resource::<Through>();
         problems::add_to(app);
         refused::add_to(app);
         shapes::add_to(app);

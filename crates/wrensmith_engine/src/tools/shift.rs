@@ -14,7 +14,7 @@ use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{FoundPlaces, ThingAt, ThingNumber};
 use wrensmith_scene::ThingId;
 
-use crate::gaze::{self, Eye};
+use crate::gaze::{self, Eye, Through};
 use crate::scene::ShownScene;
 use crate::view::ViewCamera;
 
@@ -366,6 +366,10 @@ pub(crate) fn places_in(
 ///
 /// It gets a `Transform` when it has none, and the answer names what is around it without one.
 pub(crate) fn place_at_view(world: &mut World, thing: ThingId) -> FoundPlaces {
+    if world.resource::<Through>().thing() == Some(thing) {
+        // It is there already.
+        return FoundPlaces::default();
+    }
     let mut found = FoundPlaces::default();
     let Some((look, side)) = gaze::now(world) else {
         return found;
@@ -392,9 +396,8 @@ pub(crate) fn place_at_view(world: &mut World, thing: ThingId) -> FoundPlaces {
         shown,
         aside: &aside,
     };
-    let around: Vec<_> = standing.around(thing).skip(1).collect();
-    let parent = around.first();
-    let parent = parent.map_or(GlobalTransform::IDENTITY, |it| standing.filled(*it));
+    let parent = shown.parent_of(thing);
+    let parent = parent.map_or(GlobalTransform::IDENTITY, |it| standing.filled(it));
     let into = parent.affine().inverse();
     let now = standing.place(thing);
     let mut new = now.unwrap_or_default();
@@ -406,28 +409,87 @@ pub(crate) fn place_at_view(world: &mut World, thing: ThingId) -> FoundPlaces {
         let ahead = look.turn * Vec3::NEG_Z;
         let distance = look.height / (2.0 * ops::tan(angle / 2.0));
         let at = look.target - ahead * distance;
-        // Something around it can be scaled unevenly, and then only the directions say how it is turned in there.
-        let up = into.transform_vector3(look.turn * Vec3::Y);
-        new = new.looking_to(into.transform_vector3(ahead), up);
-        new.translation = into.transform_point3(at);
+        new = turned_in(&parent, new, (ahead, look.turn * Vec3::Y), at);
     }
-    let number = ThingNumber(thing.number());
-    if !new.is_finite() {
-        found.lost.push(number);
-        return found;
-    }
-    let old = now.unwrap_or_default();
-    let moves = now.is_none() || !new.translation.abs_diff_eq(old.translation, 1e-5);
-    let turns = new.rotation.angle_between(old.rotation) > 1e-3;
-    found.places.push(ThingAt {
-        thing: number,
-        translation: moves.then(|| tidy(new.translation).to_array()),
-        rotation: turns.then(|| new.rotation.to_array()),
-        scale: None,
-    });
-    let without = around.iter().filter(|it| standing.place(**it).is_none());
-    found.without_transform = without.map(|it| ThingNumber(it.number())).collect();
+    write_place(world, thing, new, &mut found);
     found
+}
+
+/// Returns what is different in a place of a thing, compared with the scene and with these other places of it.
+pub(crate) fn what_differs(
+    world: &World,
+    thing: ThingId,
+    new: Transform,
+    others: impl Iterator<Item = Transform>,
+) -> ThingAt {
+    let now = world.resource::<ShownScene>().place_of(thing);
+    let all: Vec<_> = others.chain([now.unwrap_or_default()]).collect();
+    let moves = |old: &Transform| !new.translation.abs_diff_eq(old.translation, 1e-5);
+    let turns = |old: &Transform| new.rotation.angle_between(old.rotation) > 1e-3;
+    ThingAt {
+        thing: ThingNumber(thing.number()),
+        translation: (now.is_none() || all.iter().any(moves))
+            .then(|| tidy(new.translation).to_array()),
+        rotation: all.iter().any(turns).then(|| new.rotation.to_array()),
+        scale: None,
+    }
+}
+
+/// Writes what is different in a place, and what around it has no place of its own.
+fn write_place(world: &World, thing: ThingId, new: Transform, found: &mut FoundPlaces) {
+    if !new.is_finite() {
+        found.lost.push(ThingNumber(thing.number()));
+        return;
+    }
+    found
+        .places
+        .push(what_differs(world, thing, new, std::iter::empty()));
+    found.without_transform = around_without_place(world, thing);
+}
+
+/// Returns what a thing is in that has no place of its own.
+pub(crate) fn around_without_place(world: &World, thing: ThingId) -> Vec<ThingNumber> {
+    let shown = world.resource::<ShownScene>();
+    let around = std::iter::successors(shown.parent_of(thing), |it| shown.parent_of(*it));
+    let without = around.filter(|it| shown.place_of(*it).is_none());
+    without.map(|it| ThingNumber(it.number())).collect()
+}
+
+/// Returns where the scene has a thing in the world, as if everything around it had a place.
+pub(crate) fn outer_place(world: &World, thing: ThingId) -> GlobalTransform {
+    let (shown, aside) = (world.resource::<ShownScene>(), &Aside::new());
+    Standing { shown, aside }.filled(thing)
+}
+
+/// Returns the place of a thing in what it is in, so that it looks from another one in the world. It keeps its size.
+pub(crate) fn inner_place(world: &World, thing: ThingId, from: Transform) -> Option<Transform> {
+    let (shown, aside) = (world.resource::<ShownScene>(), &Aside::new());
+    let standing = Standing { shown, aside };
+    let parent = shown.parent_of(thing);
+    let parent = parent.map_or(GlobalTransform::IDENTITY, |it| standing.filled(it));
+    let new = standing.place(thing).unwrap_or_default();
+    let new = turned_in(
+        &parent,
+        new,
+        (*from.forward(), *from.up()),
+        from.translation,
+    );
+    new.is_finite().then_some(new)
+}
+
+/// Turns a place in something to directions in the world, and puts it to a place there.
+fn turned_in(
+    parent: &GlobalTransform,
+    place: Transform,
+    (ahead, up): (Vec3, Vec3),
+    at: Vec3,
+) -> Transform {
+    let into = parent.affine().inverse();
+    // Something around it can be scaled unevenly, and then only the directions say how it is turned in there.
+    let up = into.transform_vector3(up);
+    let mut new = place.looking_to(into.transform_vector3(ahead), up);
+    new.translation = into.transform_point3(at);
+    new
 }
 
 /// Whether a thing has the same size and the same edges, up to what nobody sees.

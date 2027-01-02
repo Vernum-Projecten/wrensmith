@@ -6,6 +6,7 @@ mod clicked;
 mod drags;
 mod games;
 mod preview;
+mod through;
 
 use bevy::app::App;
 use bevy::asset::Assets;

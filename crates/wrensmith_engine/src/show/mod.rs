@@ -23,7 +23,9 @@ pub(crate) use grid::GridLook;
 pub(crate) use marks::unit_at;
 pub(crate) use plain::{Plain, tag};
 pub(crate) use sample::{Samples, let_the_scene_go_first};
-pub(crate) use sky::{IsOnInGame, SkyInGame, SkyLightInGame};
+pub(crate) use sky::{
+    IsOnInGame, PartInGame, SkyInGame, SkyLightInGame, of_a_camera as sky_of_a_camera,
+};
 
 /// The colours of the directions X, Y and Z, for the handles and the grid. The design has the same, and
 /// everybody can tell them apart.
@@ -32,6 +34,9 @@ pub(crate) const AXES: [Color; 3] = [
     Color::srgb_u8(0x4a, 0xde, 0x80),
     Color::srgb_u8(0x30, 0x72, 0xf0),
 ];
+
+/// The layer of the grid and of the marks. Only the camera of the view sees it, beside the scene.
+pub(crate) const LAYER: usize = 29;
 
 /// It needs the part of Bevy that draws.
 pub(crate) struct ShowPlugin;

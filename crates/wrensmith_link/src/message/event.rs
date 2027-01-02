@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Aims, PathInProject, Reason, ReasonCode, SceneChanges, SceneState, Selection, Text,
+    Aims, PathInProject, Reason, ReasonCode, SceneChanges, SceneState, Selection, Text, ThingAt,
     ThingNumber, ViewState, WhyUnseen,
 };
 
@@ -88,6 +88,17 @@ pub enum Event {
         /// Why nobody sees it, or nothing when it shows.
         #[serde(default)]
         why: Option<WhyUnseen>,
+    },
+    /// The camera that the view looks through came to rest at another place than the scene has for it. Write it into the
+    /// scene with [`ThingMove::To`](super::ThingMove::To). The view can have left the camera or the scene since then.
+    CameraMoved {
+        /// The file of the scene.
+        scene: PathInProject,
+        /// The camera, and what is different.
+        camera: ThingAt,
+        /// What it is in that has no `Transform`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        without_transform: Vec<ThingNumber>,
     },
     /// What comes from the scenes in a scene is there now, or is different. The scene itself is the same, so ask again
     /// for the values of its things.

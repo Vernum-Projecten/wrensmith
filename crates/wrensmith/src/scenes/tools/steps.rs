@@ -176,7 +176,7 @@ pub(super) fn handle<E: InteractiveElement>(
             return element;
         };
         super::on(element, step.action.as_ref(), engine, move |engine, cx| {
-            take(engine, by, cx);
+            take(engine, by.clone(), cx);
         })
     })
 }
@@ -221,7 +221,7 @@ mod tests {
 
     use super::{Way, all, by};
 
-    fn numbers(by: Option<ThingMove>) -> [f32; 3] {
+    fn numbers(by: Option<&ThingMove>) -> [f32; 3] {
         match by {
             Some(ThingMove::Move(by) | ThingMove::Scale(by)) => by.get(),
             _ => [0.; 3],
@@ -234,8 +234,8 @@ mod tests {
         for pair in all().chunks(2) {
             let [there, back] = pair else { continue };
             let both = |tool| {
-                let there = numbers(by(tool, there.way, steps)).into_iter();
-                there.zip(numbers(by(tool, back.way, steps)))
+                let there = numbers(by(tool, there.way, steps).as_ref()).into_iter();
+                there.zip(numbers(by(tool, back.way, steps).as_ref()))
             };
             if matches!(there.way, Way::Axis(_)) {
                 assert!(both(HandleTool::Move).all(|(there, back)| (there + back).abs() < 1e-6));

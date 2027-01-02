@@ -35,7 +35,7 @@ use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
 use super::left_out::LeftOut;
-use crate::show::{IsOnInGame, SkyInGame, SkyLightInGame};
+use crate::show::{IsOnInGame, PartInGame, SkyInGame, SkyLightInGame};
 
 /// Makes the components of things, and collects what is left out.
 pub(super) struct Builder<'a> {
@@ -363,7 +363,7 @@ fn keep_sky(world: &mut World, entity: Entity, kind: TypeId, made: &dyn PartialR
     } else if kind == TypeId::of::<Camera>() {
         let camera = Camera::from_reflect(made);
         if let (Some(camera), Ok(mut entity)) = (camera, world.get_entity_mut(entity)) {
-            entity.insert(IsOnInGame(camera.is_active));
+            entity.insert((IsOnInGame(camera.is_active), PartInGame::of(&camera)));
         }
     }
 }

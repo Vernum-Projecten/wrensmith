@@ -85,7 +85,7 @@ pub struct MoveThings {
 }
 
 /// How things move.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ThingMove {
@@ -107,4 +107,18 @@ pub enum ThingMove {
     /// depth has no such place, and then it goes so far away that it sees as much from top to bottom. In a flat scene it
     /// keeps its turn and its Z.
     ToTheView {},
+    /// To this place in what it is in, such as one from [`Event::CameraMoved`](crate::message::Event::CameraMoved). What
+    /// is left out stays. It is for one thing, and needs no view.
+    To {
+        /// The place.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        translation: Option<[f32; 3]>,
+        /// The turn, as x, y, z and w.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rotation: Option<[f32; 4]>,
+        /// What the thing is in that has no `Transform`, as the engine says it. Each of them gets one, because nothing
+        /// reaches through it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        without_transform: Vec<ThingNumber>,
+    },
 }

@@ -14,11 +14,12 @@ use bevy::image::Image;
 use bevy::render::Extract;
 use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::{
-    CommandEncoderDescriptor, PipelineCache, PollType, TexelCopyBufferInfo, TexelCopyBufferLayout,
+    CommandEncoder, CommandEncoderDescriptor, PipelineCache, PollType, TexelCopyBufferInfo,
+    TexelCopyBufferLayout,
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::texture::GpuImage;
-use wrensmith_link::message::{InputNumber, PixelSize};
+use wrensmith_link::message::{InputNumber, PixelArea, PixelSize};
 
 use super::marks::Marks;
 use super::pipelines::{Look, Pipelines, Progress};
@@ -37,6 +38,8 @@ pub(crate) struct Copier {
     pool: Pool,
     to: Sender<Copied>,
     view: Option<AssetId<Image>>,
+    /// The small picture of a camera, and where in the view it goes.
+    small: Option<(AssetId<Image>, PixelArea)>,
     shows: InputNumber,
     marks: Marks,
     last: Last,
@@ -113,6 +116,7 @@ impl Copier {
             pool: Pool::new(),
             to,
             view: None,
+            small: None,
             shows: InputNumber::default(),
             marks: Marks::default(),
             last: Last::Sent,
@@ -182,9 +186,11 @@ pub(super) fn note_view(
     cache: Res<PipelineCache>,
 ) {
     pipelines.sort(cache.pipelines().count());
-    pipelines.draw_samples(samples.are_drawn());
+    // The view waits for no program that only the small picture of a camera needs.
+    pipelines.draw_samples(samples.are_drawn() || view.small().is_new());
     copier.uses_tools = selected.entities().next().is_some();
     copier.view = view.image();
+    copier.small = view.small().shown();
     copier.shows = view.shows();
 }
 
@@ -219,7 +225,7 @@ pub(super) fn copy(
         pipelines.scene_done();
     }
     let is_sent = (copier.prepares || progress.is_worth_sending())
-        && start_copy(&mut copier, images.get(view), &device, &queue).is_some();
+        && start_copy(&mut copier, &images, view, &device, &queue).is_some();
     copier.last = match progress {
         _ if !is_sent => Last::HeldBack,
         Progress::Complete => Last::Sent,
@@ -231,11 +237,12 @@ pub(super) fn copy(
 
 fn start_copy(
     copier: &mut Copier,
-    image: Option<&GpuImage>,
+    images: &RenderAssets<GpuImage>,
+    view: AssetId<Image>,
     device: &RenderDevice,
     queue: &RenderQueue,
 ) -> Option<()> {
-    let image = image?;
+    let image = images.get(view)?;
     let extent = image.texture_descriptor.size;
     let size = PixelSize::new(extent.width, extent.height)?;
     let row = usize::try_from(extent.width.checked_mul(PIXEL)?).ok()?;
@@ -247,6 +254,11 @@ fn start_copy(
     let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
         label: Some("picture for the app"),
     });
+    if let Some((small, area)) = copier.small
+        && let Some(small) = images.get(small)
+    {
+        lay_over(&mut encoder, small, image, area);
+    }
     encoder.copy_texture_to_buffer(
         image.texture.as_image_copy(),
         TexelCopyBufferInfo {
@@ -271,6 +283,18 @@ fn start_copy(
         copier.marks.last(),
     );
     copier.to.send(picture).ok()
+}
+
+/// Lays the small picture over its part of the view. One of another size does not go there, and the next one fits.
+fn lay_over(encoder: &mut CommandEncoder, small: &GpuImage, view: &GpuImage, area: PixelArea) {
+    let (whole, extent) = (view.texture_descriptor.size, small.texture_descriptor.size);
+    let fits = PixelSize::new(whole.width, whole.height).is_some_and(|whole| area.is_in(whole));
+    if !fits || (extent.width, extent.height) != (area.size.width(), area.size.height()) {
+        return;
+    }
+    let mut to = view.texture.as_image_copy();
+    (to.origin.x, to.origin.y) = (area.left, area.top);
+    encoder.copy_texture_to_texture(small.texture.as_image_copy(), to, extent);
 }
 
 #[cfg(test)]

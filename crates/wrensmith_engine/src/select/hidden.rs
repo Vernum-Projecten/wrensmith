@@ -71,9 +71,13 @@ impl HiddenOrLocked {
         self.hidden.contains(&entity)
     }
 
+    pub(crate) fn is_locked(&self, entity: Entity) -> bool {
+        self.locked.contains(&entity)
+    }
+
     /// Whether the mouse leaves it alone.
     pub(crate) fn has(&self, entity: Entity) -> bool {
-        self.is_hidden(entity) || self.locked.contains(&entity)
+        self.is_hidden(entity) || self.is_locked(entity)
     }
 }
 

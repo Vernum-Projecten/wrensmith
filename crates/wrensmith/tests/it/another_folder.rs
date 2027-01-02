@@ -98,6 +98,8 @@ fn another_folder_in_the_place_stops_everything_and_asks(cx: &mut TestAppContext
     wait_words("nothing in the new folder was started", cx);
     wait_so("the end of the engine", cx, |_| !first.is_running());
     assert_eq!(lost("another folder", window, cx), [""; 0]);
+    // Escape closes nothing before the disk said that the work is kept.
+    wait_words("Wrensmith keeps this work too", cx);
     // Whoever closes the question keeps a window in which nothing runs, and it says why.
     press(window, "escape", cx);
     wait_so("the window", cx, |cx| !asks(window, cx));
