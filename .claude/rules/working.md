@@ -44,6 +44,11 @@ the product goes to `decisions.md` beside this file, and to `docs/adr/` when it 
 - The Macs at GitHub are what everything waits for. Cancel a run that a newer commit replaces.
 - A branch on top of an open pull request clashes once that one is squashed, and needs a whole new run. Join the two, or
   wait with the second.
+- When finished pieces clash with each other, one builder joins them in one branch, and they go up as one pull request with a part
+  for each. Repairs come on top, so nobody moves twice.
+- GitHub tests a pull request joined with `main`. When a test is red there and green here, put `main` into the branch first.
+- After several merges only the newest run on `main` counts. Cancel the older ones, so the Macs are free.
+- A red test gets one builder, and everybody hears who it is.
 - Run Clippy and `scripts/checks/file-length.sh` before every push, also for one line in a test.
 - A review stops a merge for lost work, a security fault, a crash or a wrong result in normal use. A rare case becomes an
   issue, or is left out.
