@@ -482,7 +482,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/ubuntu-packages
         with:
-          lists: driver
+          lists: bevy driver
           cache: true
       - uses: ./.github/actions/toolchain
       - id: cache
