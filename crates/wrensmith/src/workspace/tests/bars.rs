@@ -3,6 +3,7 @@
 
 //! The bars at the left and the right of the panels.
 
+use gpui_kit::OperatingSystem;
 use gpui_kit::component::ActiveTheme;
 
 use super::*;
@@ -194,6 +195,17 @@ fn every_icon_fits_in_the_smallest_window(cx: &mut TestAppContext) {
 /// A button at the top has all of it while there is no room for the bars.
 #[gpui_kit::test]
 fn one_button_takes_the_place_of_both_bars(cx: &mut TestAppContext) {
+    take_the_place_of_both_bars(cx);
+}
+
+/// Windows and Linux have their menus in the window.
+#[gpui_kit::test]
+fn one_button_takes_the_place_of_both_bars_below_the_menus(cx: &mut TestAppContext) {
+    cx.set_global(Menus::new(OperatingSystem::Linux));
+    take_the_place_of_both_bars(cx);
+}
+
+fn take_the_place_of_both_bars(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
     let size_text = |percent, cx: &mut TestAppContext| {
@@ -225,15 +237,23 @@ fn one_button_takes_the_place_of_both_bars(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes(window, "enter");
     cx.run_until_parked();
-    let names = cx.update_window(window, |_, window, cx| {
+    let items = cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        let items = window.find_all_by_role(Role::MenuItem);
-        let names = items.iter().filter_map(|item| item.label());
-        names.map(str::to_owned).collect::<Vec<_>>()
+        // The row with the menus of the app has such items too, at the very top.
+        let menu = window.find_all_by_role(Role::Menu).into_iter().next_back();
+        let menu = menu.unwrap().bounds();
+        let items = window.find_all_by_role(Role::MenuItem).into_iter();
+        let items = items.map(|item| (item.label().unwrap().to_owned(), item.bounds().center()));
+        items
+            .filter(|(_, at)| menu.contains(at))
+            .collect::<Vec<_>>()
     });
-    let all = ["Scene", "Add", "File", "Tools", "Edit", "Task"];
-    assert_eq!(names.unwrap(), all);
-    click_label("Tools", window, cx);
+    let items = items.unwrap();
+    let names: Vec<_> = items.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["Scene", "Add", "File", "Tools", "Edit", "Task"]);
+    let (_, tools) = items[3];
+    gpui_kit::VisualTestContext::from_window(window, cx)
+        .simulate_click(tools, gpui_kit::Modifiers::default());
     assert!(on_screen(cx).contains(&"console"));
     assert_eq!(focused(window, cx), Some("console"));
     click_label("Scene", window, cx);
