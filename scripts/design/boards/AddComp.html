@@ -1,0 +1,188 @@
+<title>Add a component</title>
+<meta name="picture" content="add-a-component">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<div style="position: relative; width: 1600px; height: 1000px; display: flex; flex-direction: column">
+		<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+		<main style="height: 898px; flex: none; display: flex"><part name="places-4"/><part name="scenes-in-this-scene"/><part name="inspector-fast-creature"/><part name="panels-2"/></main>
+		<part name="background-work-nothing-running"/>
+		<div role="dialog" aria-label="Add a component" style="position: absolute; right: 52px; bottom: 66px; width: 760px; height: 770px; box-sizing: border-box; display: flex; flex-direction: column; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; box-shadow: 0 12px 32px rgba(0,0,0,.5); overflow: hidden">
+			<div style="flex: none; height: 46px; display: flex; align-items: center; gap: 9px; padding: 0 8px 0 14px; border-bottom: 1px solid #2e2e2e">
+				<icon name="find" size="18" color="#a8a8a8"/>
+				<input type="search" aria-label="Search components" placeholder="What should Kestrel 41 get?" value="" onChange="{{ keep }}" style="flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; font-size: 14px">
+				<label style="display: flex; align-items: center; gap: 7px; color: #a8a8a8">Names of Bevy 
+					<button type="button" role="switch" aria-checked="true" aria-label="Names of Bevy" style="width: 32px; height: 18px; flex: none; padding: 2px; border: 0; border-radius: 9px; background: #2563eb; display: inline-flex; align-items: center; justify-content: flex-end">
+						<span style="width: 14px; height: 14px; border-radius: 50%; background: #ffffff"></span></button></label></div>
+			<div style="flex: 1; min-height: 0; display: flex">
+				<div role="tablist" aria-label="Groups" aria-orientation="vertical" style="width: 236px; flex: none; box-sizing: border-box; padding: 6px; border-right: 1px solid #2e2e2e; display: flex; flex-direction: column">
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="clock" size="16" color="#a8a8a8"/>
+						<span style="flex: 1">Used lately</span>
+						<span style="color: #a8a8a8">6</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="code-file" size="16" color="#fdba74"/>
+						<span style="flex: 1">From your game</span>
+						<span style="color: #a8a8a8">4</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="box" size="16" color="#86efac"/>
+						<span style="flex: 1">Physics</span>
+						<span style="color: #a8a8a8">11</span></button>
+					<div style="height: 1px; flex: none; margin: 5px 4px; background: #2e2e2e"></div>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="move" size="16" color="#a8a8a8"/>
+						<span style="flex: 1">Place and name</span>
+						<span style="color: #a8a8a8">2</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="cube" size="16" color="#93c5fd"/>
+						<span style="flex: 1">Shapes and pictures</span>
+						<span style="color: #a8a8a8">19</span></button>
+					<button type="button" role="tab" aria-selected="true" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: #1d3a63; text-align: left">
+						<icon name="sun" size="16" color="#fbbf24"/>
+						<span style="flex: 1">Light</span>
+						<span style="color: #a8a8a8">19</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="camera" size="16" color="#7dd3fc"/>
+						<span style="flex: 1">Camera</span>
+						<span style="color: #a8a8a8">11</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="eye" size="16" color="#c4b5fd"/>
+						<span style="flex: 1">Look of a camera</span>
+						<span style="color: #a8a8a8">30</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="speaker" size="16" color="#86efac"/>
+						<span style="flex: 1">Sound</span>
+						<span style="color: #a8a8a8">1</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="curve" size="16" color="#c4b5fd"/>
+						<span style="flex: 1">Animation</span>
+						<span style="color: #a8a8a8">2</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="flat" size="16" color="#fda4af"/>
+						<span style="flex: 1">Text</span>
+						<span style="color: #a8a8a8">12</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="rectangle" size="16" color="#fda4af"/>
+						<span style="flex: 1">Menus of the game</span>
+						<span style="color: #a8a8a8">22</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="sliders" size="16" color="#fda4af"/>
+						<span style="flex: 1">Buttons and fields</span>
+						<span style="color: #a8a8a8">34</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="point" size="16" color="#93c5fd"/>
+						<span style="flex: 1">Mouse and controller</span>
+						<span style="color: #a8a8a8">9</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="play" size="16" color="#86efac"/>
+						<span style="flex: 1">Parts of the game</span>
+						<span style="color: #a8a8a8">6</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="scene" size="16" color="#93c5fd"/>
+						<span style="flex: 1">Scenes from files</span>
+						<span style="color: #a8a8a8">2</span></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="grid" size="16" color="#a8a8a8"/>
+						<span style="flex: 1">See how it works</span>
+						<span style="color: #a8a8a8">20</span></button>
+					<span style="flex: 1"></span>
+					<div style="height: 1px; margin: 5px 4px; background: #2e2e2e"></div>
+					<button type="button" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="code-file" size="18" color="#a8a8a8"/>
+						<span style="flex: 1">New component in Rust…</span>
+						<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="arrow-up" size="18" color="#93c5fd"/>
+						<span style="flex: 1">Ask the agent…</span>
+						<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8"></span></button></div>
+				<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+					<div style="flex: none; padding: 11px 17px 6px; font-weight: 600">Light</div>
+					<div role="listbox" aria-label="Light" style="flex: 1; min-height: 0; padding: 0 8px; overflow: hidden">
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Lamp</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">PointLight</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Spotlight</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">SpotLight</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Sun</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">DirectionalLight</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Surface light</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">RectLight</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Light from everywhere, for one camera</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">AmbientLight</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Light from a picture of the sky</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">EnvironmentMapLight</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Light from the sky picture, made for you</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">GeneratedEnvironmentMapLight</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Area with its own light</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">LightProbe</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Baked light in an area</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">IrradianceVolume</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Reflections fit the room</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">ParallaxCorrection</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Picture in the light of a lamp</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">PointLightTexture</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Picture in the light of a spotlight</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">SpotLightTexture</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Picture in the sunlight</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">DirectionalLightTexture</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Beams in fog</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">VolumetricLight</span></button>
+						<button type="button" role="option" aria-selected="true"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: #1d3a63; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Fog in an area</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #c5d5ec">FogVolume</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Sky of real air</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">Atmosphere</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">The sun in the sky</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">SunDisk</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Light from the real sky</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">AtmosphereEnvironmentMapLight</span></button>
+						<button type="button" role="option" aria-selected="false"  style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+							<icon name="sun" size="16" color="#fbbf24"/>
+							<span style="flex: 1; white-space: nowrap">Light that bounces, with rays</span>
+							<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">SolariLighting</span></button></div>
+					<div style="flex: none; margin: 0 8px 8px; padding: 11px 13px; border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f; display: flex; flex-direction: column; gap: 5px">
+						<b style="font-weight: 600">Fog in an area</b>
+						<span style="color: #d4d4d4">Fills a box with fog. Lamps and the sun shine through it when they make beams.</span>
+						<span style="color: #a8a8a8">Brings along: Place, Shown. Needs on the camera: Fog that light shines through.</span></div></div></div>
+			<div style="flex: none; height: 34px; display: flex; align-items: center; gap: 22px; padding: 0 14px; border-top: 1px solid #2e2e2e; background: #0f0f0f; color: #a8a8a8">
+				<span>Arrow keys choose</span>
+				<span>Enter adds it</span>
+				<span>Type to search all 189, also by the name in Bevy</span></div></div></div>
+</div>
+</x-dc>
+<part name="script"/>

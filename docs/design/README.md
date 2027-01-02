@@ -12,6 +12,9 @@ in them belongs to the Model Context Protocol project. The logos of GitHub and G
 The same screens are [in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor), where you can zoom in
 and copy parts. That is a copy, and the pictures here are the ones we build from.
 
+The boards that these pictures are made from are in [scripts/design](../../scripts/design),
+with the command that draws one.
+
 An AI made the drawings and the game scene in them, see the
 [AI policy](../../AI_POLICY.md).
 

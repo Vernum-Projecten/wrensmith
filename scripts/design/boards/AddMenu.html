@@ -1,0 +1,108 @@
+<title>Add something</title>
+<meta name="picture" content="add">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<div style="position: relative; width: 1600px; height: 1000px; display: flex; flex-direction: column">
+		<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+		<part name="places"/>
+		<part name="background-work-nothing-running"/>
+		<div role="dialog" aria-label="Add something" style="position: absolute; left: 278px; top: 140px; width: 690px; height: 468px; box-sizing: border-box; display: flex; flex-direction: column; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; box-shadow: 0 12px 32px rgba(0,0,0,.5); overflow: hidden">
+			<label style="flex: none; height: 44px; display: flex; align-items: center; gap: 9px; padding: 0 14px; border-bottom: 1px solid #2e2e2e">
+				<icon name="find" size="18" color="#a8a8a8"/>
+				<input type="search" aria-label="What do you want to add?" placeholder="What do you want to add?" value="" onChange="{{ keep }}" style="flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; font-size: 14px"></label>
+			<div style="flex: 1; min-height: 0; display: flex">
+				<div role="tablist" aria-label="Groups" aria-orientation="vertical" style="width: 232px; flex: none; box-sizing: border-box; padding: 6px; border-right: 1px solid #2e2e2e; display: flex; flex-direction: column">
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 29px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="clock" size="18" color="#a8a8a8"/>
+						<span style="flex: 1">Used lately</span>
+						<icon name="right" size="14" color="#a8a8a8"/></button>
+					<button type="button" role="tab" aria-selected="true" style="width: 100%; height: 29px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 10px; border: 0; border-radius: 5px; background: #1d3a63; text-align: left">
+						<icon name="cube" size="18" color="#93c5fd"/>
+						<span style="flex: 1">Shapes</span>
+						<icon name="right" size="14" color="#f5f5f5"/></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 29px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="sun" size="18" color="#fbbf24"/>
+						<span style="flex: 1">Lights</span>
+						<icon name="right" size="14" color="#a8a8a8"/></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 29px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="camera" size="18" color="#7dd3fc"/>
+						<span style="flex: 1">Cameras</span>
+						<icon name="right" size="14" color="#a8a8a8"/></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 29px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="box" size="18" color="#86efac"/>
+						<span style="flex: 1">Physics</span>
+						<icon name="right" size="14" color="#a8a8a8"/></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 29px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="spark" size="18" color="#fdba74"/>
+						<span style="flex: 1">Effects</span>
+						<icon name="right" size="14" color="#a8a8a8"/></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 29px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="speaker" size="18" color="#86efac"/>
+						<span style="flex: 1">Sounds</span>
+						<icon name="right" size="14" color="#a8a8a8"/></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 29px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="flat" size="18" color="#fda4af"/>
+						<span style="flex: 1">Texts and menus</span>
+						<icon name="right" size="14" color="#a8a8a8"/></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 29px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="hill" size="18" color="#86efac"/>
+						<span style="flex: 1">Terrain and sky</span>
+						<icon name="right" size="14" color="#a8a8a8"/></button>
+					<button type="button" role="tab" aria-selected="false" style="width: 100%; height: 29px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="folder" size="18" color="#d6b26a"/>
+						<span style="flex: 1">From this project</span>
+						<icon name="right" size="14" color="#a8a8a8"/></button>
+					<span style="flex: 1"></span>
+					<div style="height: 1px; margin: 5px 4px; background: #2e2e2e"></div>
+					<button type="button" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="cube" size="18" color="#a8a8a8"/>
+						<span style="flex: 1">Empty thing</span>
+						<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<icon name="arrow-up" size="18" color="#93c5fd"/>
+						<span style="flex: 1">Ask the agent…</span>
+						<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8"></span></button></div>
+				<div role="listbox" aria-label="Shapes" style="flex: 1; min-width: 0; box-sizing: border-box; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px">
+					<div style="padding: 2px 4px; font-weight: 600">Shapes</div>
+					<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px">
+						<button type="button" role="option" aria-selected="true" style="height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 0; border: 0; border-radius: 6px; background: #1d3a63">
+							<span style="width: 46px; height: 46px; display: flex; align-items: center; justify-content: center">
+								<svg aria-hidden="true" width="42" height="42" viewBox="0 0 40 40" stroke="#262626" style="flex: none"><path d="M20 4l14 7-14 7-14-7z" fill="#e5e5e5"/><path d="M6 11l14 7v18L6 29z" fill="#a3a3a3"/><path d="M34 11l-14 7v18l14-7z" fill="#737373"/></svg></span>
+							<span>Cube</span></button>
+						<button type="button" role="option" aria-selected="false" style="height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 0; border: 0; border-radius: 6px; background: transparent">
+							<span style="width: 46px; height: 46px; display: flex; align-items: center; justify-content: center">
+								<svg aria-hidden="true" width="42" height="42" viewBox="0 0 40 40" stroke="#262626" style="flex: none"><circle cx="20" cy="20" r="16" fill="#a3a3a3"/><circle cx="14" cy="13" r="6" fill="#e5e5e5" stroke="none"/></svg></span>
+							<span>Ball</span></button>
+						<button type="button" role="option" aria-selected="false" style="height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 0; border: 0; border-radius: 6px; background: transparent">
+							<span style="width: 46px; height: 46px; display: flex; align-items: center; justify-content: center">
+								<svg aria-hidden="true" width="42" height="42" viewBox="0 0 40 40" stroke="#262626" style="flex: none"><rect x="11" y="3" width="18" height="34" rx="9" fill="#a3a3a3"/><rect x="14" y="7" width="5" height="22" rx="2.5" fill="#e5e5e5" stroke="none"/></svg></span>
+							<span>Capsule</span></button>
+						<button type="button" role="option" aria-selected="false" style="height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 0; border: 0; border-radius: 6px; background: transparent">
+							<span style="width: 46px; height: 46px; display: flex; align-items: center; justify-content: center">
+								<svg aria-hidden="true" width="42" height="42" viewBox="0 0 40 40" stroke="#262626" style="flex: none"><path d="M7 9v22c0 7 26 7 26 0V9z" fill="#a3a3a3"/><ellipse cx="20" cy="9" rx="13" ry="5" fill="#e5e5e5"/></svg></span>
+							<span>Cylinder</span></button>
+						<button type="button" role="option" aria-selected="false" style="height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 0; border: 0; border-radius: 6px; background: transparent">
+							<span style="width: 46px; height: 46px; display: flex; align-items: center; justify-content: center">
+								<svg aria-hidden="true" width="42" height="42" viewBox="0 0 40 40" stroke="#262626" style="flex: none"><path d="M20 3L34 32c-3 6-25 6-28 0z" fill="#a3a3a3"/><path d="M20 3L14 35c-4-1-7-2-8-3z" fill="#e5e5e5" stroke="none"/></svg></span>
+							<span>Cone</span></button>
+						<button type="button" role="option" aria-selected="false" style="height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 0; border: 0; border-radius: 6px; background: transparent">
+							<span style="width: 46px; height: 46px; display: flex; align-items: center; justify-content: center">
+								<svg aria-hidden="true" width="42" height="42" viewBox="0 0 40 40" stroke="#262626" style="flex: none"><ellipse cx="20" cy="20" rx="17" ry="11" fill="#a3a3a3"/><ellipse cx="20" cy="19" rx="8" ry="4" fill="#171717"/></svg></span>
+							<span>Ring</span></button>
+						<button type="button" role="option" aria-selected="false" style="height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 0; border: 0; border-radius: 6px; background: transparent">
+							<span style="width: 46px; height: 46px; display: flex; align-items: center; justify-content: center">
+								<svg aria-hidden="true" width="42" height="42" viewBox="0 0 40 40" stroke="#262626" style="flex: none"><path d="M20 12l18 9-18 9-18-9z" fill="#e5e5e5"/></svg></span>
+							<span>Floor</span></button>
+						<button type="button" role="option" aria-selected="false" style="height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 0; border: 0; border-radius: 6px; background: transparent">
+							<span style="width: 46px; height: 46px; display: flex; align-items: center; justify-content: center">
+								<svg aria-hidden="true" width="42" height="42" viewBox="0 0 40 40" stroke="#262626" style="flex: none"><path d="M4 34V26h8v-7h8v-7h8V5h8v29z" fill="#a3a3a3"/></svg></span>
+							<span>Stairs</span></button></div></div></div>
+			<div style="flex: none; height: 34px; display: flex; align-items: center; gap: 18px; padding: 0 14px; border-top: 1px solid #2e2e2e; color: #a8a8a8; font-size: 12px">
+				<span>Arrow keys choose</span>
+				<span>Enter adds it where you look</span>
+				<span>Type to search everything</span></div></div></div>
+</div>
+</x-dc>
+<part name="script"/>

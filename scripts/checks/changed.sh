@@ -28,7 +28,7 @@ decide() {
       crates/* | docs/design/brand/*) rust=1 ;;
       # The engine and our list have to use the same Bevy.
       Cargo.toml | Cargo.lock) rust=1 bevy=1 engine=1 ;;
-      docs/* | site/* | scripts/site/* | scripts/gh/* | .claude/* | LICENSE* | *.md) ;;
+      docs/* | site/* | scripts/site/* | scripts/gh/* | scripts/design/* | .claude/* | LICENSE* | *.md) ;;
       .github/ISSUE_TEMPLATE/* | .github/dependabot.yml) ;;
       .github/workflows/pages.yml | .github/workflows/ai-statement.yml) ;;
       .github/workflows/bevy-ahead.yml) ;;
@@ -61,7 +61,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     got="$(printf '%s\n' "$@" | decide)"
     [[ "$got" = "$want" ]] || { echo "self-test: $* gave $got" >&2; exit 1; }
   }
-  expect false false false false docs/roadmap.md site/index.html README.md
+  expect false false false false docs/roadmap.md site/index.html scripts/design/boards/Main.html README.md
   expect true false false false docs/roadmap.md crates/wrensmith/src/lib.rs
   expect true false false false crates/wrensmith/README.md
   expect false false false true crates/wrensmith_engine/src/lib.rs

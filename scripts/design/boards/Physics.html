@@ -1,0 +1,296 @@
+<title>Physics</title>
+<meta name="picture" content="physics">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+	<main style="height: 898px; flex: none; display: flex">
+		<nav aria-label="Places" style="width: 48px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; padding: 5px 0 3px; background: #171717; border-right: 1px solid #2e2e2e">
+			<button type="button" aria-label="Scene" title="Scene" aria-current="page" style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: #1d3a63; color: #f5f5f5; font-size: 12px; line-height: 14px">
+				<icon name="scene" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Materials" title="Materials"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="materials" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Effects" title="Effects"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="effects" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Animation" title="Animation"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="animation" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Menus" title="Menus"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="menus" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Sound" title="Sound"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="sound" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Code" title="Code"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="code" size="20" color="currentColor"/></button>
+			<span role="separator" style="height: 1px; flex: none; margin: 3px 10px 6px; background: #2e2e2e"></span>
+			<part name="git-6-changed-files"/>
+			<span style="flex: 1"></span>
+			<span aria-hidden="true" style="height: 1px; margin: 6px 10px; background: #2e2e2e"></span>
+			<button type="button" aria-label="What collides" title="What collides" aria-pressed="true"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: #404040; color: #f5f5f5; font-size: 12px; line-height: 14px">
+				<icon name="two-circles" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Assets" title="Assets" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="folder" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Terminal" title="Terminal" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="terminal" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Console" title="Console" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="console" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Problems" title="Problems" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="warning" size="20" color="currentColor"/></button></nav>
+		<div style="width: 1176px; flex: none; display: flex; flex-direction: column">
+			<div style="height: 628px; flex: none; display: flex">
+				<part name="scenes-in-this-scene-2"/>
+				<div style="width: 916px; overflow: hidden; flex: none">
+					<part name="island-bsn-food-plant-bsn"/>
+					<div style="position: relative; height: 596px; flex: none; overflow: hidden; ">
+						<img src="pictures/physics.jpg" alt="The island scene with a wire capsule around every creature that shows its collision shape" style="display: block; width: 1004px; height: 596px; object-fit: cover">
+<part name="tools-5"/>
+<part name="look-at-the-scene-in"/>
+						<part name="view-direction"/>
+						<div style="position: absolute; left: 10px; bottom: 10px; padding: 4px 8px; border-radius: 5px; background: #171717; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #d4d4d4">12 bodies, 1.7 ms</div></div></div></div>
+			<div style="height: 270px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; background: #171717; border-top: 1px solid #2e2e2e">
+				<div style="height: 32px; flex: none; box-sizing: border-box; display: flex; align-items: center; padding: 0 4px 0 12px; background: #0a0a0a; border-bottom: 1px solid #2e2e2e">
+					<h2 style="margin: 0; padding-right: 14px; font-size: 13px; font-weight: 600">What collides</h2>
+					<span style="flex: 1"></span>
+					<button type="button" aria-label="Hide What collides" title="Hide" style="width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #a8a8a8; padding: 0">
+						<icon name="minus" size="16" color="currentColor"/></button></div>
+				<div style="flex: 1; padding: 10px 12px; display: flex; gap: 16px; overflow: hidden">
+					<div style="width: 720px">
+						<table class="t" aria-label="What collides with what" style="width: 100%; border: 1px solid #2e2e2e; border-radius: 9px; background: #171717; font-size: 13px; line-height: 18px">
+							<thead>
+								<tr>
+									<th scope="col" style="width: 24%; padding: 6px 10px; text-align: left; font-weight: 600; color: #a8a8a8; border-bottom: 1px solid #2e2e2e; background: #1f1f1f"><br></th>
+									<th scope="col" style="width: 15.2%; padding: 6px 10px; text-align: center; font-weight: 600; color: #a8a8a8; border-bottom: 1px solid #2e2e2e; background: #1f1f1f">Ground</th>
+									<th scope="col" style="width: 15.2%; padding: 6px 10px; text-align: center; font-weight: 600; color: #a8a8a8; border-bottom: 1px solid #2e2e2e; background: #1f1f1f">Player</th>
+									<th scope="col" style="width: 15.2%; padding: 6px 10px; text-align: center; font-weight: 600; color: #a8a8a8; border-bottom: 1px solid #2e2e2e; background: #1f1f1f">Creatures</th>
+									<th scope="col" style="width: 15.2%; padding: 6px 10px; text-align: center; font-weight: 600; color: #a8a8a8; border-bottom: 1px solid #2e2e2e; background: #1f1f1f">Food</th>
+									<th scope="col" style="width: 15.2%; padding: 6px 10px; text-align: center; font-weight: 600; color: #a8a8a8; border-bottom: 1px solid #2e2e2e; background: #1f1f1f">Sensors</th></tr></thead>
+							<tbody>
+								<tr>
+									<th scope="row" style="padding: 6px 10px; text-align: left; font-weight: 500; border-bottom: 1px solid #242424">Ground</th>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Ground and Ground" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Ground and Player" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Ground and Creatures" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Ground and Food" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Ground and Sensors" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td></tr>
+								<tr>
+									<th scope="row" style="padding: 6px 10px; text-align: left; font-weight: 500; border-bottom: 1px solid #242424">Player</th>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Player and Ground" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Player and Player" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Player and Creatures" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Player and Food" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Player and Sensors" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td></tr>
+								<tr>
+									<th scope="row" style="padding: 6px 10px; text-align: left; font-weight: 500; border-bottom: 1px solid #242424">Creatures</th>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Creatures and Ground" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Creatures and Player" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Creatures and Creatures" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Creatures and Food" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Creatures and Sensors" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td></tr>
+								<tr>
+									<th scope="row" style="padding: 6px 10px; text-align: left; font-weight: 500; border-bottom: 1px solid #242424">Food</th>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Food and Ground" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Food and Player" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Food and Creatures" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Food and Food" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Food and Sensors" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td></tr>
+								<tr>
+									<th scope="row" style="padding: 6px 10px; text-align: left; font-weight: 500; border-bottom: 1px solid #242424">Sensors</th>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Sensors and Ground" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Sensors and Player" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Sensors and Creatures" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Sensors and Food" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td>
+									<td style="padding: 6px 10px; text-align: center; border-bottom: 1px solid #242424">
+										<input type="checkbox" aria-label="Sensors and Sensors" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6"></td></tr></tbody></table></div>
+					<div style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+						<span style="font-weight: 600">Kestrel 41 touches</span>
+						<a href="Terrain.dc.html" style="height: 25px; box-sizing: border-box; text-decoration: none; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+							<span style="width: 14px; flex: none"></span>
+							<icon name="hill" size="16" color="#86efac"/>
+							<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Terrain</span>
+							<span style="font-size: 12px; color: #a8a8a8">now</span></a>
+						<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+							<span style="width: 14px; flex: none"></span>
+							<icon name="cube" size="16" color="#93c5fd"/>
+							<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Food plant 12</span>
+							<span style="font-size: 12px; color: #a8a8a8">0.4 s ago</span></button>
+						<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+							<span style="width: 14px; flex: none"></span>
+							<icon name="cube" size="16" color="#93c5fd"/>
+							<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Forager 9</span>
+							<span style="font-size: 12px; color: #a8a8a8">2.1 s ago</span></button></div></div></div></div>
+		<aside style="width: 336px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; background: #171717; border-left: 1px solid #2e2e2e">
+			<div style="height: 32px; flex: none; box-sizing: border-box; display: flex; align-items: center; padding: 0 4px 0 12px; background: #0a0a0a; border-bottom: 1px solid #2e2e2e">
+				<h2 style="margin: 0; padding-right: 14px; font-size: 13px; font-weight: 600">Inspector</h2>
+				<span style="flex: 1"></span>
+				<button type="button" aria-label="Hide Inspector" title="Hide" style="width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #a8a8a8; padding: 0">
+					<icon name="minus" size="16" color="currentColor"/></button></div>
+			<div style="flex: none; padding: 8px; border-bottom: 1px solid #2e2e2e; display: flex">
+				<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+					<input type="text" aria-label="Name " value="Kestrel 41" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div>
+			<div style="flex: 1; min-height: 0">
+				<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
+					<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
+						<icon name="box" size="16" color="#93c5fd"/>
+						<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">Body</h3>
+						<button type="button" aria-label="More for Body" title="More for Body"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+							<icon name="more" size="18" color="currentColor"/></button>
+						<icon name="up" size="14" color="#a8a8a8"/></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Moves</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+								<span style="flex: 1">By forces</span>
+								<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Weight</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<input type="range" aria-label="Weight" min="0.1" max="200" step="0.1" value="{{ pmass }}" onChange="{{ setpmass }}" style="flex: 1; min-width: 0; margin: 0; height: 14px; accent-color: #3b82f6">
+							<label style="width: 58px; flex: none; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 3px; padding: 0 5px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+								<input type="text" aria-label="Weight, number" value="{{ pmass }}" onChange="{{ setpmass }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
+								<span style="color: #a8a8a8; font-size: 12px">kg</span></label></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Gravity</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+								<input type="text" aria-label="Gravity " value="1.0" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Cannot turn</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<div style="display: flex; gap: 18px">
+								<label style="display: flex; align-items: center; gap: 8px">
+									<input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">X</label>
+								<label style="display: flex; align-items: center; gap: 8px"><input type="checkbox"  onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">Y</label>
+								<label style="display: flex; align-items: center; gap: 8px">
+									<input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">Z</label></div></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Fast things</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+								<span style="flex: 1">Check in between</span>
+								<icon name="down" size="14" color="#a8a8a8"/></button></div></div></section>
+				<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
+					<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
+						<icon name="cube" size="16" color="#4ade80"/>
+						<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">Shape</h3>
+						<button type="button" aria-label="More for Shape" title="More for Shape"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+							<icon name="more" size="18" color="currentColor"/></button>
+						<icon name="up" size="14" color="#a8a8a8"/></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Kind</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+								<span style="flex: 1">Capsule</span>
+								<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Radius</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+								<input type="text" aria-label="Radius " value="0.62 m" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Height</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+								<input type="text" aria-label="Height " value="0.75 m" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Centre</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+								<span style="color: #f87171; font-size: 12px">X</span>
+								<input type="text" aria-label="Centre X" value="0" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+								<span style="color: #4ade80; font-size: 12px">Y</span>
+								<input type="text" aria-label="Centre Y" value="0.95" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+								<span style="color: #60a5fa; font-size: 12px">Z</span>
+								<input type="text" aria-label="Centre Z" value="0" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Only notices</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<button type="button" role="switch" aria-checked="false" aria-label="Only notices" style="width: 32px; height: 18px; flex: none; padding: 2px; border: 0; border-radius: 9px; background: #5c5c5c; display: inline-flex; align-items: center; justify-content: flex-start">
+								<span style="width: 14px; height: 14px; border-radius: 50%; background: #ffffff"></span></button></div></div>
+					<div style="padding: 4px 14px 6px; display: flex; gap: 6px">
+						<button type="button"  style="height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; flex: 1">
+							<icon name="large" size="16" color="currentColor"/>Fit to model</button>
+						<button type="button"  style="height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; flex: 1">
+							<icon name="move" size="16" color="currentColor"/>Edit in view</button></div></section>
+				<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
+					<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
+						<icon name="hill" size="16" color="#a8a8a8"/>
+						<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">Surface</h3>
+						<button type="button" aria-label="More for Surface" title="More for Surface"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+							<icon name="more" size="18" color="currentColor"/></button>
+						<icon name="up" size="14" color="#a8a8a8"/></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Grip</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<input type="range" aria-label="Grip" min="0" max="1" step="0.01" value="{{ pfric }}" onChange="{{ setpfric }}" style="flex: 1; min-width: 0; margin: 0; height: 14px; accent-color: #3b82f6">
+							<label style="width: 58px; flex: none; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 3px; padding: 0 5px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+								<input type="text" aria-label="Grip, number" value="{{ pfric }}" onChange="{{ setpfric }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
+								<span style="color: #a8a8a8; font-size: 12px"></span></label></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Bounce</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<input type="range" aria-label="Bounce" min="0" max="1" step="0.01" value="{{ pboun }}" onChange="{{ setpboun }}" style="flex: 1; min-width: 0; margin: 0; height: 14px; accent-color: #3b82f6">
+							<label style="width: 58px; flex: none; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 3px; padding: 0 5px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+								<input type="text" aria-label="Bounce, number" value="{{ pboun }}" onChange="{{ setpboun }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
+								<span style="color: #a8a8a8; font-size: 12px"></span></label></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Kind</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+								<span style="flex: 1">Skin</span>
+								<icon name="down" size="14" color="#a8a8a8"/></button></div></div></section>
+				<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
+					<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
+						<icon name="flat" size="16" color="#a8a8a8"/>
+						<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">Layer</h3>
+						<button type="button" aria-label="More for Layer" title="More for Layer"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+							<icon name="more" size="18" color="currentColor"/></button>
+						<icon name="up" size="14" color="#a8a8a8"/></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">It is</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+								<span style="flex: 1">Creatures</span>
+								<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8">Touches</span>
+						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
+							<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+								<span style="flex: 1">All 5 layers</span>
+								<icon name="down" size="14" color="#a8a8a8"/></button></div></div></section>
+				<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 0px">
+					<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
+						<icon name="bone" size="16" color="#a8a8a8"/>
+						<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">Joints</h3>
+						<button type="button" aria-label="More for Joints" title="More for Joints"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+							<icon name="more" size="18" color="currentColor"/></button>
+						<icon name="down" size="14" color="#a8a8a8"/></div></section></div></aside>
+		<part name="panels"/></main>
+	<part name="background-work-nothing-running"/>
+</div>
+</x-dc>
+<part name="script"/>

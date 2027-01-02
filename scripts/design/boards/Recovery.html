@@ -1,0 +1,42 @@
+<title>After a crash</title>
+<meta name="picture" content="recovery">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<div style="position: relative; width: 1600px; height: 1000px; display: flex; flex-direction: column">
+		<div style="height: 28px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 16px; background: #000000; font-size: 13px">
+			<span style="font-weight: 700">Wrensmith</span>
+			<span style="font-weight: 400">File</span>
+			<span style="font-weight: 400">Edit</span>
+			<span style="font-weight: 400">View</span>
+			<span style="font-weight: 400">Window</span>
+			<span style="font-weight: 400">Help</span></div>
+		<part name="wrensmith"/>
+		<part name="home"/>
+		<div style="position: absolute; left: 0; top: 28px; right: 0; bottom: 0; background: rgba(0,0,0,.58)"></div>
+		<div role="dialog" aria-label="Wrensmith stopped unexpectedly" style="position: absolute; left: 490px; top: 250px; width: 620px; box-sizing: border-box; border: 1px solid #444444; border-radius: 12px; background: #171717; box-shadow: 0 24px 64px rgba(0,0,0,.6); font-size: 14px; line-height: 19px">
+			<div style="display: flex; align-items: center; padding: 18px 18px 4px 22px">
+				<h1 style="margin: 0; flex: 1; font-size: 17px; line-height: 24px; font-weight: 600">Wrensmith stopped unexpectedly</h1></div>
+			<div style="padding: 8px 22px 20px; display: flex; flex-direction: column; gap: 14px">
+				<p style="margin: 0; color: #d4d4d4">Your work is safe. The last changes in evolution were not saved yet, but we kept them.</p>
+				<div style="border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f">
+					<div style="display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-bottom: 1px solid #2e2e2e">
+						<icon name="scene" size="20" color="#93c5fd"/>
+						<div style="flex: 1"><div style="font-weight: 600">island.bsn</div><div style="color: #a8a8a8">6 changes, the last one at 14:41</div></div>
+						<button type="button"  style="height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Look</button></div>
+					<div style="display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-bottom: 1px solid #2e2e2e">
+						<icon name="code-file" size="20" color="#fdba74"/>
+						<div style="flex: 1"><div style="font-weight: 600">src/energy.rs</div><div style="color: #a8a8a8">2 lines, the last one at 14:40</div></div>
+						<button type="button"  style="height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Look</button></div></div>
+				<label style="display: flex; align-items: center; gap: 8px">
+					<input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">Open the scene without playing the game</label>
+				<div style="color: #a8a8a8">A report was saved on this computer. Nothing was sent.</div></div>
+			<div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid #2e2e2e">
+				<button type="button"  style="height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">
+					<icon name="code-file" size="16" color="currentColor"/>Show the report</button>
+				<span style="flex: 1"></span>
+				<a href="Main.dc.html" style="height: 34px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">Open the saved version</a>
+				<a href="Main.dc.html" style="height: 34px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #1d4ed8; border-radius: 5px; background: #1d4ed8; color: #f5f5f5; text-decoration: none; white-space: nowrap; outline: 2px solid #93c5fd; outline-offset: 2px">Bring my changes back</a></div></div></div>
+</div>
+</x-dc>
+<part name="script"/>

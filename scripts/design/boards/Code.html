@@ -1,0 +1,399 @@
+<title>Code</title>
+<meta name="picture" content="code">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<part name="wrensmith-file"/>
+<header style="height: 48px; flex: none; box-sizing: border-box; display: flex; align-items: center; background: #1f1f1f; border-bottom: 1px solid #2e2e2e; padding: 0 12px 0 16px">
+<div style="flex: 1; display: flex; align-items: center; gap: 6px">
+			<span aria-hidden="true" style="display: flex; gap: 8px; padding-right: 12px">
+				<span style="width: 12px; height: 12px; border-radius: 50%; background: #ff5f57"></span>
+				<span style="width: 12px; height: 12px; border-radius: 50%; background: #febc2e"></span>
+				<span style="width: 12px; height: 12px; border-radius: 50%; background: #28c840"></span></span>
+			<part name="all-projects-3"/>
+			<span style="width: 1px; height: 18px; flex: none; margin: 0 4px; background: #2e2e2e"></span>
+			<button type="button" aria-label="Save" title="Save"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; padding: 0">
+				<icon name="save" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Undo in energy.rs" title="Undo in energy.rs"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; padding: 0">
+				<icon name="undo" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Redo in energy.rs" title="Redo in energy.rs"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+				<icon name="redo" size="20" color="currentColor"/></button>
+			<a href="Checkpoints.dc.html" aria-label="Checkpoints" title="Checkpoints" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; padding: 0">
+				<icon name="history" size="20" color="currentColor"/></a></div>
+<part name="play-from-title-menu-the"/>
+<part name="command-palette"/></header>
+	<main style="height: 898px; flex: none; display: flex">
+		<nav aria-label="Places" style="width: 48px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; padding: 5px 0 3px; background: #171717; border-right: 1px solid #2e2e2e">
+			<button type="button" aria-label="Scene" title="Scene"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="scene" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Materials" title="Materials"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="materials" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Effects" title="Effects"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="effects" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Animation" title="Animation"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="animation" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Menus" title="Menus"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="menus" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Sound" title="Sound"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="sound" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Code, not saved yet" title="Code, not saved yet" aria-current="page" style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: #1d3a63; color: #f5f5f5; font-size: 12px; line-height: 14px">
+				<icon name="code" size="20" color="currentColor"/>
+				<span aria-hidden="true" style="position: absolute; right: 5px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: #f5f5f5; box-shadow: 0 0 0 2px #1d3a63"></span></button>
+			<span role="separator" style="height: 1px; flex: none; margin: 3px 10px 6px; background: #2e2e2e"></span>
+			<part name="git-6-changed-files-3"/>
+			<span style="flex: 1"></span>
+			<span aria-hidden="true" style="height: 1px; margin: 6px 10px; background: #2e2e2e"></span>
+			<button type="button" aria-label="Assets" title="Assets" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="folder" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Terminal" title="Terminal" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="terminal" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Console" title="Console" aria-pressed="true"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: #404040; color: #f5f5f5; font-size: 12px; line-height: 14px">
+				<icon name="console" size="20" color="currentColor"/></button>
+			<button type="button" aria-label="Problems" title="Problems" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
+				<icon name="warning" size="20" color="currentColor"/></button></nav>
+		<div style="width: 1176px; flex: none; display: flex; flex-direction: column">
+			<div style="height: 628px; flex: none; display: flex">
+				<div style="width: 260px; flex: none; display: flex; flex-direction: column; background: #171717; border-right: 1px solid #2e2e2e; box-sizing: border-box">
+					<div style="height: 32px; flex: none; display: flex; align-items: center; background: #0a0a0a; border-bottom: 1px solid #2e2e2e">
+						<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: #171717; color: #f5f5f5">
+							<icon name="folder" size="16" color="currentColor"/>Files</button>
+						<span style="flex: 1"></span>
+						<button type="button" aria-label="More" title="More"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+							<icon name="more" size="20" color="currentColor"/></button></div>
+					<part name="search"/>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<icon name="down" size="14" color="#a8a8a8"/>
+						<icon name="folder" size="16" color="#d6b26a"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">evolution</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<icon name="down" size="14" color="#a8a8a8"/>
+						<icon name="folder" size="16" color="#d6b26a"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">src</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 34px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<icon name="down" size="14" color="#a8a8a8"/>
+						<icon name="folder" size="16" color="#d6b26a"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">creatures</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 48px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="code-file" size="16" color="#fdba74"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">decide.rs</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 48px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="code-file" size="16" color="#fbbf24"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">path.rs</span>
+						<span style="font-size: 12px; color: #a8a8a8">1</span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 48px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="code-file" size="16" color="#fdba74"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">spawn.rs</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 34px; border: 0; background: #1d3a63; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="code-file" size="16" color="#fdba74"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">energy.rs</span>
+						<span aria-label="changed by the agent" style="width: 7px; height: 7px; border-radius: 50%; background: #fbbf24"></span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 34px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="code-file" size="16" color="#fdba74"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">genes.rs</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 34px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="code-file" size="16" color="#fdba74"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">main.rs</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<icon name="down" size="14" color="#a8a8a8"/>
+						<icon name="folder" size="16" color="#d6b26a"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">tests</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 34px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="code-file" size="16" color="#fdba74"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">energy.rs</span>
+						<span aria-label="changed by the agent" style="width: 7px; height: 7px; border-radius: 50%; background: #fbbf24"></span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<icon name="right" size="14" color="#a8a8a8"/>
+						<icon name="folder" size="16" color="#d6b26a"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">assets</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="code-file" size="16" color="#a8a8a8"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Cargo.toml</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button></div>
+				<div style="width: 916px; overflow: hidden; flex: none">
+					<div style="height: 32px; flex: none; display: flex; align-items: center; background: #0a0a0a; border-bottom: 1px solid #2e2e2e">
+						<button type="button" style="height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: #171717">
+							<icon name="code-file" size="16" color="#fdba74"/>energy.rs
+							<span title="Not saved yet" style="width: 7px; height: 7px; border-radius: 50%; background: #f5f5f5"></span></button>
+						<button type="button" style="height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: transparent; color: #a8a8a8">
+							<icon name="code-file" size="16" color="#a8a8a8"/>genes.rs</button>
+						<span style="flex: 1"></span>
+						<button type="button" aria-label="Find in this file" title="Find in this file"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+							<icon name="find" size="20" color="currentColor"/></button>
+						<button type="button" aria-label="Fill the window with this file" title="Fill the window with this file"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+							<icon name="large" size="20" color="currentColor"/></button></div>
+					<nav aria-label="The way here" style="height: 34px; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #171717; border-bottom: 1px solid #2e2e2e; white-space: nowrap; overflow: hidden">
+						<span style="color: #a8a8a8">src</span>
+						<icon name="right" size="12" color="#a8a8a8"/>
+						<span style="color: #f5f5f5; font-weight: 600">energy.rs</span></nav>
+					<div style="position: relative; height: 562px; background: #121212; overflow: hidden; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; line-height: 22px; padding-top: 6px; box-sizing: border-box">
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">14</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre"><span style="color: #c4b5fd">use</span> bevy::prelude::*;</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">15</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre"><span style="color: #c4b5fd">use</span> <span style="color: #c4b5fd">crate</span>::genes::<span style="color: #7dd3fc">Genes</span>;</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">16</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre"></span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">17</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre"><span style="color: #9a9a9a">/// What a creature needs to stay alive.</span></span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">18</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">
+								<span style="color: #9a9a9a">#[derive(</span>
+								<span style="color: #7dd3fc">Component</span>, 
+								<span style="color: #7dd3fc">Reflect</span>
+								<span style="color: #9a9a9a">)]</span></span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">19</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre"><span style="color: #c4b5fd">pub struct</span> <span style="color: #7dd3fc">Energy</span> {</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">20</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">    <span style="color: #c4b5fd">pub</span> now: <span style="color: #7dd3fc">f32</span>,</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">21</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">    <span style="color: #c4b5fd">pub</span> max: <span style="color: #7dd3fc">f32</span>,</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">22</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">}</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">23</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre"></span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">24</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">
+								<span style="color: #c4b5fd">const</span> 
+								<span style="color: #fdba74">COST</span>: 
+								<span style="color: #7dd3fc">f32</span> = 
+								<span style="color: #fdba74">0.18</span>;</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">25</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre"></span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">26</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre"><span style="color: #9a9a9a">/// Moving fast costs much more than moving slowly.</span></span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">27</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">
+								<span style="color: #c4b5fd">pub fn</span> 
+								<span style="color: #93c5fd">use_energy</span>(time: 
+								<span style="color: #7dd3fc">Res</span>&lt;
+								<span style="color: #7dd3fc">Time</span>&gt;, 
+								<span style="color: #c4b5fd">mut</span> creatures: 
+								<span style="color: #7dd3fc">Query</span>&lt;(&amp;
+								<span style="color: #c4b5fd">mut</span> 
+								<span style="color: #7dd3fc">Energy</span>, &amp;
+								<span style="color: #7dd3fc">Genes</span>)&gt;) {</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">28</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">    
+								<span style="color: #c4b5fd">for</span> (
+								<span style="color: #c4b5fd">mut</span> energy, genes) 
+								<span style="color: #c4b5fd">in</span> &amp;
+								<span style="color: #c4b5fd">mut</span> creatures {</span></div>
+						<div style="height: 22px; display: flex; background: #16263f">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #f5f5f5">29</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: #fbbf24"></span>
+							<span style="white-space: pre">        energy.now -= genes.speed * genes.speed * <span style="color: #fdba74">COST</span> * time.<span style="color: #93c5fd">delta_secs</span>();</span>
+							<button type="button" style="margin-left: 18px; height: 20px; align-self: center; padding: 0 8px; border: 1px solid #1d4ed8; border-radius: 5px; background: #171717; color: #93c5fd; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 12px">Ask about this…</button></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">30</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">        energy.now = energy.now.cl<span style="display: inline-block; width: 2px; height: 17px; vertical-align: -3px; background: #f5f5f5"></span></span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">31</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">    }</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">32</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">}</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">33</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre"></span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">34</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre"><span style="color: #9a9a9a">/// A creature without energy dies.</span></span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">35</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">
+								<span style="color: #c4b5fd">pub fn</span> 
+								<span style="color: #93c5fd">starve</span>(
+								<span style="color: #c4b5fd">mut</span> commands: 
+								<span style="color: #7dd3fc">Commands</span>, creatures: 
+								<span style="color: #7dd3fc">Query</span>&lt;(
+								<span style="color: #7dd3fc">Entity</span>, &amp;
+								<span style="color: #7dd3fc">Energy</span>)&gt;) {</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">36</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">    <span style="color: #c4b5fd">for</span> (creature, energy) <span style="color: #c4b5fd">in</span> &amp;creatures {</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">37</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">        <span style="color: #c4b5fd">if</span> energy.now &lt;= <span style="color: #fdba74">0.0</span> {</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">38</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">            commands.<span style="color: #93c5fd">entity</span>(creature).<span style="color: #93c5fd">despawn</span>();</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">39</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">        }</span></div>
+						<div style="height: 22px; display: flex; background: transparent">
+							<span style="width: 52px; flex: none; box-sizing: border-box; padding-right: 16px; text-align: right; color: #8a8a8a">40</span>
+							<span style="width: 3px; flex: none; margin-right: 11px; background: transparent"></span>
+							<span style="white-space: pre">    }</span></div>
+						<div style="position: absolute; left: 330px; top: 384px; display: flex; gap: 6px; align-items: flex-start">
+							<div style="width: 330px; padding: 4px 0; border: 1px solid #4a4a4a; border-radius: 7px; background: #171717; box-shadow: 0 8px 24px rgba(0,0,0,.45)">
+								<button type="button" style="width: 100%; height: 26px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; background: #1d3a63; text-align: left; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">
+									<span style="color: #93c5fd">fn</span>
+									<span style="flex: 1">clamp(min, max)</span>
+									<span style="color: #a8a8a8">f32</span></button>
+								<button type="button" style="width: 100%; height: 26px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; background: transparent; text-align: left; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">
+									<span style="color: #93c5fd">fn</span>
+									<span style="flex: 1">clone()</span>
+									<span style="color: #a8a8a8">f32</span></button>
+								<button type="button" style="width: 100%; height: 26px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; background: transparent; text-align: left; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">
+									<span style="color: #93c5fd">fn</span>
+									<span style="flex: 1">clone_from(source)</span>
+									<span style="color: #a8a8a8"></span></button></div>
+							<div style="width: 222px; padding: 10px 12px; border: 1px solid #4a4a4a; border-radius: 7px; background: #171717; color: #d4d4d4; line-height: 17px">Keeps a value between a lowest and a highest number.</div></div></div></div></div>
+			<part name="console-clear"/></div>
+		<aside style="width: 336px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; background: #171717; border-left: 1px solid #2e2e2e">
+			<div style="height: 32px; flex: none; box-sizing: border-box; display: flex; align-items: center; padding: 0 4px 0 12px; background: #0a0a0a; border-bottom: 1px solid #2e2e2e">
+				<h2 style="margin: 0; padding-right: 14px; font-size: 13px; font-weight: 600">Inspector</h2>
+				<span style="flex: 1"></span>
+				<button type="button" aria-label="Hide Inspector" title="Hide" style="width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #a8a8a8; padding: 0">
+					<icon name="minus" size="16" color="currentColor"/></button></div>
+			<div style="padding: 10px; border-bottom: 1px solid #2e2e2e; display: flex; flex-direction: column; gap: 8px">
+				<img src="pictures/play.jpg" alt="The game running beside the code" style="display: block; width: 100%; height: 186px; object-fit: cover; object-position: center; border-radius: 6px">
+				<div style="display: flex; align-items: center; gap: 8px">
+					<span style="width: 7px; height: 7px; border-radius: 50%; background: #4ade80"></span>
+					<span style="flex: 1">Playing, updates when you save</span>
+					<a href="Play.dc.html" style="height: 26px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">
+						<icon name="large" size="16" color="currentColor"/>Large</a></div></div>
+			<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
+				<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
+					<icon name="cube" size="16" color="#93c5fd"/>
+					<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">In the scene</h3>
+					<button type="button" aria-label="More for In the scene" title="More for In the scene"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+						<icon name="more" size="18" color="currentColor"/></button>
+					<icon name="up" size="14" color="#a8a8a8"/></div>
+				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+					<span style="width: 14px; flex: none"></span>
+					<icon name="cube" size="16" color="#93c5fd"/>
+					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">12 creatures have Energy</span>
+					<span style="font-size: 12px; color: #a8a8a8"></span></button>
+				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+					<span style="width: 14px; flex: none"></span>
+					<icon name="cube" size="16" color="#93c5fd"/>
+					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">fast_creature, max 100</span>
+					<span style="font-size: 12px; color: #a8a8a8"></span></button>
+				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+					<span style="width: 14px; flex: none"></span>
+					<icon name="cube" size="16" color="#93c5fd"/>
+					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">slow_creature, max 140</span>
+					<span style="font-size: 12px; color: #a8a8a8"></span></button></section>
+			<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
+				<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
+					<icon name="code-file" size="16" color="#fdba74"/>
+					<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">In this file</h3>
+					<button type="button" aria-label="More for In this file" title="More for In this file"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+						<icon name="more" size="18" color="currentColor"/></button>
+					<icon name="up" size="14" color="#a8a8a8"/></div>
+				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+					<span style="width: 14px; flex: none"></span>
+					<icon name="cube" size="16" color="#7dd3fc"/>
+					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Energy</span>
+					<span style="font-size: 12px; color: #a8a8a8">19</span></button>
+				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+					<span style="width: 14px; flex: none"></span>
+					<icon name="diamond" size="16" color="#fdba74"/>
+					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">COST</span>
+					<span style="font-size: 12px; color: #a8a8a8">24</span></button>
+				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: #1d3a63; color: #f5f5f5; text-align: left">
+					<span style="width: 14px; flex: none"></span>
+					<icon name="code-file" size="16" color="#93c5fd"/>
+					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">use_energy</span>
+					<span style="font-size: 12px; color: #a8a8a8">27</span></button>
+				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+					<span style="width: 14px; flex: none"></span>
+					<icon name="code-file" size="16" color="#93c5fd"/>
+					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">starve</span>
+					<span style="font-size: 12px; color: #a8a8a8">35</span></button></section>
+			<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
+				<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
+					<icon name="check" size="16" color="#4ade80"/>
+					<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">Tests</h3>
+					<button type="button" aria-label="More for Tests" title="More for Tests"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+						<icon name="more" size="18" color="currentColor"/></button>
+					<icon name="up" size="14" color="#a8a8a8"/></div>
+				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+					<span style="width: 14px; flex: none"></span>
+					<icon name="check" size="16" color="#4ade80"/>
+					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">double_speed_costs_four_times</span>
+					<span style="font-size: 12px; color: #a8a8a8"></span></button>
+				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+					<span style="width: 14px; flex: none"></span>
+					<icon name="check" size="16" color="#4ade80"/>
+					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">empty_creature_dies</span>
+					<span style="font-size: 12px; color: #a8a8a8"></span></button>
+				<div style="padding: 6px 10px; display: flex">
+					<button type="button"  style="height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; flex: 1">
+						<icon name="play" size="16" color="currentColor"/>Run these tests</button></div></section></aside>
+		<part name="panels-4"/></main>
+	<part name="background-work-nothing-running-3"/>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1000}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { right: 'inspector', bottom: 'console', v: {"gspeed": "3.2", "gstam": "0.44", "gleg": "0.82", "gsize": "0.86", "gsight": "14", "ghear": "9", "gcour": "0.35", "gmut": "0.04", "bsize": "10", "bstr": "0.35", "bfall": "0.60", "doak": "20", "dtree": "25", "drock": "12", "dfood": "18", "mrough": "0.42", "mmetal": "0.00", "mbump": "0.65", "mtile": "2.0", "mglow": "0.0", "mcoat": "0.10", "pcount": "150", "plife": "1.4", "psize": "0.75", "pspeed": "2.1", "pspread": "12", "pturb": "0.35", "plight": "60", "avol": "0.70", "anear": "2", "afar": "18", "apitch": "0.10", "uop": "1.00", "urad": "8"} }; }
+renderVals() {
+const s = this.state, o = { yes: true, keep: () => {} };
+const put = (k, key) => { const on = s[key] === k; o[k] = () => this.setState({ [key]: k }); o[k + 'On'] = on; o[k + 'Bg'] = on ? '#171717' : 'transparent'; o[k + 'Fg'] = on ? '#f5f5f5' : '#a8a8a8'; };
+['inspector', 'agent'].forEach((k) => put(k, 'right'));
+['assets', 'console', 'problems', 'profiler'].forEach((k) => put(k, 'bottom'));
+Object.keys(s.v).forEach((k) => { o[k] = s.v[k]; o['set' + k] = (e) => { const x = e.target.value; this.setState((q) => ({ v: Object.assign({}, q.v, { [k]: x }) })); }; });
+return o;
+}
+}
+</script>

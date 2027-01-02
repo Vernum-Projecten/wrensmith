@@ -1,0 +1,107 @@
+<title>Project settings</title>
+<meta name="picture" content="project-settings">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+	<main style="height: 898px; flex: none; display: flex">
+		<part name="places-5"/>
+		<div style="width: 1512px; flex: none; display: flex; flex-direction: column">
+			<div style="height: 32px; flex: none; box-sizing: border-box; display: flex; align-items: center; padding: 0 4px 0 12px; background: #0a0a0a; border-bottom: 1px solid #2e2e2e">
+				<h2 style="margin: 0; flex: 1; font-size: 13px; line-height: 17px; font-weight: 600">Project settings</h2>
+				<a href="Main.dc.html" aria-label="Close Project settings" title="Close" style="width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; color: #a8a8a8">
+					<icon name="close" size="15" color="currentColor"/></a></div>
+			<div style="height: 866px; flex: none; display: flex; font-size: 14px; line-height: 19px">
+				<nav aria-label="Project settings" style="width: 232px; flex: none; box-sizing: border-box; padding: 16px 12px; display: flex; flex-direction: column; gap: 2px; background: #171717; border-right: 1px solid #2e2e2e">
+					<div style="padding: 4px 12px 10px; font-weight: 600">Project settings</div>
+					<a href="ProjectSettings.dc.html" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 6px; text-decoration: none; background: #2a2a2a">
+						<icon name="sliders" size="18" color="#f5f5f5"/>General</a>
+					<a href="Controls.dc.html" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 6px; text-decoration: none; background: transparent">
+						<icon name="point" size="18" color="#a8a8a8"/>Keys and buttons</a>
+					<a href="Physics.dc.html" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 6px; text-decoration: none; background: transparent">
+						<icon name="box" size="18" color="#a8a8a8"/>What collides</a>
+					<a href="ProjectSettings.dc.html" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 6px; text-decoration: none; background: transparent">
+						<icon name="picture" size="18" color="#a8a8a8"/>Graphics</a>
+					<a href="Languages.dc.html" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 6px; text-decoration: none; background: transparent">
+						<icon name="globe" size="18" color="#a8a8a8"/>Languages</a>
+					<a href="SavedGames.dc.html" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 6px; text-decoration: none; background: transparent">
+						<icon name="save" size="18" color="#a8a8a8"/>Saved games</a>
+					<a href="Addons.dc.html" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 6px; text-decoration: none; background: transparent">
+						<icon name="puzzle" size="18" color="#a8a8a8"/>Add-ons</a></nav>
+				<div style="flex: 1; box-sizing: border-box; padding: 24px 32px; display: flex; flex-direction: column; gap: 18px">
+					<div style="display: flex; align-items: center; gap: 8px"><div style="flex: 1"><h1 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600">General</h1></div></div>
+					<div style="width: 820px; display: flex; flex-direction: column; gap: 14px">
+						<section style="border: 1px solid #2e2e2e; border-radius: 10px; background: #171717; overflow: hidden">
+							<div style="padding: 14px 18px 12px"><h2 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">The game</h2></div>
+							<div style="display: flex; align-items: center; gap: 20px; padding: 11px 18px; border-top: 1px solid #2e2e2e">
+								<div style="flex: 1"><div>Name</div><div style="color: #a8a8a8">Shown in the window and the menu bar</div></div>
+								<div style="width: 250px; flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 6px">
+									<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+										<input type="text" aria-label="Name " value="Evolution" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
+							<div style="display: flex; align-items: center; gap: 20px; padding: 11px 18px; border-top: 1px solid #2e2e2e">
+								<div style="flex: 1"><div>Version</div><div style="color: #a8a8a8"></div></div>
+								<div style="width: 250px; flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 6px">
+									<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+										<input type="text" aria-label="Version " value="0.1.0" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
+							<div style="display: flex; align-items: center; gap: 20px; padding: 11px 18px; border-top: 1px solid #2e2e2e">
+								<div style="flex: 1"><div>Made by</div><div style="color: #a8a8a8"></div></div>
+								<div style="width: 250px; flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 6px">
+									<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+										<input type="text" aria-label="Made by " value="Your studio" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
+							<div style="display: flex; align-items: center; gap: 20px; padding: 11px 18px; border-top: 1px solid #2e2e2e">
+								<div style="flex: 1"><div>First scene</div><div style="color: #a8a8a8">Opens when the game starts</div></div>
+								<div style="width: 250px; flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 6px">
+									<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+										<span style="flex: 1">title_menu</span>
+										<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
+							<div style="display: flex; align-items: center; gap: 20px; padding: 11px 18px; border-top: 1px solid #2e2e2e">
+								<div style="flex: 1"><div>Identifier</div><div style="color: #a8a8a8">Used by app stores</div></div>
+								<div style="width: 250px; flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 6px">
+									<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+										<input type="text" aria-label="Identifier " value="com.example.evolution" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div></section>
+						<section style="border: 1px solid #2e2e2e; border-radius: 10px; background: #171717; overflow: hidden">
+							<div style="padding: 14px 18px 12px"><h2 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Window</h2></div>
+							<div style="display: flex; align-items: center; gap: 20px; padding: 11px 18px; border-top: 1px solid #2e2e2e">
+								<div style="flex: 1"><div>Size at the start</div><div style="color: #a8a8a8">In pixels</div></div>
+								<div style="width: 250px; flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 6px">
+									<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+										<span style="color: #a8a8a8; font-size: 12px">W</span>
+										<input type="text" aria-label="Size W" value="1920" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+									<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+										<span style="color: #a8a8a8; font-size: 12px">H</span>
+										<input type="text" aria-label="Size H" value="1080" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
+							<div style="display: flex; align-items: center; gap: 20px; padding: 11px 18px; border-top: 1px solid #2e2e2e">
+								<div style="flex: 1"><div>Mode</div><div style="color: #a8a8a8"></div></div>
+								<div style="width: 250px; flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 6px">
+									<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+										<span style="flex: 1">Window, can be resized</span>
+										<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
+							<div style="display: flex; align-items: center; gap: 20px; padding: 11px 18px; border-top: 1px solid #2e2e2e">
+								<div style="flex: 1"><div>Follow the frame rate of the screen</div><div style="color: #a8a8a8"></div></div>
+								<div style="width: 250px; flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 6px">
+									<button type="button" role="switch" aria-checked="true" aria-label="Follow the frame rate of the screen" style="width: 32px; height: 18px; flex: none; padding: 2px; border: 0; border-radius: 9px; background: #2563eb; display: inline-flex; align-items: center; justify-content: flex-end">
+										<span style="width: 14px; height: 14px; border-radius: 50%; background: #ffffff"></span></button></div></div></section>
+						<section style="border: 1px solid #2e2e2e; border-radius: 10px; background: #171717; overflow: hidden">
+							<div style="padding: 14px 18px 12px"><h2 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Icon</h2></div>
+							<div style="display: flex; align-items: center; gap: 20px; padding: 11px 18px; border-top: 1px solid #2e2e2e">
+								<div style="flex: 1"><div>Picture</div><div style="color: #a8a8a8">1024 by 1024. Wrensmith makes the other sizes.</div></div>
+								<div style="width: 250px; flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 6px">
+									<span style="position: relative; display: block; flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: 3px; background: #262626">
+										<img src="pictures/thumbs.jpg" alt="" style="position: absolute; left: 0px; top: 0px; width: 288px; height: 96px"></span>
+									<button type="button"  style="height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">
+										<icon name="picture" size="16" color="currentColor"/>Choose…</button></div></div></section>
+						<section style="border: 1px solid #2e2e2e; border-radius: 10px; background: #171717; overflow: hidden">
+							<div style="padding: 14px 18px 12px"><h2 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Files</h2></div>
+							<div style="display: flex; align-items: center; gap: 20px; padding: 11px 18px; border-top: 1px solid #2e2e2e">
+								<div style="flex: 1">
+									<div>Kept in <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">wrensmith.toml</span></div>
+									<div style="color: #a8a8a8">A text file you can read and share</div></div>
+								<div style="width: 250px; flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 6px">
+									<button type="button"  style="height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">
+										<icon name="code-file" size="16" color="currentColor"/>Open as text</button></div></div></section></div></div></div></div>
+		<part name="panels-3"/></main>
+	<part name="background-work-nothing-running"/>
+</div>
+</x-dc>
+<part name="script"/>

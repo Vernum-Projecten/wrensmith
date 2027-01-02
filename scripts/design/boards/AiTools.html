@@ -1,0 +1,86 @@
+<title>MCP server</title>
+<meta name="picture" content="mcp-server">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<div style="position: relative; width: 1600px; height: 1000px; display: flex; flex-direction: column">
+		<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+		<part name="places"/>
+		<footer style="height: 26px; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 0 12px; background: #1f1f1f; border-top: 1px solid #2e2e2e; font-size: 12px; color: #a8a8a8">
+			<a href="Activity.dc.html" aria-label="Background work, nothing running" title="Background work" style="display: flex; align-items: center; gap: 5px; height: 20px; padding: 0 5px; margin-left: -5px; border-radius: 4px; color: inherit; text-decoration: none">
+				<icon name="work" size="16" color="#a8a8a8"/></a>
+			<span>Saved 2 min ago</span>
+			<span style="flex: 1"></span>
+			<span style="display: flex; align-items: center; gap: 5px"><icon name="error" size="16" color="#a8a8a8"/>0 errors</span>
+			<span style="display: flex; align-items: center; gap: 5px"><icon name="warning" size="16" color="#fbbf24"/>1 warning</span>
+			<a href="AiTools.dc.html" aria-label="MCP server, running, 2 connections" title="MCP server, running, 2 connections" style="height: 20px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 4px; background: #2e2e2e; color: #f5f5f5; text-decoration: none">
+				<svg aria-hidden="true" width="18" height="18" viewBox="12 6 156 168" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"><path d="M23.6 85.25L86.2 22.65C94.85 14 108.86 14 117.5 22.65C126.15 31.3 126.15 45.3 117.5 53.95L70.2 101.2"/><path d="M70.9 100.6L117.5 53.95C126.15 45.3 140.16 45.3 148.8 53.95L149.1 54.3C157.8 62.9 157.8 76.9 149.1 85.6L92.5 142.2C89.6 145.1 89.6 149.75 92.5 152.6L104.1 164.3"/><path d="M101.85 38.3L55.55 84.6C46.9 93.2 46.9 107.3 55.55 115.9C64.2 124.5 78.2 124.5 86.85 115.9L133.15 69.6"/></svg>
+				<span aria-hidden="true">2</span>
+				<span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #4ade80"></span></a></footer>
+		<div role="dialog" aria-label="MCP server" style="position: absolute; right: 12px; bottom: 34px; width: 480px; border: 1px solid #444444; border-radius: 12px; background: #171717; box-shadow: 0 24px 64px rgba(0,0,0,.6); font-size: 14px; line-height: 19px; overflow: hidden">
+			<div style="display: flex; align-items: center; gap: 10px; padding: 14px 10px 6px 16px">
+				<svg aria-hidden="true" width="22" height="22" viewBox="12 6 156 168" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"><path d="M23.6 85.25L86.2 22.65C94.85 14 108.86 14 117.5 22.65C126.15 31.3 126.15 45.3 117.5 53.95L70.2 101.2"/><path d="M70.9 100.6L117.5 53.95C126.15 45.3 140.16 45.3 148.8 53.95L149.1 54.3C157.8 62.9 157.8 76.9 149.1 85.6L92.5 142.2C89.6 145.1 89.6 149.75 92.5 152.6L104.1 164.3"/><path d="M101.85 38.3L55.55 84.6C46.9 93.2 46.9 107.3 55.55 115.9C64.2 124.5 78.2 124.5 86.85 115.9L133.15 69.6"/></svg>
+				<h1 style="margin: 0; font-size: 16px; font-weight: 600">MCP server</h1>
+				<div style="flex: 1">
+					<span style="display: inline-flex; align-items: center; gap: 6px; color: #4ade80">
+						<span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #4ade80"></span>Running</span></div>
+				<button type="button"  style="height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">
+					<icon name="turn" size="16" color="currentColor"/>Start again</button>
+				<button type="button"  style="height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">
+					<icon name="stop" size="16" color="currentColor"/>Stop</button>
+				<button type="button" aria-label="Close" title="Close"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+					<icon name="close" size="20" color="currentColor"/></button></div>
+			<div style="padding: 0 16px 12px; color: #a8a8a8">AI tools connect to it to see your scene, play the game and take pictures.</div>
+			<div style="border-top: 1px solid #2e2e2e; padding: 14px 16px 6px; font-weight: 600">2 connections</div>
+			<ul aria-label="Connections" style="list-style: none; margin: 0; padding: 0">
+				<li style="display: flex; align-items: flex-start; gap: 12px; padding: 8px 16px 11px; border-top: 0">
+					<span style="padding-top: 5px"><icon name="robot" size="20" color="#4ade80"/></span>
+					<div style="flex: 1; min-width: 0">
+						<div style="display: flex; align-items: center; gap: 6px">
+							<span style="flex: 1; font-weight: 600">Claude Code</span>
+							<a href="AgentWorking.dc.html" style="height: 26px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">
+								<icon name="robot" size="16" color="currentColor"/>Open</a>
+							<button type="button"  style="height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Disconnect</button></div>
+						<div>In the Agent panel: Let creatures rest at night</div>
+						<div style="color: #a8a8a8">Changed the scene 5 seconds ago, 38 requests</div></div></li>
+				<li style="display: flex; align-items: flex-start; gap: 12px; padding: 8px 16px 11px; border-top: 1px solid #2e2e2e">
+					<span style="padding-top: 5px"><icon name="robot" size="20" color="#4ade80"/></span>
+					<div style="flex: 1; min-width: 0">
+						<div style="display: flex; align-items: center; gap: 6px">
+							<span style="flex: 1; font-weight: 600">Codex</span>
+							<button type="button"  style="height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Disconnect</button></div>
+						<div>Started outside Wrensmith, in ~/games/evolution</div>
+						<div style="color: #a8a8a8">Looked at the scene 4 minutes ago, 6 requests</div></div></li></ul>
+			<div style="padding: 10px 16px 14px; border-top: 1px solid #2e2e2e; color: #a8a8a8">A tool connects by itself when it starts in this project.
+				<div style="display: flex; gap: 8px; padding-top: 10px">
+					<button type="button"  style="height: 30px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; flex: 1">
+						<icon name="plus" size="16" color="currentColor"/>Connect another program…</button>
+					<a href="SettingsAi.dc.html" style="flex: 1; height: 30px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #3a3a3a; border-radius: 6px; background: #262626; color: #f5f5f5; text-decoration: none; font-weight: 500">
+						<icon name="robot" size="18" color="#f5f5f5"/>Choose AI tools…</a></div></div>
+			<div style="border-top: 1px solid #2e2e2e; padding: 14px 16px 6px; font-weight: 600">What they may do</div>
+			<div style="margin: 4px 16px 16px; border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f">
+				<div style="display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; border-bottom: 1px solid #2e2e2e">
+					<span style="flex: 1">Look at the scene and code</span>
+					<div style="width: 150px; display: flex">
+						<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+							<span style="flex: 1">Always</span>
+							<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
+				<div style="display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; border-bottom: 1px solid #2e2e2e">
+					<span style="flex: 1">Change the scene</span>
+					<div style="width: 150px; display: flex">
+						<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+							<span style="flex: 1">Always, with undo</span>
+							<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
+				<div style="display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; border-bottom: 1px solid #2e2e2e">
+					<span style="flex: 1">Play and take pictures</span>
+					<div style="width: 150px; display: flex">
+						<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+							<span style="flex: 1">Always</span>
+							<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
+				<div style="display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; border-bottom: 0px solid #2e2e2e">
+					<span style="flex: 1">Go back to a checkpoint</span>
+					<div style="width: 150px; display: flex">Only you can do this</div></div></div></div></div>
+</div>
+</x-dc>
+<part name="script"/>

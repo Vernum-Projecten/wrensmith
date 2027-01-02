@@ -1,0 +1,53 @@
+<title>Add while you search</title>
+<meta name="picture" content="add-search">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<div style="position: relative; width: 1600px; height: 1000px; display: flex; flex-direction: column">
+		<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+		<part name="places"/>
+		<part name="background-work-nothing-running"/>
+		<div role="dialog" aria-label="Add something" style="position: absolute; left: 278px; top: 140px; width: 690px; height: 468px; box-sizing: border-box; display: flex; flex-direction: column; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; box-shadow: 0 12px 32px rgba(0,0,0,.5); overflow: hidden">
+			<label style="flex: none; height: 44px; display: flex; align-items: center; gap: 9px; padding: 0 14px; border-bottom: 1px solid #2e2e2e">
+				<icon name="find" size="18" color="#a8a8a8"/>
+				<input type="search" aria-label="What do you want to add?" placeholder="What do you want to add?" value="ca" onChange="{{ keep }}" style="flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; font-size: 14px"></label>
+			<div role="listbox" aria-label="Matches" style="flex: 1; min-height: 0; padding: 2px 6px; overflow: hidden">
+				<div role="group" aria-label="Shapes">
+					<div style="padding: 7px 10px 3px; color: #a8a8a8; font-size: 12px; line-height: 16px; font-weight: 600">Shapes</div>
+					<button type="button" role="option" aria-selected="true" style="width: 100%; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: #1d3a63; text-align: left">
+						<span style="width: 24px; flex: none; display: flex; justify-content: center"><icon name="capsule" size="18" color="#e5e5e5"/></span>
+						<span style="flex: 1"><b style="font-weight: 600; color: #93c5fd">Ca</b>psule</span></button></div>
+				<div role="group" aria-label="Cameras">
+					<div style="padding: 7px 10px 3px; color: #a8a8a8; font-size: 12px; line-height: 16px; font-weight: 600">Cameras</div>
+					<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<span style="width: 24px; flex: none; display: flex; justify-content: center"><icon name="camera" size="18" color="#7dd3fc"/></span>
+						<span style="flex: 1"><b style="font-weight: 600; color: #93c5fd">Ca</b>mera</span></button></div>
+				<div role="group" aria-label="Physics">
+					<div style="padding: 7px 10px 3px; color: #a8a8a8; font-size: 12px; line-height: 16px; font-weight: 600">Physics</div>
+					<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<span style="width: 24px; flex: none; display: flex; justify-content: center"><icon name="cube" size="18" color="#86efac"/></span>
+						<span style="flex: 1"><b style="font-weight: 600; color: #93c5fd">Ca</b>psule that collides</span></button></div>
+				<div role="group" aria-label="From this project">
+					<div style="padding: 7px 10px 3px; color: #a8a8a8; font-size: 12px; line-height: 16px; font-weight: 600">From this project</div>
+					<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<span style="width: 24px; flex: none; display: flex; justify-content: center"><icon name="fire" size="18" color="#fdba74"/></span>
+						<span style="flex: 1">effects/<b style="font-weight: 600; color: #93c5fd">ca</b>mpfire</span></button>
+					<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<span style="width: 24px; flex: none; display: flex; justify-content: center"><icon name="speaker" size="18" color="#86efac"/></span>
+						<span style="flex: 1">audio/<b style="font-weight: 600; color: #93c5fd">ca</b>ll_fast.ogg</span></button>
+					<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<span style="width: 24px; flex: none; display: flex; justify-content: center"><icon name="speaker" size="18" color="#86efac"/></span>
+						<span style="flex: 1">audio/<b style="font-weight: 600; color: #93c5fd">ca</b>ll_slow.ogg</span></button></div>
+				<div role="group" aria-label="Something else">
+					<div style="padding: 7px 10px 3px; color: #a8a8a8; font-size: 12px; line-height: 16px; font-weight: 600">Something else</div>
+					<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+						<span style="width: 24px; flex: none; display: flex; justify-content: center"><icon name="arrow-up-long" size="18" color="#93c5fd"/></span>
+						<span style="flex: 1">Ask the agent…</span></button></div></div>
+			<div style="flex: none; height: 34px; display: flex; align-items: center; gap: 18px; padding: 0 14px; border-top: 1px solid #2e2e2e; color: #a8a8a8; font-size: 12px">
+				<span>Arrow keys choose</span>
+				<span>Enter adds it where you look</span>
+				<span>Escape goes back to the groups</span></div></div></div>
+</div>
+</x-dc>
+<part name="script"/>
