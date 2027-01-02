@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d182aebd58035ff88a6873ce674b9b98c9d49e367cfa43914dc3776429a5853d # shrinks to text = " A [ A [ Falsework ] ] ", edits = [Random { kind: 11, things: [Index(12297829382473034411)], place: Index(0), where_to: 0, text: "", pick: Index(0) }, Random { kind: 10, things: [Index(12297829382473034411)], place: Index(0), where_to: 0, text: " Falsework{ @a: 0, a: 0\n} ", pick: Index(0) }]
+cc fb7916332354d07a3737384c5d34d37ede8f9a86e06a66e8494c1ba1ba943fda # shrinks to text = " A [ #Door  --  A [ #Door  A{ a: #Door\n} ] ] ", edits = [Random { kind: 5, things: [Index(4611686018427387904)], place: Index(9223372036854775808), where_to: 3, text: "", pick: Index(0) }, Random { kind: 0, things: [Index(0)], place: Index(0), where_to: 0, text: "", pick: Index(0) }, Random { kind: 3, things: [Index(0)], place: Index(0), where_to: 0, text: "", pick: Index(0) }]

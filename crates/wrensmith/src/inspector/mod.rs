@@ -48,10 +48,12 @@ use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::project::Project;
 use crate::scenes::unseen::Unseen;
+pub(crate) use colour_field::piece as colour_piece;
 pub(crate) use content::written_value;
 use content::{Content, Types};
 use editing::{Editor, Key, Refused, TypedTurn};
 use reading::Asked;
+pub(crate) use texts::colour_in_file;
 use typed::TypedIn;
 
 pub(crate) fn add_panels(cx: &mut App) {
@@ -172,4 +174,9 @@ impl Focusable for Inspector {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
+}
+
+/// Returns a rotation with this x, y, z and w in degrees around X, Y and Z, as the inspector shows it.
+pub(crate) fn degrees_for_person(turn: [f64; 4]) -> [String; 3] {
+    texts::degrees_for_person(texts::degrees_of(turn))
 }

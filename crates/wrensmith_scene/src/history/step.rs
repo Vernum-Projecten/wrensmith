@@ -4,11 +4,13 @@
 //! One step of the list of undo.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use wrensmith_place::Foreign;
 
 use crate::command::{Author, Command, CommandName, Edit, Gesture};
 use crate::document::{Change, Held, ThingId, ThingView, Tree};
+use crate::join::Start;
 
 /// The most things that a step names. All of them would fill the list of a large scene.
 const MOST_THINGS: usize = 1_000;
@@ -52,6 +54,14 @@ pub struct StepView {
     pub is_done: bool,
 }
 
+/// What the scene and the file both had before a step that took the file in.
+#[derive(Clone, Debug)]
+pub(crate) struct BeforeFile {
+    pub(crate) start: Arc<Start>,
+    /// The newest step with work of another program that the file had then.
+    pub(crate) others: Option<StepId>,
+}
+
 #[derive(Debug)]
 pub(crate) struct Step {
     pub(crate) id: StepId,
@@ -64,6 +74,12 @@ pub(crate) struct Step {
     pub(crate) gesture: Option<Gesture>,
     /// What takes it back, or does it again. The last one comes first.
     pub(crate) changes: Vec<Change>,
+    /// What the scene and the file both had before the step, when it took work of another program in over unsaved edits.
+    pub(crate) start: Option<Arc<Start>>,
+    /// The newest step with work of another program that the file had before this one.
+    pub(crate) file_had: Option<StepId>,
+    /// What to go back to while the step is undone.
+    pub(super) before_file: Option<BeforeFile>,
     /// What is not in the scene and only this step can bring back.
     held: BTreeSet<Held>,
     memory: usize,
@@ -74,7 +90,7 @@ pub(crate) struct Step {
 impl Step {
     /// Whether it took in what another program wrote.
     pub(super) fn is_of_others(&self) -> bool {
-        self.author == Author::AnotherProgram
+        self.author == Author::AnotherProgram || self.name == CommandName::KeepBoth
     }
 
     pub(super) fn new(
@@ -105,6 +121,9 @@ impl Step {
             detail: detail.map(Foreign::from),
             gesture: command.gesture,
             changes: Vec::new(),
+            start: None,
+            file_had: None,
+            before_file: None,
             held: BTreeSet::new(),
             memory: 0,
             simple: Some(BTreeSet::new()),
@@ -122,6 +141,7 @@ impl Step {
         (things, count): (Vec<ThingId>, usize),
         (subject, detail): (Option<Foreign<String>>, Option<Foreign<String>>),
         changes: Vec<Change>,
+        (start, file_had): (Option<Arc<Start>>, Option<StepId>),
     ) -> Self {
         Self {
             id,
@@ -133,6 +153,9 @@ impl Step {
             detail,
             gesture: None,
             changes,
+            start,
+            file_had,
+            before_file: None,
             held: BTreeSet::new(),
             memory: 0,
             simple: None,
@@ -189,8 +212,9 @@ impl Step {
         self.changes = changes;
     }
 
-    pub(super) const fn memory(&self) -> usize {
-        self.memory
+    pub(super) fn memory(&self) -> usize {
+        let start = self.start.as_ref().map_or(0, |start| start.memory());
+        self.memory.saturating_add(start)
     }
 
     pub(super) fn held(&self) -> impl Iterator<Item = Held> + use<> {

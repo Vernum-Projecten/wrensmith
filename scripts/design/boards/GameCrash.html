@@ -1,0 +1,64 @@
+<title>The game stopped</title>
+<meta name="picture" content="game-stopped">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+	<main style="height: 898px; flex: none; display: flex">
+		<part name="places-11"/>
+		<div style="width: 1176px; flex: none; display: flex; flex-direction: column">
+			<div style="height: 628px; flex: none; display: flex">
+				<part name="scenes-in-this-scene-2"/>
+				<div style="width: 916px; overflow: hidden; flex: none">
+					<part name="game-food-plant-bsn"/>
+					<div style="position: relative; height: 596px; flex: none; overflow: hidden; ">
+						<img src="pictures/play.jpg" alt="The last picture of the game" style="display: block; width: 1004px; height: 596px; object-fit: cover">
+<part name="tools-2"/>
+<part name="look-at-the-scene-in"/>
+						<part name="view-direction"/>
+						<div style="position: absolute; inset: 0; background: rgba(15,15,16,.72)"></div>
+						<section style="position: absolute; left: 202px; top: 150px; width: 600px; box-sizing: border-box; padding: 22px 24px; border: 1px solid #2e2e2e; border-radius: 10px; background: #171717; overflow: hidden; display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 19px">
+							<div style="display: flex; align-items: center; gap: 10px">
+								<icon name="error" size="22" color="#f87171"/>
+								<h1 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 600">The game stopped</h1></div>
+							<span style="color: #d4d4d4">Your project is safe and nothing in the editor was lost. This picture is the last one before it stopped.</span>
+							<div style="padding: 12px 14px; border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f">
+								<div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 20px">attempt to divide by zero</div>
+								<div style="color: #a8a8a8">src/creatures/birth.rs, line 58, in share_energy</div></div>
+							<div style="display: flex; gap: 8px; align-items: center">
+								<a href="Code.dc.html" style="height: 32px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">
+									<icon name="code-file" size="16" color="currentColor"/>Open line 58</a>
+								<a href="AgentWorking.dc.html" style="height: 32px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">
+									<icon name="arrow-up" size="16" color="currentColor"/>Ask about this…</a>
+								<span style="flex: 1"></span>
+								<a href="Play.dc.html" style="height: 32px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #1d4ed8; border-radius: 5px; background: #1d4ed8; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">
+									<icon name="play" size="16" color="currentColor"/>Play again</a></div>
+							<label style="display: flex; align-items: center; gap: 8px">
+								<input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">Start again from the same place</label></section></div></div></div>
+			<part name="console-clear"/></div>
+		<part name="inspector-fast-creature"/>
+		<part name="panels"/></main>
+	<footer style="height: 26px; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 0 12px; background: #1f1f1f; border-top: 1px solid #2e2e2e; font-size: 12px; color: #a8a8a8">
+		<a href="Activity.dc.html" aria-label="Background work, nothing running" title="Background work" style="display: flex; align-items: center; gap: 5px; height: 20px; padding: 0 5px; margin-left: -5px; border-radius: 4px; color: inherit; text-decoration: none">
+			<icon name="work" size="16" color="#a8a8a8"/></a>
+		<span>The game stopped after 2 min</span>
+		<span style="flex: 1"></span>
+		<span style="display: flex; align-items: center; gap: 5px"><icon name="error" size="16" color="#a8a8a8"/>1 error</span>
+		<span style="display: flex; align-items: center; gap: 5px"><icon name="warning" size="16" color="#fbbf24"/>1 warning</span>
+		<part name="mcp-server-running-1-connection"/></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1000}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { right: 'inspector', bottom: 'console', v: {"gspeed": "3.2", "gstam": "0.44", "gleg": "0.82", "gsize": "0.86", "gsight": "14", "ghear": "9", "gcour": "0.35", "gmut": "0.04", "bsize": "10", "bstr": "0.35", "bfall": "0.60", "doak": "20", "dtree": "25", "drock": "12", "dfood": "18", "mrough": "0.42", "mmetal": "0.00", "mbump": "0.65", "mtile": "2.0", "mglow": "0.0", "mcoat": "0.10", "pcount": "150", "plife": "1.4", "psize": "0.75", "pspeed": "2.1", "pspread": "12", "pturb": "0.35", "plight": "60", "avol": "0.70", "anear": "2", "afar": "18", "apitch": "0.10", "uop": "1.00", "urad": "8", "pmass": "24", "pfric": "0.60", "pboun": "0.10", "lsun": "400", "lhour": "19.4", "lfog": "0.45", "lexp": "1.1", "lamb": "0.75", "lbloom": "0.20", "nrad": "0.40", "nslope": "35", "nstep": "0.3", "qshadow": "2", "qview": "150", "sdead": "0.15"} }; }
+renderVals() {
+const s = this.state, o = { yes: true, keep: () => {} };
+const put = (k, key) => { const on = s[key] === k; o[k] = () => this.setState({ [key]: k }); o[k + 'On'] = on; o[k + 'Bg'] = on ? '#171717' : 'transparent'; o[k + 'Fg'] = on ? '#f5f5f5' : '#a8a8a8'; };
+['inspector', 'agent'].forEach((k) => put(k, 'right'));
+['assets', 'console', 'problems', 'profiler'].forEach((k) => put(k, 'bottom'));
+Object.keys(s.v).forEach((k) => { o[k] = s.v[k]; o['set' + k] = (e) => { const x = e.target.value; this.setState((q) => ({ v: Object.assign({}, q.v, { [k]: x }) })); }; });
+return o;
+}
+}
+</script>

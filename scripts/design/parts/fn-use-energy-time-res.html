@@ -1,0 +1,31 @@
+<div style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 21px; padding: 6px 0">
+	<div style="display: flex; background: transparent; color: #d4d4d4">
+		<span style="width: 44px; text-align: right; color: #a8a8a8">27</span>
+		<span style="width: 44px; text-align: right; color: #a8a8a8">27</span>
+		<span style="width: 26px; text-align: center"></span>
+		<span style="white-space: pre">fn use_energy(time: Res&lt;Time&gt;, mut creatures: Query&lt;(&amp;mut Energy, &amp;Genes)&gt;) {</span></div>
+	<div style="display: flex; background: transparent; color: #d4d4d4">
+		<span style="width: 44px; text-align: right; color: #a8a8a8">28</span>
+		<span style="width: 44px; text-align: right; color: #a8a8a8">28</span>
+		<span style="width: 26px; text-align: center"></span>
+		<span style="white-space: pre">    for (mut energy, genes) in &amp;mut creatures {</span></div>
+	<div style="display: flex; background: #2a1215; color: #fca5a5">
+		<span style="width: 44px; text-align: right; color: #a8a8a8">29</span>
+		<span style="width: 44px; text-align: right; color: #a8a8a8"></span>
+		<span style="width: 26px; text-align: center">-</span>
+		<span style="white-space: pre">        energy.now -= genes.speed * COST * time.delta_secs();</span></div>
+	<div style="display: flex; background: #0d2818; color: #86efac">
+		<span style="width: 44px; text-align: right; color: #a8a8a8"></span>
+		<span style="width: 44px; text-align: right; color: #a8a8a8">29</span>
+		<span style="width: 26px; text-align: center">+</span>
+		<span style="white-space: pre">        energy.now -= genes.speed * genes.speed * COST * time.delta_secs();</span></div>
+	<div style="display: flex; background: transparent; color: #d4d4d4">
+		<span style="width: 44px; text-align: right; color: #a8a8a8">30</span>
+		<span style="width: 44px; text-align: right; color: #a8a8a8">30</span>
+		<span style="width: 26px; text-align: center"></span>
+		<span style="white-space: pre">    }</span></div>
+	<div style="display: flex; background: transparent; color: #d4d4d4">
+		<span style="width: 44px; text-align: right; color: #a8a8a8">31</span>
+		<span style="width: 44px; text-align: right; color: #a8a8a8">31</span>
+		<span style="width: 26px; text-align: center"></span>
+		<span style="white-space: pre">}</span></div></div>

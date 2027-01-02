@@ -9,10 +9,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_channel::{Receiver, Sender, bounded};
 use wrensmith_link::message::{
-    AnswerFileChange, CopiedThings, CopyThings, Done, EditScene, ForgetWork, GoToStep, GroupThings,
-    ListSteps, ListThings, LoadScene, Loaded, LookAtScene, MoveThings, PlaceThings, ReadThing,
-    ReadTree, Redo, Refusal, SaveScene, SceneEdited, SceneState, Steps, ThingContent, ThingInTree,
-    Things, Undo, UngroupThings,
+    AnswerFileChange, CompareWithFile, ComparedScene, CopiedThings, CopyThings, Done, EditScene,
+    ForgetWork, GoToStep, GroupThings, KeepBoth, ListSteps, ListThings, LoadScene, Loaded,
+    LookAtScene, MoveThings, PlaceThings, ReadThing, ReadTree, Redo, Refusal, SaveScene,
+    SceneEdited, SceneState, Steps, ThingContent, ThingInTree, Things, Undo, UngroupThings,
 };
 
 use crate::project::UnsavedScene;
@@ -222,6 +222,8 @@ questions! {
     LookAtScene => SceneState,
     SaveScene => SceneState,
     AnswerFileChange => SceneEdited,
+    CompareWithFile => ComparedScene,
+    KeepBoth => SceneEdited,
     ListThings => Things,
     ReadThing => ThingContent,
     ReadTree => Vec<ThingInTree>,

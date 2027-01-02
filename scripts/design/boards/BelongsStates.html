@@ -1,0 +1,246 @@
+<title>Where a component belongs, every state</title>
+<meta name="picture" content="component-belongs-states">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+	<div style="box-sizing: border-box; width: 800px; height: 1000px; padding: 18px 18px; display: flex; flex-direction: column; gap: 14px; background: #0a0a0a; color: #f5f5f5; font-size: 13px; line-height: 17px">
+		<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 600">Dark</h2>
+		<div style="display: flex; gap: 16px">
+			<div style="width: 428px; display: flex; flex-direction: column; gap: 18px">
+				<div>
+					<div style="padding-bottom: 7px; color: #a8a8a8">In the window, the line stands right below the name</div>
+					<div role="dialog" aria-label="Add a component" style="height: 372px; box-sizing: border-box; display: flex; flex-direction: column; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 12px 32px rgba(0,0,0,.5); overflow: hidden">
+						<div style="flex: none; height: 46px; display: flex; align-items: center; gap: 9px; padding: 0 14px; border-bottom: 1px solid #2e2e2e; font-size: 14px">
+							<icon name="find" size="18" color="#a8a8a8"/>show the triangles</div>
+						<div role="listbox" aria-label="Matches" style="flex: 1; min-height: 0; padding: 0 8px; overflow: hidden">
+							<div style="padding: 10px 9px 5px; color: #a8a8a8">4 components</div>
+							<button type="button" role="option" aria-selected="true" style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: #1d3a63; color: #f5f5f5; text-align: left">
+								<icon name="grid" size="16" color="#a8a8a8"/>
+								<span style="flex: 1; white-space: nowrap">Show the triangles</span>
+								<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #c5d5ec">Wireframe</span></button>
+							<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+								<icon name="grid" size="16" color="#a8a8a8"/>
+								<span style="flex: 1; white-space: nowrap">Show the triangles in 2D</span>
+								<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">Wireframe2d</span></button>
+							<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+								<icon name="grid" size="16" color="#a8a8a8"/>
+								<span style="flex: 1; white-space: nowrap">Never show the triangles</span>
+								<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">NoWireframe</span></button>
+							<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
+								<icon name="grid" size="16" color="#a8a8a8"/>
+								<span style="flex: 1; white-space: nowrap">Never show the triangles in 2D</span>
+								<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #a8a8a8">NoWireframe2d</span></button></div>
+						<div style="flex: none; height: 116px; box-sizing: border-box; margin: 0 8px 8px; padding: 11px 13px; border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f; display: flex; flex-direction: column; gap: 5px">
+							<b style="font-weight: 600">Show the triangles</b>
+							<span>Only a shape can use it.</span>
+							<span style="color: #d4d4d4">Draws the lines of the triangles that a shape is made of.</span>
+							<span style="color: #a8a8a8">Your game needs more of Bevy for it. The app shows what.</span></div>
+						<div style="flex: none; height: 34px; display: flex; align-items: center; gap: 22px; padding: 0 14px; border-top: 1px solid #2e2e2e; background: #0f0f0f; color: #a8a8a8">
+							<span>Arrow keys choose</span><span>Enter adds it</span></div></div></div>
+				<div>
+					<div style="padding-bottom: 7px; color: #a8a8a8">The question adds what is missing in the same step</div>
+					<div role="dialog" aria-label="Add &ldquo;Show the triangles&rdquo;?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.5); padding: 14px 14px 14px 16px; display: flex; flex-direction: column; gap: 14px">
+						<div style="display: flex; align-items: center">
+							<h1 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Add &ldquo;Show the triangles&rdquo;?</h1>
+							<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+						<div style="display: flex; flex-direction: column; gap: 8px">
+							<span>Only a shape can use it.</span>
+							<label style="display: flex; align-items: flex-start; gap: 8px"><input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 1px 0 0; width: 15px; height: 15px; flex: none; accent-color: #2563eb">Also add what is missing: a cube</label></div>
+						<div style="display: flex; flex-direction: column; gap: 6px">
+							<span>Your game needs this too. Add it to your own code.</span>
+							<div style="display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f">
+								<code style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; line-height: 18px">app.add_plugins(bevy::pbr::wireframe::&#8203;WireframePlugin::default());</code>
+								<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5">Copy</button></div></div>
+						<div style="display: flex; justify-content: flex-end; gap: 8px">
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5">Cancel</button>
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff">Add it</button></div></div></div>
+				<div>
+					<div style="padding-bottom: 7px; color: #a8a8a8">In a 2D scene the app has no shape to add yet</div>
+					<div role="dialog" aria-label="Add &ldquo;Number for your own shader&rdquo;?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.5); padding: 14px 14px 14px 16px; display: flex; flex-direction: column; gap: 14px">
+						<div style="display: flex; align-items: center">
+							<h1 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Add &ldquo;Number for your own shader&rdquo;?</h1>
+							<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+						<div style="display: flex; flex-direction: column; gap: 8px">
+							<span>Only a shape can use it.</span></div>
+						<div style="display: flex; justify-content: flex-end; gap: 8px">
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5">Cancel</button>
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff">Add it</button></div></div></div></div>
+			<div style="width: 320px; display: flex; flex-direction: column; gap: 18px">
+				<div>
+					<div style="padding-bottom: 7px; color: #a8a8a8">In the inspector, a mark and the reason</div>
+					<div style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 8px; background: #171717; color: #f5f5f5; overflow: hidden">
+						<div style="height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px"><icon name="sun" size="16" color="#fbbf24"/>Sun</div>
+						<section style="padding: 4px 0 8px; border-top: 1px solid #2e2e2e">
+							<div style="height: 28px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px">
+								<div style="flex: 1; display: flex; align-items: center; gap: 8px"><h3 style="margin: 0; font-size: 13px; font-weight: 600">Fog in an area</h3></div>
+								<button type="button" aria-label="More for Fog in an area" title="More for Fog in an area" style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #a8a8a8; padding: 0"><icon name="more" size="18" color="currentColor"/></button>
+								<icon name="up" size="14" color="#a8a8a8"/></div>
+							<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+								<span style="width: 100px; flex: none; color: #a8a8a8">Colour</span>
+								<div style="flex: 1; min-width: 0; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"><span style="width: 14px; height: 14px; flex: none; box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 3px; background: #ffffff"></span><span style="flex: 1">#FFFFFF</span><icon name="down" size="14" color="#a8a8a8"/></div></div>
+							<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+								<span style="width: 100px; flex: none; color: #a8a8a8">Thickness</span>
+								<div style="flex: 1; min-width: 0; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"><span style="flex: 1">0.1</span></div></div>
+							<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+								<span style="width: 100px; flex: none; color: #a8a8a8">Light in it</span>
+								<div style="flex: 1; min-width: 0; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"><span style="flex: 1">1</span></div></div></section>
+						<section style="padding: 4px 0 8px; border-top: 1px solid #2e2e2e">
+							<div style="height: 28px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px">
+								<div style="flex: 1; display: flex; align-items: center; gap: 8px"><h3 style="margin: 0; font-size: 13px; font-weight: 600">Show the triangles</h3><span role="img" aria-label="It does nothing here" style="display: flex"><icon name="warning" size="16" color="#fbbf24"/></span></div>
+								<button type="button" aria-label="More for Show the triangles" title="More for Show the triangles" style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #a8a8a8; padding: 0"><icon name="more" size="18" color="currentColor"/></button>
+								<icon name="up" size="14" color="#a8a8a8"/></div>
+							<p style="margin: 0; padding: 3px 14px 4px">It does nothing here, because only a shape can use it.</p></section>
+						<section style="padding: 4px 0 8px; border-top: 1px solid #2e2e2e">
+							<div style="height: 28px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px">
+								<div style="flex: 1; display: flex; align-items: center; gap: 8px"><h3 style="margin: 0; font-size: 13px; font-weight: 600">Shown</h3></div>
+								<button type="button" aria-label="More for Shown" title="More for Shown" style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #a8a8a8; padding: 0"><icon name="more" size="18" color="currentColor"/></button>
+								<icon name="up" size="14" color="#a8a8a8"/></div>
+							<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+								<span style="width: 100px; flex: none; color: #a8a8a8">Shown</span>
+								<div style="flex: 1; min-width: 0; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"><span style="flex: 1">Inherited</span><icon name="down" size="14" color="#a8a8a8"/></div></div></section></div></div>
+				<div>
+					<div style="padding-bottom: 7px; color: #a8a8a8">Several things are chosen</div>
+					<div role="dialog" aria-label="Add &ldquo;Makes no shadow&rdquo;?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.5); padding: 14px 14px 14px 16px; display: flex; flex-direction: column; gap: 14px">
+						<div style="display: flex; align-items: center">
+							<h1 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Add &ldquo;Makes no shadow&rdquo;?</h1>
+							<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+						<div style="display: flex; flex-direction: column; gap: 8px">
+							<span>Only a shape can use it, and 2 of these things are something else.</span>
+							<label style="display: flex; align-items: flex-start; gap: 8px"><input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 1px 0 0; width: 15px; height: 15px; flex: none; accent-color: #2563eb">Also add what is missing: a cube</label></div>
+						<div style="display: flex; justify-content: flex-end; gap: 8px">
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5">Cancel</button>
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff">Add it</button></div></div></div>
+				<div>
+					<div style="padding-bottom: 7px; color: #a8a8a8">The app cannot add it by itself</div>
+					<div role="dialog" aria-label="Add &ldquo;Reflections fit the room&rdquo;?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.5); padding: 14px 14px 14px 16px; display: flex; flex-direction: column; gap: 14px">
+						<div style="display: flex; align-items: center">
+							<h1 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Add &ldquo;Reflections fit the room&rdquo;?</h1>
+							<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+						<div style="display: flex; flex-direction: column; gap: 8px">
+							<span>Only a light probe with pictures of its surroundings can use it.</span>
+							<span>Add this first: Area with its own light</span></div>
+						<div style="display: flex; justify-content: flex-end; gap: 8px">
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5">Cancel</button>
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff">Add it</button></div></div></div></div></div></div>
+	<div style="box-sizing: border-box; width: 800px; height: 1000px; padding: 18px 18px; display: flex; flex-direction: column; gap: 14px; background: #e9e9e9; color: #171717; font-size: 13px; line-height: 17px">
+		<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 600">Light</h2>
+		<div style="display: flex; gap: 16px">
+			<div style="width: 428px; display: flex; flex-direction: column; gap: 18px">
+				<div>
+					<div style="padding-bottom: 7px; color: #525252">In the window, the line stands right below the name</div>
+					<div role="dialog" aria-label="Add a component" style="height: 372px; box-sizing: border-box; display: flex; flex-direction: column; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 12px 32px rgba(0,0,0,.35); overflow: hidden">
+						<div style="flex: none; height: 46px; display: flex; align-items: center; gap: 9px; padding: 0 14px; border-bottom: 1px solid #dbdbdb; font-size: 14px">
+							<icon name="find" size="18" color="#525252"/>show the triangles</div>
+						<div role="listbox" aria-label="Matches" style="flex: 1; min-height: 0; padding: 0 8px; overflow: hidden">
+							<div style="padding: 10px 9px 5px; color: #525252">4 components</div>
+							<button type="button" role="option" aria-selected="true" style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: #d2e2fa; color: #171717; text-align: left">
+								<icon name="grid" size="16" color="#525252"/>
+								<span style="flex: 1; white-space: nowrap">Show the triangles</span>
+								<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #404040">Wireframe</span></button>
+							<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left">
+								<icon name="grid" size="16" color="#525252"/>
+								<span style="flex: 1; white-space: nowrap">Show the triangles in 2D</span>
+								<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #525252">Wireframe2d</span></button>
+							<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left">
+								<icon name="grid" size="16" color="#525252"/>
+								<span style="flex: 1; white-space: nowrap">Never show the triangles</span>
+								<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #525252">NoWireframe</span></button>
+							<button type="button" role="option" aria-selected="false" style="width: 100%; height: 30px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left">
+								<icon name="grid" size="16" color="#525252"/>
+								<span style="flex: 1; white-space: nowrap">Never show the triangles in 2D</span>
+								<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #525252">NoWireframe2d</span></button></div>
+						<div style="flex: none; height: 116px; box-sizing: border-box; margin: 0 8px 8px; padding: 11px 13px; border: 1px solid #dbdbdb; border-radius: 8px; background: #f6f6f6; display: flex; flex-direction: column; gap: 5px">
+							<b style="font-weight: 600">Show the triangles</b>
+							<span>Only a shape can use it.</span>
+							<span style="color: #404040">Draws the lines of the triangles that a shape is made of.</span>
+							<span style="color: #525252">Your game needs more of Bevy for it. The app shows what.</span></div>
+						<div style="flex: none; height: 34px; display: flex; align-items: center; gap: 22px; padding: 0 14px; border-top: 1px solid #dbdbdb; background: #f6f6f6; color: #525252">
+							<span>Arrow keys choose</span><span>Enter adds it</span></div></div></div>
+				<div>
+					<div style="padding-bottom: 7px; color: #525252">The question adds what is missing in the same step</div>
+					<div role="dialog" aria-label="Add &ldquo;Show the triangles&rdquo;?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); padding: 14px 14px 14px 16px; display: flex; flex-direction: column; gap: 14px">
+						<div style="display: flex; align-items: center">
+							<h1 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Add &ldquo;Show the triangles&rdquo;?</h1>
+							<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+						<div style="display: flex; flex-direction: column; gap: 8px">
+							<span>Only a shape can use it.</span>
+							<label style="display: flex; align-items: flex-start; gap: 8px"><input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 1px 0 0; width: 15px; height: 15px; flex: none; accent-color: #2563eb">Also add what is missing: a cube</label></div>
+						<div style="display: flex; flex-direction: column; gap: 6px">
+							<span>Your game needs this too. Add it to your own code.</span>
+							<div style="display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid #dbdbdb; border-radius: 8px; background: #f6f6f6">
+								<code style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; line-height: 18px">app.add_plugins(bevy::pbr::wireframe::&#8203;WireframePlugin::default());</code>
+								<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717">Copy</button></div></div>
+						<div style="display: flex; justify-content: flex-end; gap: 8px">
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717">Cancel</button>
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff">Add it</button></div></div></div>
+				<div>
+					<div style="padding-bottom: 7px; color: #525252">In a 2D scene the app has no shape to add yet</div>
+					<div role="dialog" aria-label="Add &ldquo;Number for your own shader&rdquo;?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); padding: 14px 14px 14px 16px; display: flex; flex-direction: column; gap: 14px">
+						<div style="display: flex; align-items: center">
+							<h1 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Add &ldquo;Number for your own shader&rdquo;?</h1>
+							<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+						<div style="display: flex; flex-direction: column; gap: 8px">
+							<span>Only a shape can use it.</span></div>
+						<div style="display: flex; justify-content: flex-end; gap: 8px">
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717">Cancel</button>
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff">Add it</button></div></div></div></div>
+			<div style="width: 320px; display: flex; flex-direction: column; gap: 18px">
+				<div>
+					<div style="padding-bottom: 7px; color: #525252">In the inspector, a mark and the reason</div>
+					<div style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 8px; background: #ffffff; color: #171717; overflow: hidden">
+						<div style="height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px"><icon name="sun" size="16" color="#92400e"/>Sun</div>
+						<section style="padding: 4px 0 8px; border-top: 1px solid #dbdbdb">
+							<div style="height: 28px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px">
+								<div style="flex: 1; display: flex; align-items: center; gap: 8px"><h3 style="margin: 0; font-size: 13px; font-weight: 600">Fog in an area</h3></div>
+								<button type="button" aria-label="More for Fog in an area" title="More for Fog in an area" style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #525252; padding: 0"><icon name="more" size="18" color="currentColor"/></button>
+								<icon name="up" size="14" color="#525252"/></div>
+							<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+								<span style="width: 100px; flex: none; color: #525252">Colour</span>
+								<div style="flex: 1; min-width: 0; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid #dbdbdb; border-radius: 4px; background: #f7f7f7; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"><span style="width: 14px; height: 14px; flex: none; box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 3px; background: #ffffff"></span><span style="flex: 1">#FFFFFF</span><icon name="down" size="14" color="#525252"/></div></div>
+							<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+								<span style="width: 100px; flex: none; color: #525252">Thickness</span>
+								<div style="flex: 1; min-width: 0; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid #dbdbdb; border-radius: 4px; background: #f7f7f7; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"><span style="flex: 1">0.1</span></div></div>
+							<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+								<span style="width: 100px; flex: none; color: #525252">Light in it</span>
+								<div style="flex: 1; min-width: 0; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid #dbdbdb; border-radius: 4px; background: #f7f7f7; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"><span style="flex: 1">1</span></div></div></section>
+						<section style="padding: 4px 0 8px; border-top: 1px solid #dbdbdb">
+							<div style="height: 28px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px">
+								<div style="flex: 1; display: flex; align-items: center; gap: 8px"><h3 style="margin: 0; font-size: 13px; font-weight: 600">Show the triangles</h3><span role="img" aria-label="It does nothing here" style="display: flex"><icon name="warning" size="16" color="#92400e"/></span></div>
+								<button type="button" aria-label="More for Show the triangles" title="More for Show the triangles" style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #525252; padding: 0"><icon name="more" size="18" color="currentColor"/></button>
+								<icon name="up" size="14" color="#525252"/></div>
+							<p style="margin: 0; padding: 3px 14px 4px">It does nothing here, because only a shape can use it.</p></section>
+						<section style="padding: 4px 0 8px; border-top: 1px solid #dbdbdb">
+							<div style="height: 28px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px">
+								<div style="flex: 1; display: flex; align-items: center; gap: 8px"><h3 style="margin: 0; font-size: 13px; font-weight: 600">Shown</h3></div>
+								<button type="button" aria-label="More for Shown" title="More for Shown" style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #525252; padding: 0"><icon name="more" size="18" color="currentColor"/></button>
+								<icon name="up" size="14" color="#525252"/></div>
+							<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+								<span style="width: 100px; flex: none; color: #525252">Shown</span>
+								<div style="flex: 1; min-width: 0; height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid #dbdbdb; border-radius: 4px; background: #f7f7f7; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"><span style="flex: 1">Inherited</span><icon name="down" size="14" color="#525252"/></div></div></section></div></div>
+				<div>
+					<div style="padding-bottom: 7px; color: #525252">Several things are chosen</div>
+					<div role="dialog" aria-label="Add &ldquo;Makes no shadow&rdquo;?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); padding: 14px 14px 14px 16px; display: flex; flex-direction: column; gap: 14px">
+						<div style="display: flex; align-items: center">
+							<h1 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Add &ldquo;Makes no shadow&rdquo;?</h1>
+							<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+						<div style="display: flex; flex-direction: column; gap: 8px">
+							<span>Only a shape can use it, and 2 of these things are something else.</span>
+							<label style="display: flex; align-items: flex-start; gap: 8px"><input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 1px 0 0; width: 15px; height: 15px; flex: none; accent-color: #2563eb">Also add what is missing: a cube</label></div>
+						<div style="display: flex; justify-content: flex-end; gap: 8px">
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717">Cancel</button>
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff">Add it</button></div></div></div>
+				<div>
+					<div style="padding-bottom: 7px; color: #525252">The app cannot add it by itself</div>
+					<div role="dialog" aria-label="Add &ldquo;Reflections fit the room&rdquo;?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); padding: 14px 14px 14px 16px; display: flex; flex-direction: column; gap: 14px">
+						<div style="display: flex; align-items: center">
+							<h1 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Add &ldquo;Reflections fit the room&rdquo;?</h1>
+							<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+						<div style="display: flex; flex-direction: column; gap: 8px">
+							<span>Only a light probe with pictures of its surroundings can use it.</span>
+							<span>Add this first: Area with its own light</span></div>
+						<div style="display: flex; justify-content: flex-end; gap: 8px">
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717">Cancel</button>
+							<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border-radius: 5px; white-space: nowrap; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff">Add it</button></div></div></div></div></div></div>
+</div>
+</x-dc>
+<part name="script-3"/>

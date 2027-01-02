@@ -7,13 +7,15 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use wrensmith_place::Foreign;
 
 use crate::command::{Author, CommandName};
 use crate::document::{Change, Document, List, ListId, Part, Thing, ThingId, Tree, Weight};
-use crate::history::{OpenScene, Step, StepId, Steps};
+use crate::history::{BeforeFile, OpenScene, Step, StepId, Steps};
+use crate::join::Start;
 use crate::pieces::{Damaged, KeptFrame, KeptPart, text, trivia};
 
 /// An open scene with everything that undo needs.
@@ -34,6 +36,12 @@ pub(super) struct KeptScene<'a> {
     things: Vec<KeptThing<'a>>,
     #[serde(borrow)]
     lists: Vec<KeptList<'a>>,
+    #[serde(borrow)]
+    /// What was last read from the file or written to it. It is left out when a step leads there, because it is as long
+    /// as the scene.
+    start: Option<KeptStart<'a>>,
+    #[serde(borrow)]
+    left_at: Option<(KeptStart<'a>, Option<u64>)>,
     #[serde(borrow)]
     done: Vec<KeptStep<'a>>,
     #[serde(borrow)]
@@ -61,6 +69,30 @@ struct KeptList<'a> {
     tail: Cow<'a, str>,
 }
 
+/// What the scene and the file both had.
+#[derive(Deserialize, Serialize)]
+struct KeptStart<'a> {
+    #[serde(borrow)]
+    text: Cow<'a, str>,
+    things: Vec<u64>,
+}
+
+impl<'a> KeptStart<'a> {
+    fn of(start: &'a Start) -> Self {
+        Self {
+            text: Cow::Borrowed(&start.text),
+            things: start.things.iter().map(|thing| thing.0).collect(),
+        }
+    }
+
+    fn open(&self) -> Arc<Start> {
+        Arc::new(Start {
+            text: self.text.clone().into_owned(),
+            things: self.things.iter().copied().map(ThingId).collect(),
+        })
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 struct KeptStep<'a> {
     id: u64,
@@ -76,6 +108,9 @@ struct KeptStep<'a> {
     detail: Option<Cow<'a, str>>,
     #[serde(borrow)]
     changes: Vec<KeptChange<'a>>,
+    #[serde(borrow)]
+    start: Option<KeptStart<'a>>,
+    file_had: Option<u64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -225,6 +260,7 @@ impl<'a> KeptStep<'a> {
                 .as_ref()
                 .map(|words| Cow::Borrowed(words.raw().as_str()))
         };
+
         Self {
             id: step.id.0,
             name: Cow::Borrowed(step.name.id()),
@@ -234,12 +270,15 @@ impl<'a> KeptStep<'a> {
             subject: words(&step.subject),
             detail: words(&step.detail),
             changes: step.changes.iter().map(KeptChange::of).collect(),
+            start: step.start.as_deref().map(KeptStart::of),
+            file_had: step.file_had.map(|step| step.0),
         }
     }
 
     fn open(&self) -> Result<Step, Damaged> {
         let words = |words: &Option<Cow<'_, str>>| words.as_deref().map(Foreign::from);
         let changes = self.changes.iter().map(KeptChange::open);
+
         Ok(Step::kept(
             StepId(self.id),
             CommandName::from_id(&self.name).unwrap_or(CommandName::Several),
@@ -250,6 +289,10 @@ impl<'a> KeptStep<'a> {
             ),
             (words(&self.subject), words(&self.detail)),
             changes.collect::<Result<_, _>>()?,
+            (
+                self.start.as_ref().map(KeptStart::open),
+                self.file_had.map(StepId),
+            ),
         ))
     }
 }
@@ -290,6 +333,11 @@ impl<'a> KeptScene<'a> {
             top: tree.top.0,
             things: things.collect(),
             lists: lists.collect(),
+            start: scene.saved.is_none().then(|| KeptStart::of(&scene.start)),
+            left_at: scene
+                .left_at
+                .as_ref()
+                .map(|left| (KeptStart::of(&left.start), left.others.map(|step| step.0))),
             done: scene.done.iter().map(KeptStep::of).collect(),
             undone: scene.undone.iter().map(KeptStep::of).collect(),
             saving: saving.collect(),
@@ -311,6 +359,11 @@ impl<'a> KeptScene<'a> {
         let mut scene = OpenScene::new("").map_err(|_mistake| Damaged)?;
         scene.document = Document { tree };
         scene.disk = self.disk.map(super::Fingerprint);
+        scene.start = self.start.as_ref().map_or_default(KeptStart::open);
+        scene.left_at = self.left_at.as_ref().map(|(start, others)| BeforeFile {
+            start: start.open(),
+            others: others.map(StepId),
+        });
         scene.next_step = self.next_step;
         scene.forgotten = StepId(self.forgotten);
         scene.forgot_unsaved = self.forgot_unsaved;
@@ -322,6 +375,7 @@ impl<'a> KeptScene<'a> {
                 others: others.map(StepId),
                 number: scene.next_save,
                 fingerprint: super::Fingerprint(*fingerprint),
+                start: Arc::clone(&scene.start),
             });
             scene.next_save = scene.next_save.saturating_add(1);
         }
@@ -330,7 +384,11 @@ impl<'a> KeptScene<'a> {
         };
         // Without its steps a scene is still worth having.
         let steps = match (open(&self.done), open(&self.undone)) {
-            (Ok(done), Ok(undone)) if self.has_right_steps() => Some(Steps { done, undone }),
+            (Ok(done), Ok(undone)) if self.has_right_steps() => Some(Steps {
+                done,
+                undone,
+                leads_to_start: self.start.is_none(),
+            }),
             _ => None,
         };
         let has_it = |others: &u64| self.done.iter().any(|step| step.id == *others);

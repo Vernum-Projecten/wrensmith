@@ -7,6 +7,7 @@
 //! change comes back as an [`Event`](super::Event), whoever made it.
 
 mod command;
+mod compare;
 mod content;
 mod drag;
 mod follow;
@@ -18,6 +19,10 @@ mod time;
 pub use command::{
     EditScene, GoToStep, GroupThings, PlaceThings, Redo, SceneAuthor, SceneCommand, SceneEdit,
     SceneEdited, StepNumber, ThingHolder, ThingNumber, ThingPlace, Undo, UngroupThings,
+};
+pub use compare::{
+    ChangedBy, ChangedTopic, ChosenSide, CompareWithFile, ComparedMoment, ComparedScene,
+    FoundChange, FoundClash, FoundDifference, KeepBoth, ToldApart, WhatChanged,
 };
 pub use content::{
     CopiedThings, CopyThings, ListSteps, ListThings, PartInfo, ReadThing, ReadTree, RelatedInfo,

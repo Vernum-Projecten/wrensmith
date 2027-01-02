@@ -54,7 +54,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Close tab, for a scene that has the focus. Else Close window | `Mod+W` | SAV-2 | 1, in the app |
 | Close project | | SAV-2 | 1, in the app |
 
-The name of the project at the top left opens a menu of its own. It is planned for 0.3.0.
+The name of the project at the top left opens a menu of its own.
 
 | Part | Items |
 | --- | --- |
@@ -74,6 +74,7 @@ The name of the project at the top left opens a menu of its own. It is planned f
 | Select all, Select none, Invert selection | `Mod+A` | SCN-21 | 1 |
 | Select, Move, Turn, Scale: what the handles in the 3D view do | `Q`, `W`, `E`, `R` in the 3D view | SCN-7 | 1, in the app |
 | Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
+| Put this camera where I look, Put this light where I look. Only the one that fits the chosen thing works. A point light has neither, because it shines the same in every direction | | SCN-60 | 1 |
 | Group, Ungroup | `Mod+G`, `Mod+Shift+G` in the 3D view and the tree | SCN-43 | 1, in the app |
 | Line up and spread out | | SCN-21 | 1 |
 | Snap, on or off, and the size of its steps. `Mod` during a drag does the opposite | | SCN-7 | 1, in the app |
@@ -96,7 +97,6 @@ search field is built, and the groups with pictures come in 0.3.0.
 | Tiles, Moving picture (2D scene) | SCN-47, SCN-48 | 2 |
 | Asset from the project… | SCN-22, AST-6 | 1 |
 | Add component… (to the selection) | SCN-8 | 1, in the app |
-| Ask the agent…, which shows the Agent panel. Only with an AI tool | TSK-1 | 1 |
 | Template, New template from the selection | SCN-11 | 2 |
 | Collision shape | SCN-24 | 2 |
 | Sky, fog and time of day | SCN-25 | 2 |
@@ -126,7 +126,7 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Find a command… | `Mod+Shift+P` | DSK-6 | 1, in the app |
 | Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, with the first panel. Mixer later |
 | Left side, Right side, Bottom | | DSK-7 | 1, with the first panel |
-| Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel | `Shift+Escape` for the first | DSK-7 | 1, with the title of a panel |
+| Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel | `Shift+Escape` for the first | DSK-7 | 1, in the app |
 | Places, with each place and its name, and a line above Git | | DSK-7 | 1 |
 | Show names, for the bars at the left and the right. Off at first | | DSK-7 | 1, in the app |
 | Save the layout…, Reset the layout, Delete the layout… | | DSK-7 | 1, with the first panel |
@@ -137,6 +137,8 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Grid, Lights, Cameras, Empty things, Sky | | SCN-14, SCN-54 | 1, in the app |
 | Speed of the camera, from 0.5 to 32 m/s | | SCN-13 | 1, in the app |
 | Collision shapes | | SCN-14, SCN-24 | 2 |
+| What the camera sees: the small picture while a camera is chosen. On at first | | SCN-50 | 1 |
+| Look through this camera, Back to my view | | SCN-60 | 1 |
 | Hide the selection, Show only the selection | | SCN-12 | 1 |
 | Saved views | | SCN-44 | Later |
 | Second view of the scene | | DSK-12 | Later |

@@ -89,7 +89,7 @@ pub(super) fn colour_field(
 }
 
 /// Shows a colour itself.
-fn piece(colour: Hsla, cx: &App) -> gpui_kit::Div {
+pub(crate) fn piece(colour: Hsla, cx: &App) -> gpui_kit::Div {
     div()
         .flex_shrink_0()
         .border_1()

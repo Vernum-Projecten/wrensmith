@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::ComparedMoment;
 use super::{SceneText, StepNumber, ThingNumber, UnixMillis};
 use crate::message::PathInProject;
 
@@ -26,13 +27,16 @@ pub struct SaveScene {
 /// Says what the person wants when another program changed the file of a scene and there are unsaved
 /// edits, or when the file is no scene any more. See [`SceneState::file`].
 ///
-/// It works with the newest content of the file.
+/// It works with the newest content of the file, unless it says which one the person saw.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct AnswerFileChange {
     /// The file of the scene.
     pub scene: PathInProject,
     /// What the person chose.
     pub answer: FileAnswer,
+    /// What the person saw of both. With another content of one of them the answer is
+    /// [`Refusal::CompareAgain`](crate::message::Refusal::CompareAgain).
+    pub seen: Option<ComparedMoment>,
 }
 
 /// Which of the two counts when both the file and the scene changed.

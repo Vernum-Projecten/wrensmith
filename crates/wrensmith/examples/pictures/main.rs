@@ -25,6 +25,7 @@
 
 mod add;
 mod cameras;
+mod compare;
 mod contrast;
 mod desk;
 mod editor_settings;
@@ -189,6 +190,7 @@ fn draw_only(name: &str, folder: &Path) -> Option<Result<(), Box<dyn Error>>> {
         "folders" => folders::folders(folder),
         "files" => scenes::files(folder),
         "circle" => scenes::circle(folder),
+        "compare" => compare::compare(folder),
         #[cfg(target_os = "macos")]
         "disks" => folders::disks(folder),
         "coming" => scenes::coming(folder),

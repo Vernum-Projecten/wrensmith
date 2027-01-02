@@ -14,8 +14,8 @@ GitHub Issues of `Vernum-Projecten/wrensmith` is the worklist. What is only said
    `gh project item-edit 4 --owner Vernum-Projecten --url <address of the issue> --field Status --value "In Progress"`
 3. Tick a criterion only when it is shown. Write decisions as comments.
 4. The pull request says `Closes #<n>`, once for each issue. `/phase-done` has the last steps.
-5. Before a merge run `scripts/gh/findings.sh <pr>`. Repair each finding, or ask the owner before closing one as a false
-   alarm. Then `gh pr merge <n> --auto --squash` as a command of its own.
+5. Before a merge run `scripts/gh/findings.sh <pr>`. Repair each finding, or close a false alarm with its
+   reason. Then `gh pr merge <n> --auto --squash` as a command of its own.
 6. A change that people see shows its pictures: `gh pr-artifact publish`. Nothing private goes in.
 
 ## Issues

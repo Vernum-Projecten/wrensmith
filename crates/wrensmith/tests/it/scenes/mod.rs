@@ -11,6 +11,7 @@
 
 mod adding;
 mod aims;
+mod compare;
 mod components;
 mod held;
 mod inspector;

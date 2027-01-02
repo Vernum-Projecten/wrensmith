@@ -4,6 +4,7 @@
 //! The desk as the app and an agent use it, with files on a real disk and no engine.
 
 mod closing;
+mod compare;
 mod drags;
 mod edits;
 mod ended;

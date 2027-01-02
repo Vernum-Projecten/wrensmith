@@ -1,0 +1,13 @@
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1000}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { right: 'inspector', bottom: 'problems', v: {"gspeed": "3.2", "gstam": "0.44", "gleg": "0.82", "gsize": "0.86", "gsight": "14", "ghear": "9", "gcour": "0.35", "gmut": "0.04", "bsize": "10", "bstr": "0.35", "bfall": "0.60", "doak": "20", "dtree": "25", "drock": "12", "dfood": "18"} }; }
+renderVals() {
+const s = this.state, o = { yes: true, keep: () => {} };
+const put = (k, key) => { const on = s[key] === k; o[k] = () => this.setState({ [key]: k }); o[k + 'On'] = on; o[k + 'Bg'] = on ? '#171717' : 'transparent'; o[k + 'Fg'] = on ? '#f5f5f5' : '#a8a8a8'; };
+['inspector', 'agent'].forEach((k) => put(k, 'right'));
+['assets', 'console', 'problems', 'profiler'].forEach((k) => put(k, 'bottom'));
+Object.keys(s.v).forEach((k) => { o[k] = s.v[k]; o['set' + k] = (e) => { const x = e.target.value; this.setState((q) => ({ v: Object.assign({}, q.v, { [k]: x }) })); }; });
+return o;
+}
+}
+</script>

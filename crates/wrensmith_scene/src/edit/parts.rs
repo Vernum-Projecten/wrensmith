@@ -31,7 +31,7 @@ impl Work<'_> {
     }
 
     /// Changes the text of a part and nothing around it.
-    pub(super) fn set_core(
+    pub(crate) fn set_core(
         &mut self,
         thing: ThingId,
         at: usize,
@@ -173,6 +173,12 @@ impl Work<'_> {
         if parts.iter().any(|part| part.key() == key) {
             return Err(EditError::PartIsThere(thing));
         }
+        self.put_part(thing, &core)
+    }
+
+    /// Puts a part where Bevy and a person look for it, whatever is there already.
+    pub(crate) fn put_part(&mut self, thing: ThingId, core: &str) -> Result<(), EditError> {
+        let parts = &self.thing(thing)?.parts;
         let is_scene = |part: &Part| matches!(part.kind, Kind::Scene { .. } | Kind::Template);
         let at = match core.chars().next() {
             // The macro only takes it at the start.
@@ -187,7 +193,7 @@ impl Work<'_> {
                 last.map_or(0, |last| last.saturating_add(1))
             }
         };
-        self.insert_part(thing, at, &core, None)
+        self.insert_part(thing, at, core, None)
     }
 
     /// Puts a part in the place of another one.
@@ -213,7 +219,7 @@ impl Work<'_> {
     }
 
     /// Puts a part before the one at a place. With a list, the text is its start.
-    pub(super) fn insert_part(
+    pub(crate) fn insert_part(
         &mut self,
         thing: ThingId,
         at: usize,

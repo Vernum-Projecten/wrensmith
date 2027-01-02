@@ -447,7 +447,7 @@ fn parts_of_path(path: &str) -> impl Iterator<Item = &str> {
 }
 
 /// Whether the window has so little room for its text that the buttons of a line stand below its words.
-fn is_tight(window: &Window) -> bool {
+pub(crate) fn is_tight(window: &Window) -> bool {
     window.viewport_size().width < rems(TIGHT).to_pixels(window.rem_size())
 }
 
