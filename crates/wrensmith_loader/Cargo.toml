@@ -53,6 +53,16 @@ default-features = false
 features = ["bevy_reflect"]
 optional = true
 
+# Nothing here uses these two. The engine asks for these features, through `cap-std` and `libproc`, and nearly all of Bevy
+# stands on these crates. So without these lines, Cargo builds Bevy again for somebody who uses Wrensmith and also types
+# `cargo run` (ADR 0046). `scripts/checks/built-twice.sh` holds that.
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies.rustix]
+version = "1.1.7"
+features = ["termios"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+errno = "0.3.15"
+
 [dev-dependencies]
 async-channel.workspace = true
 proptest.workspace = true

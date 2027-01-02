@@ -227,9 +227,13 @@ It asks which crates are built again when somebody builds the game with the feat
   build, and builds nothing.
 - **It names each crate that the engine asks for with other features,** and which ones they are. Such a crate is the cause, and everything that
   stands on it is built again with it.
-- **Two causes are known and pass.** `windows-sys` has the pipes of Windows, above. `rustix` on macOS and Linux, and `windows-sys` too, get more
-  features from `cap-std`. That crate opens files only inside the folder that a person trusted, and we write no such code of our own.
-  The engine also has parts of `wrensmith_loader` that the game may not have. Any other crate fails the check.
+- **One cause is known and passes.** On Windows, `cap-std` and our pipes get more features of `windows-sys` than Bevy asks for. `cap-std` opens files
+  only inside the folder that a person trusted, and we write no such code of our own. The engine also has parts of `wrensmith_loader` that the
+  game may not have. Any other crate fails the check.
+- **On macOS and Linux nothing of Bevy is built twice.** There `cap-std` asks for a feature of `rustix`, and `libproc` for one of `errno`. Nearly all of Bevy
+  stands on those two, so the second build took 27 minutes on a busy Mac. Now `wrensmith_loader`, which the game has anyway, asks for the same
+  features on these systems. That is two lines in its `Cargo.toml`, and it uses neither crate. The alternative was a second way to open files, in a part that is about
+  safety.
 - **Its versions are fixed,** in `built-twice.lock` beside it, so nothing turns red by chance. Every night it also runs with the newest ones, which a new
   game gets. Clippy reads the engine as a game gets it in each pull request that changes it.
 - **The option is [unstable](https://doc.rust-lang.org/cargo/reference/unstable.html#unit-graph),** so the job needs `RUSTC_BOOTSTRAP=1`. It first
@@ -241,6 +245,10 @@ It asks which crates are built again when somebody builds the game with the feat
 | --- | --- | --- | --- |
 | Crates built twice, with the engine as it was | 101 | 108 | 101 |
 | After the engine asks for nothing that the game lacks, apart from the two causes | 44 | 53 | 66 |
+| After the loader asks for the same features on macOS and Linux | 7 | 2 | 66 |
+
+The seven on macOS are the game, the loader and five small crates for a build script. We built it there too: after a build with the feature, one without it compiled only
+the loader and the game. The finished game has the same size as before, 122.2 MB without the names for a debugger, and holds no name of ours but the two.
 
 An estimate before the change, with a stand-in that had only the dependencies, gave 38 on macOS and 66 on Windows. The app itself always builds with
 the feature, so nobody who works in Wrensmith waits for this.
