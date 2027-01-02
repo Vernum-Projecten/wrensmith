@@ -151,6 +151,26 @@ fn closing_waits_for_a_component_while_the_game_is_read(cx: &mut TestAppContext)
     assert!(fs::read_to_string(&file).unwrap().contains("RectLight"));
 }
 
+/// The disk of the game takes long, and nothing else in the window would say so.
+#[gpui_kit::test]
+fn a_component_that_waits_for_the_file_of_the_game_stands_in_the_list(cx: &mut TestAppContext) {
+    let (desk, file, window) = select(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("rectlight", window, cx);
+    wait_words("Your game needs more of Bevy for it", cx);
+    press(window, "enter", cx);
+    wait_id("add-it", cx);
+    write(&desk.path("silent"), "").unwrap();
+    click("add-it", cx);
+    act(window, "wrensmith::ShowBackgroundWork", cx);
+    wait_words("Changing valued.bsn", cx);
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_words("valued.bsn is changed", cx);
+    press(window, "escape", cx);
+    assert!(save(&file, window, cx).contains("RectLight"));
+}
+
 fn manifest_of(file: &Path) -> PathBuf {
     file.ancestors().nth(2).unwrap().join("Cargo.toml")
 }
