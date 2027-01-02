@@ -45,6 +45,8 @@ line when it has the focus. With strong contrast every field has an edge of more
 
 - **The bar at the left** is `Sidebar` once its icons grow with the text, and a column of its buttons before that
   ([ADR 0057](../adr/0057-places-at-the-left.md)).
+- **The place of the bottom:** only the edges of the bottom and of the sides beside it change. The widths of the sides and
+  the height of the bottom stay. In the smallest window the inspector closes when the left side and the bottom are open.
 - **The + after the tabs** stands at the far right, where `DockSkin` puts panel buttons.
 - **Windows and Linux:** the project name stands in the middle of the room between the menus and
   the window buttons. In a narrow window it goes first.
