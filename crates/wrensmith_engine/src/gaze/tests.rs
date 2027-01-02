@@ -7,6 +7,7 @@ use std::time::Duration;
 use bevy::camera::{Camera2d, Projection};
 use bevy::ecs::query::With;
 use bevy::math::{Vec2, Vec3};
+use bevy::time::TimeUpdateStrategy;
 use wrensmith_link::message::{
     Amount, Button, CameraMove, CameraPlace, CameraStand, Input, Key, PathInProject, Point,
     Position, Scroll, ViewChange, ViewSide,
@@ -598,6 +599,9 @@ fn many_small_moves_in_a_row_go_evenly_and_stop_soon() {
     ];
     for to in moves {
         let mut table = table();
+        // A busy computer would make one step longer, and the camera then goes further in it.
+        let step = TimeUpdateStrategy::ManualDuration(Duration::from_millis(16));
+        table.app.insert_resource(step);
         let start = table.look();
         let mut ways = vec![0.0];
         // As far as it got, whatever moves.
@@ -608,10 +612,7 @@ fn many_small_moves_in_a_row_go_evenly_and_stop_soon() {
         };
         for _ in 0..30 {
             move_camera(table.app.world_mut(), &to).expect("it moves");
-            for _ in 0..2 {
-                thread::sleep(Duration::from_millis(16));
-                table.rounds(1);
-            }
+            table.rounds(2);
             ways.push(way(table.look()));
         }
         let held = *ways.last().expect("a way");
