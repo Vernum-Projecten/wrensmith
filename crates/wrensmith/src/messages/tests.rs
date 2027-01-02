@@ -445,21 +445,27 @@ fn a_message_goes_to_a_window_without_a_dialog(cx: &mut TestAppContext) {
         })
         .unwrap();
     };
+    let leave = |window: AnyWindowHandle, cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.press("escape", cx);
+        })
+        .unwrap();
+    };
     ask(second, cx);
     assert_eq!(shown(cx), [true, false]);
+    leave(second, cx);
+    assert_eq!(shown(cx), [true, false], "a person reads it there");
+    ask(second, cx);
     ask(first, cx);
     assert_eq!(shown(cx), [false, false]);
-    cx.update_window(first, |_, window, cx| {
-        window.render_frame(cx);
-        window.press("escape", cx);
-    })
-    .unwrap();
+    leave(first, cx);
     assert_eq!(shown(cx), [true, false]);
 }
 
-/// Two files can go to the trash one after the other while a dialog is open.
+/// The question about the second file closes, and only then the trash answers.
 #[gpui_kit::test]
-fn good_news_takes_no_place_of_a_failure_that_nobody_saw(cx: &mut TestAppContext) {
+fn good_news_takes_no_place_of_a_failure_that_nobody_closed(cx: &mut TestAppContext) {
     let window = open(cx);
     let say = |kind, title, cx: &mut TestAppContext| {
         let message = Message {
@@ -469,27 +475,24 @@ fn good_news_takes_no_place_of_a_failure_that_nobody_saw(cx: &mut TestAppContext
         cx.update(|cx| show(message, cx));
         settle(cx);
     };
+    let (failed, good) = (Text::new("menu.view.dark"), Text::new("menu.view.light"));
     cx.update_window(window, |_, window, cx| {
         ask_to_delete("Mine", window, cx, |_, _| {});
     })
     .unwrap();
     settle(cx);
-    let (failed, good) = (Text::new("menu.view.dark"), Text::new("menu.view.light"));
     say(NotificationType::Error, failed, cx);
-    say(NotificationType::Info, good, cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.press("escape", cx);
     })
     .unwrap();
     settle(cx);
-    assert_eq!(words_of(window, cx)[0], "Dark");
     say(NotificationType::Info, good, cx);
-    assert_eq!(
-        words_of(window, cx)[0],
-        "Light",
-        "a person saw the other one"
-    );
+    assert_eq!(words_of(window, cx)[0], "Dark");
+    click("close-message", window, cx);
+    say(NotificationType::Info, good, cx);
+    assert_eq!(words_of(window, cx)[0], "Light");
 }
 
 /// The next message comes at the moment when the one before it closes.

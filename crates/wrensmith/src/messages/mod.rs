@@ -11,7 +11,7 @@ mod card;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
@@ -99,8 +99,6 @@ struct Board {
     open: BTreeMap<Topic, Rc<Message>>,
     /// The message that is there now, and its window.
     shown: Option<Shown>,
-    /// What stood in a window since it came.
-    seen: BTreeSet<Topic>,
 }
 
 /// The message that a person sees.
@@ -190,12 +188,11 @@ pub(crate) fn show(message: Message, cx: &mut App) {
     let board = cx.default_global::<Board>();
     let topic = message.topic;
     let is_error = |it: &Rc<Message>| matches!(it.kind, NotificationType::Error);
-    let waits = board.open.get(&topic).is_some_and(is_error) && !board.seen.contains(&topic);
-    if waits && topic == Topic::SceneFile && matches!(message.kind, NotificationType::Info) {
-        // That one file went to the trash matters less than that another one did not.
+    let is_open = board.open.get(&topic).is_some_and(is_error);
+    if is_open && topic == Topic::SceneFile && matches!(message.kind, NotificationType::Info) {
+        // That one file went to the trash matters less than that another one did not, until the person closes that.
         return;
     }
-    board.seen.remove(&topic);
     board.open.insert(topic, Rc::new(message));
     cx.defer(refresh);
 }
@@ -285,16 +282,26 @@ fn refresh(cx: &mut App) {
     board
         .places
         .retain(|place| open.contains(&place.window.window_id()));
+    let first = board.open.values().next();
+    let shown = board.shown.as_ref();
+    let shown = shown.filter(|shown| first.is_some_and(|first| Rc::ptr_eq(first, &shown.message)));
+    let now_in = shown.map(|shown| shown.window);
     let windows = board.places.iter();
     let windows: Vec<_> = windows
         .map(|place| (place.window, place.beside.is_some()))
         .collect();
     // In a small window a card would cover the buttons of a dialog, so it goes to a window without one, or waits until the
     // dialog is gone. What went wrong in a dialog that stays open is said in that dialog.
-    let free = windows.iter().rposition(|(window, is_beside)| {
+    let mut is_free = |(window, is_beside): &(AnyWindowHandle, bool)| {
         let has_dialog = window.update(cx, |_, window, cx| window.has_active_dialog(cx));
         *is_beside || !has_dialog.unwrap_or(false)
+    };
+    // One that a person reads stays where it is, because a click for its button can be on its way.
+    let now_in = now_in.and_then(|now_in| {
+        let at = windows.iter().position(|it| it.0.window_id() == now_in)?;
+        windows.get(at).is_some_and(&mut is_free).then_some(at)
     });
+    let free = now_in.or_else(|| windows.iter().rposition(is_free));
     let waits = free.is_none();
     let board = cx.default_global::<Board>();
     let place = free.and_then(|at| board.places.get(at));
@@ -318,7 +325,6 @@ fn refresh(cx: &mut App) {
             .map_or(now, |before| before.since),
         message,
     });
-    board.seen.extend(first.as_ref().map(|first| first.topic));
     let old = before.as_ref().map(|before| before.window);
     if let Some(old) = old.filter(|old| *old != id)
         && let Some(old) = board.place(old).map(|place| place.window)
