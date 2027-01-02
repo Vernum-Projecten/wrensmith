@@ -16,7 +16,7 @@ use wrensmith_bsn::{Limits, Mistake, NotYet, NotYetFound, PartKind, not_yet};
 
 pub use change::{Broken, Changes, PartsChanged};
 pub use tree::ThingId;
-pub use view::{ListView, PartView, ThingView};
+pub use view::{ListView, PartView, ThingView, is_other_scene};
 
 pub(crate) use change::{Change, Held, Seen, Touched};
 pub(crate) use known::{Numbers, pointers, pointers_in};

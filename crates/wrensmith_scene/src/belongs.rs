@@ -3,7 +3,7 @@
 
 //! On which things the parts of Bevy do something, from `data/bevy`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use serde::Deserialize;
@@ -24,6 +24,12 @@ static BROUGHT: LazyLock<BTreeMap<String, Brings>> = LazyLock::new(|| {
     let mut all = of_bevy.types;
     all.extend(of_bevy.unlisted);
     all
+});
+
+/// The crates that the parts of Bevy come from, such as `bevy_light`. An add-on can have a name like these.
+static CRATES: LazyLock<BTreeSet<&'static str>> = LazyLock::new(|| {
+    let all = BROUGHT.keys().filter_map(|it| it.split_once("::"));
+    all.map(|(first, _)| first).collect()
 });
 
 #[derive(Default, Deserialize)]
@@ -73,9 +79,9 @@ pub fn brought_by(part: &str) -> &'static [String] {
     BROUGHT.get(part).map_or(&[], |it| &it.brings)
 }
 
-/// Says why a part does nothing beside these others, when `beside` is everything that the thing has.
+/// Says what a part needs beside these others, when `beside` is everything that the thing has.
 #[must_use]
-pub fn misplaced(part: &str, beside: &[&str]) -> Option<Misplaced> {
+pub fn lacking(part: &str, beside: &[&str]) -> Option<Misplaced> {
     let on = OURS.part.get(part)?.on.as_ref()?;
     let thing = OURS.thing.get(on)?;
     let has = |wanted: &str| {
@@ -95,49 +101,66 @@ pub fn misplaced(part: &str, beside: &[&str]) -> Option<Misplaced> {
     })
 }
 
-/// The same for the parts that stand in the file, by their keys. Another scene or a part of the game can bring along what is
-/// missing, and nobody knows that from the file, so this says nothing then.
+/// Says why a part does nothing on a thing that has these parts, or stands so in its file.
+///
+/// It says nothing when something of them is not of Bevy, such as a component of the game or another scene. Code that
+/// nobody knows here can bring along what is missing, and a wrong word is worse than none.
 #[must_use]
-pub fn misplaced_in_file(part: &str, beside: &[&str]) -> Option<Misplaced> {
-    let is_known = |it: &&str| *it == NAME || BROUGHT.contains_key(*it);
+pub fn misplaced(part: &str, beside: &[&str]) -> Option<Misplaced> {
+    let is_known = |it: &&str| *it == NAME || is_of_bevy(it);
     let all_known = beside.iter().all(is_known);
-    all_known.then(|| misplaced(part, beside)).flatten()
+    all_known.then(|| lacking(part, beside)).flatten()
+}
+
+/// Whether a part comes from Bevy, with every type between its `<` and `>`.
+fn is_of_bevy(part: &str) -> bool {
+    let types = part.split(['<', '>', ',', ' ']).filter(|it| !it.is_empty());
+    let mut crates = types.map(|it| it.split_once("::").map_or(it, |(first, _)| first));
+    BROUGHT.contains_key(part) || crates.all(|it| CRATES.contains(it))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BROUGHT, OURS, misplaced, misplaced_in_file};
+    use super::{BROUGHT, OURS, lacking, misplaced};
 
     const LINES: &str = "bevy_pbr::wireframe::WireframeColor";
     const MESH: &str = "bevy_mesh::components::Mesh3d";
+    const CAMERA: &str = "bevy_camera::components::Camera3d";
+    const TURNS: &str =
+        "bevy_camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera";
+    const ANCHOR: &str =
+        "bevy_camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator";
 
     #[test]
     fn a_part_that_stands_alone_names_what_is_missing() {
-        let wrong = misplaced(LINES, &[LINES]).unwrap();
-        assert_eq!(wrong.on, "a shape that shows its triangles");
-        assert_eq!(wrong.missing, [MESH, "bevy_pbr::wireframe::Wireframe"]);
-        let wrong = misplaced(LINES, &[MESH]).unwrap();
-        assert_eq!(wrong.missing, ["bevy_pbr::wireframe::Wireframe"]);
-        let all = [MESH, "bevy_pbr::wireframe::Wireframe", LINES];
-        assert_eq!(misplaced(LINES, &all), None);
-        assert_eq!(misplaced(MESH, &[]), None, "it works on everything");
-        assert_eq!(misplaced("village::House", &[]), None);
+        let wrong = lacking(ANCHOR, &[ANCHOR]).unwrap();
+        assert_eq!(wrong.on, "a camera that turns around a point");
+        assert_eq!(wrong.missing, [CAMERA, TURNS]);
+        assert_eq!(lacking(ANCHOR, &[CAMERA]).unwrap().missing, [TURNS]);
+        assert_eq!(lacking(ANCHOR, &[CAMERA, TURNS, ANCHOR]), None);
+        assert_eq!(lacking(MESH, &[]), None, "it works on everything");
+        assert_eq!(lacking("village::House", &[]), None);
     }
 
     /// A text of a menu brings its box along.
     #[test]
     fn what_another_part_brings_along_counts() {
         let edge = "bevy_ui::ui_node::Outline";
-        assert!(misplaced(edge, &[]).is_some());
-        assert_eq!(misplaced(edge, &["bevy_ui::widget::text::Text"]), None);
+        assert!(lacking(edge, &[]).is_some());
+        assert_eq!(lacking(edge, &["bevy_ui::widget::text::Text"]), None);
     }
 
     #[test]
     fn nobody_knows_what_a_part_of_the_game_brings_along() {
-        assert!(misplaced_in_file(LINES, &["#", LINES]).is_some());
-        for other in ["village::House", "houses.bsn"] {
-            assert_eq!(misplaced_in_file(LINES, &[LINES, other]), None);
+        assert!(misplaced(LINES, &["#", LINES]).is_some());
+        let material = "bevy_pbr::mesh_material::MeshMaterial3d<village::Water>";
+        let add_on = "bevy_rapier3d::Collider";
+        for other in ["village::House", ":\"houses.bsn\"", material, add_on] {
+            assert_eq!(misplaced(LINES, &[LINES, other]), None, "{other}");
         }
+        // Bevy has more parts than its list, and none of them brings a shape.
+        let inner = "bevy_light::cluster::VisibleClusterableObjects";
+        assert!(misplaced(LINES, &[LINES, inner]).is_some());
     }
 
     #[test]

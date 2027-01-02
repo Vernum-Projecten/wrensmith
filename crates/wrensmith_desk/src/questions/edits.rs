@@ -15,7 +15,7 @@ use wrensmith_link::message::{
 };
 use wrensmith_scene::{
     Author, Broken, Command, CommandError, Done, Edit, EditError, FoundValues, Gesture,
-    MissingValue, OpenScene, ThingId, misplaced_in_file,
+    MissingValue, OpenScene, ThingId, misplaced,
 };
 
 use super::moving::view_is_busy;
@@ -62,7 +62,7 @@ impl Editing {
         let outcome = room.edit(&self.scene, |opened| {
             let done = opened.scene.run_knowing(&self.command, &self.found)?;
             let mut edited = answer(&opened.scene, &done);
-            edited.note = misplaced(&opened.scene, &self.command, &done);
+            edited.note = what_is_misplaced(&opened.scene, &self.command, &done);
             Ok::<_, CommandError>((edited, done))
         });
         let error = match outcome {
@@ -230,7 +230,7 @@ pub(crate) fn travel(
 }
 
 /// Says which component of the changed things does nothing where it stands. An agent cannot see that in the picture.
-fn misplaced(scene: &OpenScene, command: &Command, done: &Done) -> Option<Reason> {
+fn what_is_misplaced(scene: &OpenScene, command: &Command, done: &Done) -> Option<Reason> {
     let changes_parts = |edit: &Edit| {
         matches!(
             edit,
@@ -249,11 +249,17 @@ fn misplaced(scene: &OpenScene, command: &Command, done: &Done) -> Option<Reason
     let things: BTreeSet<_> = added.chain(changed.into_iter().flatten()).collect();
     let document = scene.document();
     let things = things.into_iter().filter_map(|it| document.thing(it));
+    // Another scene can have parts of its own for what stands below it, and its file is not read here.
+    let things = things.filter(|thing| {
+        let owners = std::iter::successors(thing.owner(), |(it, _)| document.thing(*it)?.owner());
+        let mut owners = owners.filter_map(|(it, _)| document.thing(it));
+        !owners.any(|it| it.parts().any(|part| part.is_other_scene()))
+    });
     things.take(MOST_LOOKED_AT).find_map(|thing| {
         let keys: Vec<_> = thing.parts().map(|it| it.key().into_raw()).collect();
         let keys: Vec<&str> = keys.iter().map(AsRef::as_ref).collect();
         keys.iter().find_map(|part| {
-            let wrong = misplaced_in_file(part, &keys)?;
+            let wrong = misplaced(part, &keys)?;
             let mut reason = Reason::new(ReasonCode::Misplaced);
             let values = [*part, wrong.on].into_iter().chain(wrong.missing);
             reason.values = values.map(Text::shortened).collect();

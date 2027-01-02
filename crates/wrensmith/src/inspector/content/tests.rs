@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use wrensmith_link::message::{LeftOutPart, PartInfo};
+
 use super::super::sample::{self, HOUSE, PLACE, SHOWN};
 use super::*;
 
@@ -158,21 +160,41 @@ fn only_a_simple_shape_has_a_colour_below_its_mesh() {
     assert_eq!(why, Some(Why::Material));
 }
 
-/// Nobody sees in the picture that a part does nothing.
+/// Nobody sees in the picture that a part does nothing. A wrong word about one that works is worse.
 #[test]
 fn a_part_without_what_it_needs_is_marked() {
-    let (thing, mut values) = sample::thing(1);
+    const LINES: &str = "bevy_pbr::wireframe::Wireframe";
+    let (mut thing, mut values) = sample::thing(1);
+    values.parts.retain(|part| part.name.as_str() == PLACE);
+    values.left_out.clear();
+    thing.parts.clear();
     let mut lines = values.parts[0].clone();
-    lines.name = "bevy_pbr::wireframe::Wireframe".into();
+    lines.name = LINES.into();
     values.parts.push(lines);
-    let marked = |values: &ThingValues| {
-        let content = content(&thing, Some(values), &sample::types());
-        let marked = content.parts.into_iter();
-        let marked = marked.filter_map(|part| Some((part.kind, part.belongs_on?)));
-        marked.collect::<Vec<_>>()
+    let marked = |thing: &ThingContent, values: &ThingValues| {
+        let content = content(thing, Some(values), &sample::types());
+        let mut parts = content.parts.into_iter();
+        parts.find_map(|part| Some((part.kind, part.belongs_on?)))
     };
-    assert_eq!(marked(&values), []);
-    values.parts.retain(|part| part.name.as_str() != MESH);
-    let lines = ("bevy_pbr::wireframe::Wireframe".to_owned(), "a shape");
-    assert_eq!(marked(&values), [(MATERIAL.to_owned(), "a shape"), lines]);
+    let wrong = Some((LINES.to_owned(), "a shape"));
+    assert_eq!(marked(&thing, &values), wrong);
+    for known in [MESH, HOUSE] {
+        let mut more = values.clone();
+        more.parts[0].name = known.into();
+        assert_eq!(marked(&thing, &more), None, "{known} is there");
+        let mut more = values.clone();
+        more.left_out = vec![LeftOutPart {
+            name: known.into(),
+            why: WhyLeftOut::UnknownType,
+        }];
+        assert_eq!(marked(&thing, &more), None, "{known} is left out");
+    }
+    // A scene that did not load is in the file alone.
+    let key = ":\"house.bsn\"";
+    let mut inside = thing.clone();
+    inside.parts = vec![PartInfo {
+        key: key.into(),
+        text: key.into(),
+    }];
+    assert_eq!(marked(&inside, &values), None);
 }

@@ -58,10 +58,13 @@ impl Asks {
         let (kind, part) = (adding.kind, adding.part);
         let cameras = self.cameras.borrow();
         let Some(cameras) = cameras.as_ref() else {
-            return (target.getting(kind, part), target.missing(kind, part));
+            return (
+                target.chosen.getting(kind, part),
+                target.chosen.missing(kind, part),
+            );
         };
         let camera = cameras.free.get(chosen);
-        let missing = camera.and_then(|it| Missing::of(kind, [(it.thing, it.parts.as_slice())]));
+        let missing = camera.and_then(|it| Missing::of(kind, [(vec![it.thing], &it.has)]));
         (camera.map(|it| it.thing).into_iter().collect(), missing)
     }
 }
@@ -134,6 +137,8 @@ pub(super) fn ask(
             .track_focus(&reads)
             .min_h_0()
             .w_full()
+            // As much as the design has below the title.
+            .pt_2()
             .child(reading::text("question-words", &scroll, parts));
         let words = Cell::new(Some(words));
         let name = &adding.part.name;
@@ -213,7 +218,7 @@ fn parts(
     cx: &App,
 ) -> Vec<AnyElement> {
     let part = adding.part;
-    let who_not = target.who_not(adding.kind, part);
+    let who_not = target.chosen.who_not(adding.kind, part);
     let computer = part.computer().map(|say| {
         let words = v_flex()
             .flex_1()
@@ -298,7 +303,9 @@ fn by_hand(row: usize, line: &ByHand, cx: &App) -> Vec<AnyElement> {
 /// Says what the part belongs on, and offers to add what is missing for that.
 fn what_is_missing(missing: &Missing, asks: &Rc<Asks>, target: &Target) -> Div {
     let part = v_flex().gap_2().child(text("belongs-on", missing.says()));
-    let names = missing.names();
+    let Some(names) = missing.names(target) else {
+        return part;
+    };
     let names = [("parts", names.as_str())];
     if !missing.can_come(target) {
         let words = Text::new("add_component.ask.missing_first").with(&names);

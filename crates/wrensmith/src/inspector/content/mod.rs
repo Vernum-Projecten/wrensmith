@@ -156,7 +156,11 @@ pub(super) fn content(
     };
     let shown = values.parts.iter();
     let shown = shown.filter(|part| !names::is_hidden(part.name.as_str()));
-    let has: Vec<_> = values.parts.iter().map(|it| it.name.as_str()).collect();
+    // The file has other scenes that did not load, and what the view leaves out can still be in the game.
+    let has = values.parts.iter().map(|it| &it.name);
+    let has = has.chain(values.left_out.iter().map(|it| &it.name));
+    let has = has.chain(thing.parts.iter().map(|it| &it.key));
+    let has: Vec<_> = has.map(SceneText::as_str).collect();
     let shown = shown.map(|now| Part {
         belongs_on: misplaced(now.name.as_str(), &has).map(|it| it.on),
         ..part(now, thing, types)

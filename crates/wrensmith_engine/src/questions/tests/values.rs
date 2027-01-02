@@ -131,6 +131,31 @@ fn a_thing_tells_every_value_with_what_its_file_leaves_out() -> Outcome {
     Ok(())
 }
 
+/// The engine has no menus and leaves their parts out. The inspector needs both lists to know whether a part does
+/// something where it stands.
+#[test]
+fn what_is_left_out_still_counts_for_the_part_beside_it() -> Outcome {
+    const LINE: &str = "bevy_text::text::Underline";
+    const LINES: &str = "bevy_pbr::wireframe::Wireframe";
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let held = Held::new(&format!(
+        "#Title bevy_ui::widget::text::Text(\"a\") {LINE}\n--\n#Post {PLACE} {LINES}\n"
+    ))?;
+    held.show(&mut desk)?;
+    let title = read(&mut desk, &held, 1)?;
+    let mut has: Vec<_> = title.parts.iter().map(|it| it.name.as_str()).collect();
+    assert!(wrensmith_scene::misplaced(LINE, &has).is_some(), "{has:?}");
+    has.extend(title.left_out.iter().map(|it| it.name.as_str()));
+    assert_eq!(wrensmith_scene::misplaced(LINE, &has), None, "{has:?}");
+    // All that Bevy brings along for a thing is known as of Bevy, so this is still said.
+    let post = read(&mut desk, &held, 2)?;
+    let has: Vec<_> = post.parts.iter().map(|it| it.name.as_str()).collect();
+    let wrong = wrensmith_scene::misplaced(LINES, &has);
+    assert_eq!(wrong.map(|it| it.on), Some("a shape"), "{has:?}");
+    Ok(())
+}
+
 /// Bevy works out the place in the world after the edit, and the answer waits for that.
 #[test]
 fn the_values_after_an_edit_have_what_follows_from_it() -> Outcome {

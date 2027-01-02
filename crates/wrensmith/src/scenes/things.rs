@@ -14,8 +14,8 @@ use gpui_kit::{
 };
 use wrensmith_desk::Ask;
 use wrensmith_link::message::{
-    self, CopyThings, EditScene, GroupThings, PathInProject, SceneAuthor, SceneCommand, SceneEdit,
-    SceneEdited, SceneText, ThingHolder, ThingNumber, ThingPlace, UngroupThings,
+    self, CopyThings, EditScene, GroupThings, PathInProject, ReasonCode, SceneAuthor, SceneCommand,
+    SceneEdit, SceneEdited, SceneText, ThingHolder, ThingNumber, ThingPlace, UngroupThings,
 };
 
 use super::add::Add;
@@ -346,7 +346,10 @@ fn is_done(
             engine.select(&scene, edited.things, cx);
         }
     });
-    if let Some(note) = &edited.note {
+    // The inspector says that a component does nothing. Only an agent needs it here.
+    if let Some(note) = &edited.note
+        && note.code != ReasonCode::Misplaced
+    {
         reasons::say_changed(note, cx);
     }
     if matches!(then, Then::SayHiddenIsGone) {

@@ -5,12 +5,21 @@
 
 use gpui_kit::SharedString;
 use wrensmith_link::message::{SceneEdit, SceneText, ThingNumber};
-use wrensmith_scene::misplaced_in_file;
+use wrensmith_scene::misplaced;
 
-use super::{Target, has};
+use super::Target;
+use super::chosen::{Alike, Chosen};
 use crate::bevy_names::{self, MATERIAL, MESH};
 use crate::language::Text;
 use crate::scenes::add as things;
+
+/// These show nothing as they come, and a mark that goes away then would say that all is well.
+const EMPTY: [&str; 4] = [
+    "bevy_mesh::components::Mesh2d",
+    "bevy_mesh::skinning::SkinnedMesh",
+    "bevy_sprite::text2d::Text2d",
+    "bevy_ui::widget::text::Text",
+];
 
 /// Why a part does nothing on some of the things that get it.
 pub(super) struct Missing {
@@ -23,25 +32,28 @@ pub(super) struct Missing {
 }
 
 impl Missing {
-    /// Looks at the things that get a part, each with the parts that stand in the file.
-    pub(super) fn of<'t>(
-        kind: &str,
-        things: impl IntoIterator<Item = (ThingNumber, &'t [SceneText])>,
+    /// Looks at the things that get a part. Those with the same parts come together.
+    pub(super) fn of<'a>(
+        kind: &'a str,
+        sets: impl IntoIterator<Item = (Vec<ThingNumber>, &'a Alike)>,
     ) -> Option<Self> {
         let (mut on, mut counts) = ("", [0, 0]);
         let mut parts: Vec<(&'static str, Vec<ThingNumber>)> = Vec::new();
-        for (thing, has) in things {
-            counts[0] += 1;
-            let has: Vec<_> = has.iter().map(SceneText::as_str).collect();
-            let Some(wrong) = misplaced_in_file(kind, &has) else {
+        for (things, set) in sets {
+            counts[0] += things.len();
+            // What the part brings along itself is not missing.
+            let has = set.parts.iter().map(SceneText::as_str).chain([kind]);
+            let has: Vec<_> = has.collect();
+            let wrong = misplaced(kind, &has).filter(|_| !set.is_inside);
+            let Some(wrong) = wrong else {
                 continue;
             };
-            counts[1] += 1;
+            counts[1] += things.len();
             on = wrong.on;
             for part in wrong.missing {
                 match parts.iter_mut().find(|(known, _)| *known == part) {
-                    Some((_, all)) => all.push(thing),
-                    None => parts.push((part, vec![thing])),
+                    Some((_, all)) => all.extend(&things),
+                    None => parts.push((part, things.clone())),
                 }
             }
         }
@@ -58,15 +70,21 @@ impl Missing {
         Text::new("add_component.belongs_on_others").count(count, &[("thing", self.on)])
     }
 
-    /// Returns our names of what is missing.
-    pub(super) fn names(&self) -> String {
-        let names = self.parts.iter().map(|(part, _)| {
-            bevy_names::part(part).map_or_else(|| bevy_names::short(part), |it| &it.name)
+    /// Returns our names of what comes, or of what a person can add first.
+    pub(super) fn names(&self, target: &Target) -> Option<String> {
+        let comes = self.can_come(target);
+        let parts = self.parts.iter().map(|(part, _)| *part);
+        let parts = parts.filter(|part| comes || target.can_add(part));
+        let names = parts.map(|part| match bevy_names::part(part) {
+            _ if comes && part == MESH => Text::new("add_component.ask.cube").into(),
+            Some(known) => SharedString::from(known.name.clone()),
+            None => bevy_names::short(part).into(),
         });
-        names.collect::<Vec<_>>().join(", ")
+        let names: Vec<_> = names.collect();
+        (!names.is_empty()).then(|| names.join(", "))
     }
 
-    /// Whether the app can add all of it, without a question of its own.
+    /// Whether the app can add all of it, without a question of its own, and a person then sees what it is for.
     pub(super) fn can_come(&self, target: &Target) -> bool {
         self.parts.iter().all(|(kind, _)| {
             let is_plain = bevy_names::part(kind).is_some_and(|part| {
@@ -76,7 +94,9 @@ impl Missing {
                     && part.computer().is_none()
                     && !part.needs_more()
             });
-            is_plain && target.can_read(kind) == Some(true)
+            // Our shapes have depth, and a flat scene shows none of them.
+            let is_empty = EMPTY.contains(kind) || (*kind == MESH && target.chosen.is_flat);
+            is_plain && !is_empty && target.can_read(kind) == Some(true)
         })
     }
 
@@ -86,7 +106,7 @@ impl Missing {
     }
 
     /// Returns the edits that add it. A shape is a cube, because an empty one shows nothing.
-    pub(super) fn edits(&self, kind: &str, target: &Target) -> Vec<SceneEdit> {
+    pub(super) fn edits(&self, kind: &str, chosen: &Chosen) -> Vec<SceneEdit> {
         let mut edits = Vec::new();
         for (part, lack) in &self.parts {
             if *part != MESH {
@@ -100,9 +120,7 @@ impl Missing {
                 things: lack.clone(),
                 part: things::cube().into(),
             });
-            let bare = target.things.iter().filter(|one| !has(one, MATERIAL));
-            let bare = bare.map(|one| one.thing).filter(|it| lack.contains(it));
-            let bare: Vec<_> = bare.collect();
+            let bare = chosen.without(MATERIAL, lack);
             if kind != MATERIAL && !bare.is_empty() {
                 edits.push(SceneEdit::AddPart {
                     things: bare,

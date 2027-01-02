@@ -1509,7 +1509,9 @@ add_component:
   ask:
     title: "Add “%{name}”?"
     add: "Add it"
+    # %{parts} is "a cube", or our names of components.
     add_missing: "Also add what is missing: %{parts}"
+    cube: "a cube"
     missing_first: "Add this first: %{parts}"
     which_camera: "Which camera gets it?"
     why_camera: "Only a camera can use it, and you selected none."
