@@ -2,13 +2,14 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Makes a release of the version in Cargo.toml, and docs/releasing.md says how.
-#   release.sh tag             look at the newest commit of main, and send a signed tag for it after one answer
+#   release.sh tag             look at the commit that is here, and send a signed tag for it after one answer
 #   release.sh check           is the commit that is here right for a release?
+#   release.sh built           print the number of the run on main that built the packages of this commit
 #   release.sh text            print the text of the release, which the app shows too
 #   release.sh tool <folder>   fetch minisign by its hash, and print where it is
 #   release.sh sign <folder>   sign the packages there with the key in UPDATE_PACKAGES_KEY. MINISIGN names the program
 #   release.sh whole <folder>  are all packages there, with our signature?
-#   release.sh proven <folder> does GitHub prove that our workflow made each package from this commit?
+#   release.sh proven <folder> does GitHub prove that our workflow made each package from this commit, on main?
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -47,17 +48,26 @@ check() {
   [[ "$found" = success ]] || fail "the checks of $commit say: ${found:-nothing}"
 }
 
+built() {
+  local commit run
+  commit="$(git rev-parse HEAD)"
+  run="$(gh api --method GET "repos/{owner}/{repo}/actions/workflows/release.yml/runs" -f branch=main -f event=workflow_dispatch \
+    -f status=success -f head_sha="$commit" --jq '.workflow_runs[0].id // empty')"
+  [[ -n "$run" ]] || fail "no green run on main built $commit. This starts one for the newest commit: gh workflow run release.yml --ref main"
+  echo "$run"
+}
+
 tag() {
   local answer=""
-  git fetch --quiet origin main
-  git diff --quiet HEAD FETCH_HEAD || fail "check out the newest commit of main first"
+  git diff --quiet HEAD || fail "something here is not committed"
   check
+  echo "The packages come from run $(built)"
   git log -1 --format='%H%n%s%n'
   text
   printf '\nA tag stays for good. Write %s to send it.\n> ' "$version"
   IFS= read -r answer || true
   [[ "$answer" = "$version" ]] || fail "nothing was done"
-  git tag --sign --message "Wrensmith $version" "v$version" FETCH_HEAD
+  git tag --sign --message "Wrensmith $version" "v$version" HEAD
   git push origin "refs/tags/v$version"
 }
 
@@ -108,22 +118,24 @@ whole() {
 # https://cli.github.com/manual/gh_attestation_verify
 comes_from() {
   gh attestation verify "$2" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/$1" \
-    --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+    --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
 }
 
 proven() {
   local name
   cd "$1"
+  [[ "$(find . -type f | wc -l)" -eq 5 ]] || fail "other files are in $1 too"
   for name in "$image" "${packages[@]}"; do comes_from packages.yml "$name" || fail "nothing proves where $name comes from"; done
   # The check itself has to say no.
   if comes_from release.yml "$name" > /dev/null 2>&1; then fail "another workflow was taken for ours"; fi
   cp "$name" changed
   echo changed >> changed
   if comes_from packages.yml changed > /dev/null 2>&1; then fail "a changed file was taken"; fi
+  rm changed
 }
 
 case "${1:-}" in
-  tag | check | text) "$1" ;;
+  tag | check | built | text) "$1" ;;
   tool | sign | whole | proven) "$1" "${2:?which folder}" ;;
-  *) echo "usage: release.sh tag | check | text | tool <folder> | sign <folder> | whole <folder> | proven <folder>" >&2; exit 2 ;;
+  *) echo "usage: release.sh tag | check | built | text | tool <folder> | sign <folder> | whole <folder> | proven <folder>" >&2; exit 2 ;;
 esac

@@ -27,13 +27,19 @@ yet, so there is no old way to support.
    On macOS the app inside also has to come from our team and from the notary of Apple.
 3. **The app offers the newest version, and the person decides.** There are no lines of releases. A version that is too new for
    the system fails its own start beside the old one. The app says so, and does not offer that version again by itself.
-4. **A tag starts one release.** It builds and tries the packages, waits for one approval and signs them. A game is played
-   with each package as soon as that one is there: for Linux beside the signing, for macOS and Windows with the signed app.
-   Nothing is published before all of them are green. Then [`gh release create`](https://cli.github.com/manual/gh_release_create) uploads all files and
-   publishes. A release of ours is
-   [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), so nobody
-   can change a file after that.
-5. **All keys stand in the environment `release`.** Two jobs get them, and these start nothing that was built.
+4. **The packages are built once, on `main`, and a tag publishes them** (changed on 2027-01-02). Until 0.2.0-alpha.1 a tag built
+   everything again that a trial on `main` had built before, which took more than an hour each time.
+   - **Somebody starts `release.yml` by hand on `main`.** It builds and tries the packages, waits for an approval, signs them
+     for macOS and Windows, makes the proof and plays a game with each.
+   - **The tag stands on the same commit.** It finds the green run of that commit, takes its five packages and holds each against the
+     proof: our workflow, this commit, `main`. Without such a run, or with any other file, it stops. After one more approval it
+     signs them for installed apps. Then [`gh release create`](https://cli.github.com/manual/gh_release_create) uploads all files and publishes.
+   - **So people get exactly the files that were tried.** GitHub keeps them for a week. After that a new run has to build them.
+   - A release of ours is
+     [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), so nobody can change a file
+     after that.
+5. **All keys stand in the environment `release`.** Three jobs get them, two on `main` and one for a tag, and these start nothing
+   that was built.
 6. **The text comes from `CHANGELOG.md`.** The release, the app and the website show the same one.
 7. **Everybody can prove where a file comes from,** with the
    [proof of the release](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
@@ -63,25 +69,25 @@ that number for the versions that everybody has.
 
 Since 1 January 2027, for the first release after 0.1.0. `packages.yml` is a workflow that others only call, which
 [GitHub names](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating)
-as its way to this level. It builds all packages, signs them, plays a game with each and makes the proof. `release.yml` calls it,
-checks the proof of each file, and only then publishes. This is held against the
+as its way to this level. It builds all packages, signs them, plays a game with each and makes the proof. `release.yml` calls it
+on `main`, and checks the proof of each file there and again before a tag publishes it. This is held against the
 [requirements of SLSA 1.2](https://slsa.dev/spec/v1.2/build-requirements):
 
 | Requirement | Here | Shown by |
 | --- | --- | --- |
 | A platform that can reach the level | GitHub Actions. GitHub says that it can, for a workflow that others only call | GitHub's word |
-| The same way of building each time | One workflow, started by a tag, without any input | The files |
+| The same way of building each time | One workflow, started by hand on `main`, without any input | The files |
 | People can get the proof | GitHub keeps it in public, and `gh attestation verify` finds it | The release checks it |
-| The proof names each file by its hash, and how it was made | `actions/attest`, in the form of SLSA | The release checks the workflow, the commit and the tag |
+| The proof names each file by its hash, and how it was made | `actions/attest`, in the form of SLSA | The release checks the workflow, the commit and `main` |
 | The proof is signed by the platform | With a key that lives for minutes, which Sigstore gives to the identity of the workflow | The same check |
 | No step that builds can reach what signs the proof | Only the job `proof` may ask for that identity (`id-token: write`). It starts nothing that was built. The jobs that build may only read the repository | The permissions in the file |
-| No step that builds can change what the proof says | GitHub fills in the workflow, the commit and the tag. The names and hashes of the files come from our jobs, and SLSA allows that | The action and GitHub's word |
+| No step that builds can change what the proof says | GitHub fills in the workflow, the commit and the branch. The names and hashes of the files come from our jobs, and SLSA allows that | The action and GitHub's word |
 | Builds run on a hosted platform | Only computers of GitHub | `runs-on` of each job. The check of the proof sees it for the job `proof` alone |
 | No build can reach another one, or leave something for the next | Each job gets a new computer | GitHub's word |
 | Nothing comes from a cache that another build could fill | No job of this workflow restores a cache | The files |
 
-- **The proof is for the files that people download,** so it is made after the signatures of Apple, of Certum and of our
-  own key. What is signed comes by the number of its artifact, because the jobs that play a game run code of others
+- **The proof is for the files that people download,** so it is made after the signatures of Apple and of Certum. Our own
+  signature for installed apps only adds a file beside them. What is signed comes by the number of its artifact, because the jobs that play a game run code of others
   in the same run.
 - **The `.minisig` files have no proof of their own.** They are signatures, which the app checks with our key, and the proof
   of the release covers them.
@@ -89,8 +95,9 @@ checks the proof of each file, and only then publishes. This is held against the
 - **What we cannot show:** that GitHub's computers are new and apart from each other, that nobody at GitHub can reach them,
   and that it gives the identity only to the job that may have it. Nobody from outside has checked our release either.
 - **What the level does not say:** that the source is good, that a library of others is harmless, or that two builds
-  give the same bytes. Who can change the workflow in a tag can change what is built.
-- **A start by hand on `main` makes a proof too,** which stays public. It names `main` and no tag.
+  give the same bytes. Who can change the workflow on `main` can change what is built.
+- **The proof names `main` and the commit, and no version.** Which version a file belongs to, the proof of the release says. A run on
+  `main` that no tag follows leaves a proof too.
 
 The list of libraries in a package is not a part of this level, and comes later.
 
@@ -105,9 +112,9 @@ The list of libraries in a package is not a part of this level, and comes later.
   on the internet.** The app asks once a day, so only a large network with one address can reach that. Then the app says
   that a person can try again in an hour.
 - **A version that we took back can be installed by who got it before.** It goes away when the app asks the next time.
-- **No job fetches the release again after it is published.** The files went into it from the artifacts of the same run,
-  and GitHub keeps their hashes.
-- **A fault in a workflow of a tag costs a number.** The repair gets a new version.
+- **No job fetches the release again after it is published.** The files went into it from artifacts, and GitHub keeps their hashes.
+- **A fault in the part of the tag costs a number.** The repair gets a new version. That part is short now, and a fault in a build shows
+  before there is a tag.
 
 ## Alternatives
 
