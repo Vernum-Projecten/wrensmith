@@ -272,6 +272,62 @@ fn unseen(to: &Path) -> Made {
     Ok(())
 }
 
+/// Gives a game the library of this version.
+fn loads_its_scenes(folder: &Path) -> Made {
+    let manifest = folder.join("Cargo.toml");
+    let now = env!("CARGO_PKG_VERSION");
+    let git = "git = \"https://github.com/Vernum-Projecten/wrensmith\"";
+    let loader = format!("[dependencies]\nwrensmith_loader = {{ {git}, tag = \"v{now}\" }}\n");
+    let text = std::fs::read_to_string(&manifest)?.replace("[dependencies]\n", &loader);
+    desk::write(&manifest, &text)?;
+    Ok(())
+}
+
+/// Waits until the engine drew what it loads in the background.
+fn drawn(scene: &mut Scene) -> Made {
+    for _ in 0..8 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        scene.settle()?;
+    }
+    Ok(())
+}
+
+/// A scene before its sky, the way to it, and the sky in the 3D view.
+pub(crate) fn sky(to: &Path) -> Made {
+    let cubes = CUBE.replace("materials/cbcbcb", "models/cube");
+    // The view begins where the camera stands.
+    let text = format!(
+        "{cubes}--\n#Viewer bevy_camera::components::Camera3d {} {{ translation: glam::Vec3 {{ x: 1.0, y: 1.4, z: 6.0 }} }}",
+        sample::TRANSFORM
+    );
+    let (desk, folder) = game("wrensmith_engine", &[("island.bsn", &text)])?;
+    std::fs::create_dir_all(folder.join("assets/models"))?;
+    sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+    loads_its_scenes(&folder)?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    drawn(&mut scene)?;
+    scene.draw("sky-before", to)?;
+    let window = scene.window().ok_or("no window")?;
+    scene.run("scene::Add", None)?;
+    scene.wait_for("add")?;
+    type_keys(&mut scene.cx, window, "s k y");
+    scene.draw("sky-add", to)?;
+    type_keys(&mut scene.cx, window, "enter");
+    scene.wait_for("add-component-question")?;
+    scene.draw("sky-asks", to)?;
+    // The app takes no Enter in a window that just came to the front.
+    scene
+        .cx
+        .update_window(window, |_, window, _| window.activate_window())?;
+    scene.settle()?;
+    type_keys(&mut scene.cx, window, "enter");
+    drawn(&mut scene)?;
+    scene.draw("sky-after", to)
+}
+
 /// The window with every component, and the question before one that needs more than itself.
 pub(crate) fn add_component(to: &Path) -> Made {
     let text = format!(
@@ -282,13 +338,7 @@ pub(crate) fn add_component(to: &Path) -> Made {
     let (desk, folder) = game("wrensmith_engine", &[("island.bsn", &text)])?;
     std::fs::create_dir_all(folder.join("assets/models"))?;
     sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
-    // As a game that loads its scenes.
-    let manifest = folder.join("Cargo.toml");
-    let now = env!("CARGO_PKG_VERSION");
-    let git = "git = \"https://github.com/Vernum-Projecten/wrensmith\"";
-    let loader = format!("[dependencies]\nwrensmith_loader = {{ {git}, tag = \"v{now}\" }}\n");
-    let text = std::fs::read_to_string(&manifest)?.replace("[dependencies]\n", &loader);
-    desk::write(&manifest, &text)?;
+    loads_its_scenes(&folder)?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "island.bsn")?;
     wait_for_the_picture(&mut scene)?;
@@ -339,6 +389,22 @@ pub(crate) fn add_component(to: &Path) -> Made {
     type_keys(&mut scene.cx, window, "e y e s enter");
     scene.wait_for("add-component-question")?;
     scene.draw("add-component-asks-camera", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    ask(&mut scene)?;
+    type_keys(
+        &mut scene.cx,
+        window,
+        "s h o w space t h e space t r i a n g l e s",
+    );
+    scene.draw("add-component-belongs-on", to)?;
+    type_keys(&mut scene.cx, window, "enter");
+    scene.wait_for("add-missing")?;
+    scene.draw("add-component-asks-missing", to)?;
+    // Without it, the inspector says that the component does nothing.
+    scene.click("add-missing")?;
+    scene.click("add-it")?;
+    scene.settle()?;
+    scene.draw("inspector-does-nothing", to)?;
     drop(scene);
     // The engine of this build has no light with rays, and the one that stands in says that it has.
     let (desk, folder) = game("wrensmith_stand_in", &[("valued.bsn", INN)])?;

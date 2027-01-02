@@ -593,3 +593,61 @@ fn an_answer_says_when_it_does_not_name_everything() -> Outcome {
     assert_eq!((edited.things.len(), edited.has_others), (1_001, false));
     Ok(())
 }
+
+/// An agent does not see that a component does nothing, so the answer to its edit says it.
+#[test]
+fn an_edit_says_when_a_component_does_nothing_there() -> Outcome {
+    const LINES: &str = "bevy_pbr::wireframe::Wireframe";
+    const MESH: &str = "bevy_mesh::components::Mesh3d";
+    let place = Place::with(
+        "#Post\n--\n#Gate village::Gate\n--\n#Home :\"house.bsn\" bevy_ecs::hierarchy::Children [\n    #Door\n]\n",
+    )?;
+    let app = place.start()?;
+    let top = list(&app, ThingHolder::Top)?;
+    let [(post, _), (gate, _), (home, _)] = top[..] else {
+        return Err(format!("{top:?}").into());
+    };
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let door = all.last().ok_or("no door")?.info.thing;
+    let change = |edit| {
+        let edits = vec![edit];
+        app.ask(EditScene {
+            scene: scene(),
+            command: SceneCommand {
+                name: None,
+                author: SceneAuthor::Agent {
+                    tool: Text::shortened("a tool"),
+                    task: Text::shortened("the village"),
+                },
+                edits,
+                gesture: None,
+            },
+        })
+    };
+    let add = |thing, part: &str| {
+        change(SceneEdit::AddPart {
+            things: vec![thing],
+            part: part.into(),
+        })
+    };
+    let note = add(post, LINES)?.note.ok_or("no note")?;
+    assert_eq!(note.code, ReasonCode::Misplaced);
+    let values: Vec<_> = note.values.iter().map(Text::as_str).collect();
+    assert_eq!(values, [LINES, "a shape", MESH]);
+    assert_eq!(add(post, MESH)?.note, None);
+    let without = change(SceneEdit::RemovePart {
+        things: vec![post],
+        part: MESH.into(),
+    })?;
+    let note = without.note.ok_or("no note")?;
+    assert_eq!(note.code, ReasonCode::Misplaced);
+    assert_eq!(
+        add(gate, LINES)?.note,
+        None,
+        "the game knows what it brings"
+    );
+    for thing in [home, door] {
+        assert_eq!(add(thing, LINES)?.note, None, "the house can have a shape");
+    }
+    Ok(())
+}

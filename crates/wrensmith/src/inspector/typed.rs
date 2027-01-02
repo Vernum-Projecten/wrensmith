@@ -10,7 +10,7 @@ use wrensmith_project::Foreign;
 use super::colour::colour_in_field;
 use super::content::{Field, MATERIAL};
 use super::editing::{Editor, Key, NoValue, Refused, by_person, shown_thing};
-use super::{CONTEXT, Inspector, Shows};
+use super::{CONTEXT, Inspector, Shows, texts};
 use crate::language::Text;
 use crate::scenes::open::{Sent, until_done};
 use crate::scenes::reasons::not_changed;
@@ -66,7 +66,7 @@ impl Inspector {
         field: Option<(Key, &mut Window)>,
         cx: &mut Context<Self>,
     ) {
-        let question = by_person(scene, edit, None);
+        let question = by_person(scene.clone(), edit, None);
         let scenes = self.project.read(cx).engine().read(cx).scenes().clone();
         let Some((key, window)) = field else {
             scenes.update(cx, |scenes, cx| scenes.change(question, cx));
@@ -83,7 +83,7 @@ impl Inspector {
                 return;
             };
             if let Some(lost) = lost {
-                scenes.update(cx, |scenes, _| scenes.did_not_take(lost));
+                scenes.update(cx, |scenes, _| scenes.did_not_take(scene, lost));
             }
             drop(this.update_in(cx, |this, window, cx| {
                 if shown_thing(&this.shows) == thing {
@@ -232,7 +232,7 @@ impl Inspector {
         };
         let row = self.row(key)?;
         let letter = match &row.field {
-            Field::Numbers(all) => all.get(key.at)?.0.to_uppercase(),
+            Field::Numbers(all) => texts::letter_of(&all.get(key.at)?.0, row.unit.as_deref()),
             Field::Turn(_) => ["X", "Y", "Z"].get(key.at)?.to_string(),
             _ => String::new(),
         };

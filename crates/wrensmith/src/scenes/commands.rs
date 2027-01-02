@@ -161,7 +161,8 @@ pub(crate) enum Way {
 /// Goes a step back or on in a scene, and selects what that step was about.
 pub(crate) fn travel(engine: &Entity<Engine>, scene: PathInProject, way: Way, cx: &mut App) {
     let (own, about) = (engine.clone(), scene.clone());
-    in_order(engine, Needs::TheOneBefore, cx, move |cx| match way {
+    let needs = Needs::TheOneBefore(scene.clone());
+    in_order(engine, needs, cx, move |cx| match way {
         // A drag that goes on is newer than any click.
         Way::Back
             if own.read(cx).scenes().read(cx).dragged(&scene).is_none()

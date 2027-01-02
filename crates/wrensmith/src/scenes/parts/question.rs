@@ -11,20 +11,22 @@ use std::rc::Rc;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::{ActiveTheme, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Div, Entity, InteractiveElement, IntoElement, ParentElement, Role,
-    ScrollHandle, StatefulInteractiveElement, Styled, Window, div,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use semver::Version;
+use wrensmith_link::message::{SceneEdit, ThingNumber};
 use wrensmith_project::features::ByHand;
 
 use super::manifest::Needs;
-use super::{Adding, Cameras, Target, add, cameras};
-use crate::bevy_names::PartName;
+use super::missing::Missing;
+use super::{Adding, Cameras, Target, What, add, cameras};
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::pieces::{
@@ -40,6 +42,33 @@ struct Asks {
     /// Nothing when the part needs none.
     cameras: RefCell<Option<Cameras>>,
     is_adding: Cell<bool>,
+    /// Whether what is missing on the things comes too.
+    brings_missing: Cell<bool>,
+}
+
+impl Asks {
+    /// Returns what gets the part, and what is missing there.
+    fn who(
+        &self,
+        adding: &Adding,
+        target: &Target,
+        chosen: usize,
+    ) -> (Vec<ThingNumber>, Option<Missing>) {
+        // The sky knows its own things.
+        let What::Part(kind, part) = adding.what else {
+            return (Vec::new(), None);
+        };
+        let cameras = self.cameras.borrow();
+        let Some(cameras) = cameras.as_ref() else {
+            return (
+                target.chosen.getting(kind, part),
+                target.chosen.missing(kind, part),
+            );
+        };
+        let camera = cameras.free.get(chosen);
+        let missing = camera.and_then(|it| Missing::of(kind, [(vec![it.thing], &it.has)]));
+        (camera.map(|it| it.thing).into_iter().collect(), missing)
+    }
 }
 
 /// Shows what comes with a part. With `cameras`, one of them gets it.
@@ -51,7 +80,7 @@ pub(super) fn ask(
     cx: &mut App,
 ) {
     if let Needs::NewerLibrary { from, to } = &adding.needs {
-        return ask_for_the_library(adding.part, &target.project, [from, to], window, cx);
+        return ask_for_the_library(&adding.name(), &target.project, [from, to], window, cx);
     }
     let before = window.focused(cx);
     let (focus, reads, is_new) = (cx.focus_handle(), cx.focus_handle(), Cell::new(true));
@@ -60,6 +89,7 @@ pub(super) fn ask(
     let asks = Rc::new(Asks {
         cameras: RefCell::new(cameras),
         is_adding: Cell::new(false),
+        brings_missing: Cell::new(true),
     });
     window.open_dialog(cx, move |dialog, window, cx| {
         // With little room the buttons stand below the words, so that a person passes the change first.
@@ -78,17 +108,15 @@ pub(super) fn ask(
                 let (asks, chosen) = (Rc::clone(&asks), Rc::clone(&chosen));
                 move |_, window, cx| {
                     window.close_dialog(cx);
-                    let things = match asks.cameras.borrow().as_ref() {
-                        Some(all) => all.free.get(chosen.get()).map(|one| one.thing),
-                        None => None,
-                    };
-                    let things = match things {
-                        Some(camera) => vec![camera],
-                        None => target.getting(adding.kind, adding.part),
-                    };
+                    let (things, missing) = asks.who(&adding, &target, chosen.get());
+                    let missing =
+                        missing.filter(|it| asks.brings_missing.get() && it.can_come(&target));
                     let (adding, target) = (adding.clone(), target.clone());
-                    cx.spawn(async move |cx| add(adding, &target, things, cx).await)
-                        .detach();
+                    let change = super::begins(&target, cx);
+                    cx.spawn(async move |cx| {
+                        add(adding, &target, things, missing, change, cx).await;
+                    })
+                    .detach();
                 }
             });
         let cancel = button("cancel", Text::new("opening.cancel"))
@@ -98,8 +126,10 @@ pub(super) fn ask(
             .flex_wrap()
             .child(cancel)
             .child(adds);
-        let camera = which_camera(&asks, adding.kind, &target, &chosen, cx);
-        let mut parts = parts(&adding, &target, camera, cx);
+        let camera = which_camera(&asks, adding.kind(), &target, &chosen, cx);
+        let (_, missing) = asks.who(&adding, &target, chosen.get());
+        let missing = missing.map(|it| what_is_missing(&it, &asks, &target));
+        let mut parts = parts(&adding, &target, [camera, missing], cx);
         let footer = if is_low {
             parts.push(buttons.into_any_element());
             None
@@ -112,11 +142,13 @@ pub(super) fn ask(
             .track_focus(&reads)
             .min_h_0()
             .w_full()
+            // As much as the design has below the title.
+            .pt_2()
             .child(reading::text("question-words", &scroll, parts));
         let words = Cell::new(Some(words));
-        let name = &adding.part.name;
+        let name = adding.name();
         dialog
-            .title(Text::new("add_component.ask.title").with(&[("name", name)]))
+            .title(Text::new("add_component.ask.title").with(&[("name", &name)]))
             .width(scaled(560., cx))
             .content(move |content, _, _| {
                 content.min_h_0().overflow_hidden().children(words.take())
@@ -132,7 +164,7 @@ pub(super) fn ask(
 
 /// Leads to the question about the newer library, because the game cannot read the part with the one that it has.
 fn ask_for_the_library(
-    part: &PartName,
+    name: &SharedString,
     project: &Entity<Project>,
     [from, to]: [&Version; 2],
     window: &mut Window,
@@ -142,7 +174,7 @@ fn ask_for_the_library(
     project.update(cx, Project::look_at_the_library);
     let before = window.focused(cx);
     let (focus, is_new) = (cx.focus_handle(), Cell::new(true));
-    let title = Text::new("add_component.ask.title").with(&[("name", &part.name)]);
+    let title = Text::new("add_component.ask.title").with(&[("name", name)]);
     let (project, from, to) = (project.clone(), from.to_string(), to.to_string());
     let older = Text::new("library.older").with(&[("from", &from), ("to", &to)]);
     window.open_dialog(cx, move |dialog, window, cx| {
@@ -184,9 +216,28 @@ fn ask_for_the_library(
 }
 
 /// Returns everything that a person reads before the part comes.
-fn parts(adding: &Adding, target: &Target, camera: Option<Div>, cx: &App) -> Vec<AnyElement> {
-    let part = adding.part;
-    let who_not = target.who_not(adding.kind, part);
+fn parts(
+    adding: &Adding,
+    target: &Target,
+    [camera, missing]: [Option<Div>; 2],
+    cx: &App,
+) -> Vec<AnyElement> {
+    let changes = features(adding, cx);
+    let What::Part(kind, part) = adding.what else {
+        let words = match &adding.what {
+            What::Sky(edits)
+                if edits
+                    .iter()
+                    .any(|edit| matches!(edit, SceneEdit::Add { .. })) =>
+            {
+                Text::new("add_component.sky.comes")
+            }
+            _ => Text::new("add_component.sky.needs"),
+        };
+        let words = text("sky", words);
+        return in_room([Some(v_flex().child(words)), changes]);
+    };
+    let who_not = target.chosen.who_not(kind, part);
     let computer = part.computer().map(|say| {
         let words = v_flex()
             .flex_1()
@@ -211,21 +262,25 @@ fn parts(adding: &Adding, target: &Target, camera: Option<Div>, cx: &App) -> Vec
             .children(lines.map(|(row, line)| command("code-line", row, line.clone(), cx)))
     });
     let who_not = who_not.map(|words| v_flex().child(text("who-not", words)));
-    let only_in_game = target.is_only_in_game(adding.kind, part).then(|| {
+    let only_in_game = target.is_only_in_game(kind, part).then(|| {
         let words = Text::new("add_component.only_in_game");
         v_flex().child(text("only-in-game", words))
     });
-    let all = [
+    in_room([
         camera,
+        missing,
         who_not,
         only_in_game,
         computer,
         before,
-        features(adding, cx),
+        changes,
         code,
-    ];
-    let all = all.into_iter().flatten();
-    // Room between two subjects, and more than between the lines of one.
+    ])
+}
+
+/// Leaves room between two subjects, and more than between the lines of one.
+fn in_room(parts: impl IntoIterator<Item = Option<Div>>) -> Vec<AnyElement> {
+    let all = parts.into_iter().flatten();
     all.map(|part| part.flex_shrink_0().pb_2().into_any_element())
         .collect()
 }
@@ -265,6 +320,29 @@ fn by_hand(row: usize, line: &ByHand, cx: &App) -> Vec<AnyElement> {
     let words = text(("by-hand", row), words).into_any_element();
     let line = line.map(|line| command("feature-line", row, line, cx));
     iter::once(words).chain(line).collect()
+}
+
+/// Says what the part belongs on, and offers to add what is missing for that.
+fn what_is_missing(missing: &Missing, asks: &Rc<Asks>, target: &Target) -> Div {
+    let part = v_flex().gap_2().child(text("belongs-on", missing.says()));
+    let Some(names) = missing.names(target) else {
+        return part;
+    };
+    let names = [("parts", names.as_str())];
+    if !missing.can_come(target) {
+        let words = Text::new("add_component.ask.missing_first").with(&names);
+        return part.child(text("missing-first", words));
+    }
+    let own = Rc::clone(asks);
+    part.child(
+        Checkbox::new("add-missing")
+            .label(Text::new("add_component.ask.add_missing").with(&names))
+            .checked(asks.brings_missing.get())
+            .on_click(move |is_on: &bool, window, _| {
+                own.brings_missing.set(*is_on);
+                window.refresh();
+            }),
+    )
 }
 
 /// Adds a camera, and offers it in the question that is still open.

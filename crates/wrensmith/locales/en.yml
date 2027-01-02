@@ -1214,6 +1214,12 @@ reason:
   view_has_to_run: "The 3D view has to run for this. Try again when it runs."
   view_too_busy: "The 3D view was too busy for this. Try again in a moment."
   into_itself: "A thing cannot move into itself."
+  # %{first} and %{second} are the files of two scenes.
+  scenes_in_circle: "%{first} and %{second} are inside each other, so a game shows nothing of this scene."
+  scene_is_in_itself: "%{first} is inside itself, so a game shows nothing of it."
+  # The same, when this scene only has one of them in it.
+  circle_further_in: "%{first} and %{second} are inside each other, so a game shows nothing of this scene either. You can repair it in one of those two."
+  scene_further_in_is_in_itself: "%{first} is inside itself, so a game shows nothing of this scene either. You can repair it there."
   scene_in_itself: "The scene %{value} would be inside itself, and a game shows nothing of it then."
   shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."
   not_a_group: "This is no group. Only a thing that does nothing but hold others can be ungrouped."
@@ -1326,6 +1332,10 @@ things:
 inspector:
   reading: "Reading the values…"
   name: "Name of the thing"
+  # The three numbers of a colour. The field shows the first letter in English, and a screen reader says the word.
+  red: "Red"
+  green: "Green"
+  blue: "Blue"
   no_name: "This thing has no name."
   no_scene:
     title: "No scene is open"
@@ -1376,10 +1386,12 @@ inspector:
     no_number: "This has to be a number, such as 1.5."
     no_whole_number: "This has to be a whole number, such as 3."
   # Why a person can read a value and not change it.
+  air_of_earth: "Of the earth"
   locked:
     # A material has more than a colour, such as its shine and its pictures.
     material: "This material belongs to a model or to the game, so it stays as it is here."
     no_field: "You can see this value here. To change it, use the file of the scene."
+    air: "Bevy has no file for another air, so only the code of a game can change it."
     list: "A scene file has no way to write a list, so you can only see how long it is."
     colour: "This colour is brighter than white or of a kind that the colour field does not have. To change it, use the file of the scene."
     no_text: "Bevy has no way to write this value in a file."
@@ -1388,6 +1400,8 @@ inspector:
     too_much: "This value is too large to show here."
   # What a part says that shows no values.
   note:
+    # %{thing} is "a lamp" or "a shape", from data/bevy/parts.toml.
+    belongs_on: "It does nothing here, because only %{thing} can use it."
     no_values: "This part has no values. Being there is what it does."
     unknown_type: "Not known now. The code has no part with this name. Its values stay in the scene as they are."
     only_in_game: "This shows in the game and not in the 3D view. Its values stay in the scene as they are."
@@ -1439,6 +1453,7 @@ add:
   ring: "Ring"
   floor: "Floor"
   stairs: "Stairs"
+  sky: "Sky"
   sun: "Sun"
   lamp: "Lamp"
   spotlight: "Spotlight"
@@ -1478,6 +1493,11 @@ add_component:
   # It stands below the list, for the chosen component.
   brings: "Brings along: %{parts}"
   for_camera: "It belongs on a camera, so the app asks which one gets it."
+  # %{thing} is "a lamp" or "a shape", from data/bevy/parts.toml.
+  belongs_on: "Only %{thing} can use it."
+  belongs_on_others:
+    one: "Only %{thing} can use it, and %{count} of these things is something else."
+    other: "Only %{thing} can use it, and %{count} of these things are something else."
   only_in_game: "It shows in the game and not in the 3D view."
   needs_more: "Your game needs more of Bevy for it. The app shows what."
   needs_computer: "Not every computer can show it."
@@ -1501,6 +1521,10 @@ add_component:
   ask:
     title: "Add “%{name}”?"
     add: "Add it"
+    # %{parts} is "a cube", or our names of components.
+    add_missing: "Also add what is missing: %{parts}"
+    cube: "a cube"
+    missing_first: "Add this first: %{parts}"
     which_camera: "Which camera gets it?"
     why_camera: "Only a camera can use it, and you selected none."
     no_camera: "This scene has no camera yet, and only a camera can get this."
@@ -1518,6 +1542,16 @@ add_component:
     library_first: "This component needs it. Use the newer library first, and then add the component."
     line_by_hand: "The app cannot read the features of %{crate} in Cargo.toml. Turn on %{features} there yourself."
     code: "Your game needs this too. Add it to your own code."
+  # The sky is one thing for the whole scene, also when a person wanted to give it to another thing.
+  sky:
+    comes: "The sky is a thing of its own for the whole scene. The 3D cameras of this scene show it, and the sun lights it. A scene without a sun gets one."
+    is_there: "This scene has a sky already"
+    # The sky is there already, and the cameras or the game still need something for it.
+    needs: "The sky of this scene needs this to show in the game."
+    is_selected: "A scene has one sky. It is selected now."
+    is_inside: "It is in another scene that stands in this one. A scene has one sky, so no second one comes."
+    not_seen: "No camera shows the sky yet"
+    no_camera: "No 3D camera of this scene shows it in the game. Add one here. In a camera of another scene, add \"Quality of the real sky\"."
   # The line in Cargo.toml that belongs to a component.
   manifest:
     title: "Cargo.toml stays as it is"
@@ -1565,12 +1599,13 @@ tools:
   # %{now} is "Lit", "Unlit" or "Wireframe".
   surfaces: "How the surfaces look: %{now}"
   show: "Show"
-  show_what: "What shows beside the scene"
+  show_what: "What the view shows"
   grid: "Grid"
   lights: "Lights"
   cameras: "Cameras"
   # The marks of things without anything to show.
   empty: "Empty things"
+  sky: "Sky"
   # One button for a small view. Its menu has the sides, the surfaces, what shows, and the speed.
   view: "View"
   view_what: "How the view shows the scene"
@@ -1663,6 +1698,8 @@ unsaved:
   # After everything was saved.
   ends: "Everything is safe, and it closes now."
   safe: "Everything is safe now."
+  # What was on its way arrived, and nothing is unsaved.
+  all_saved: "There is nothing to save now."
   # Below a scene that only the app still has.
   gone: "Its file is gone from the disk. Without saving, the whole scene is lost."
   is_saving: "Saving…"
@@ -1671,9 +1708,17 @@ unsaved:
   goes: "The work is being thrown away."
   not_all: "Not everything was saved, so nothing closed."
   # An edit has not reached its scene yet.
-  on_its_way: "A change is still on its way into its scene, because the 3D view or the disk is busy. Choose Cancel and try again in a moment. Without saving, this change is lost."
-  still_busy: "The change is still on its way, so nothing closed."
-  not_taken: "The scene did not take the change, so nothing closed."
+  on_its_way: "Without saving, your last change is lost. It is still on its way into its scene, because the 3D view or the disk is busy. Saving waits a moment for it."
+  # The same for a change that needs a file in the game first. %{name} is the file of its scene.
+  coming:
+    colour: "Without saving, the new colour in %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
+    thing: "Without saving, what you added to %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
+    component: "Without saving, the component that you added in %{name} is lost. It still waits for Cargo.toml, because the disk is busy. Saving waits a moment for it."
+    repair: "Without saving, your last change in %{name} is lost. It is still on its way, because the disk is busy. Saving waits a moment for it."
+  still_busy: "Nothing closed, because the change is still on its way. Try again in a moment."
+  not_taken: "Nothing closed, because a change did not work."
+  # %{reason} is one or more whole sentences, which can name something that only works after Cancel.
+  did_not_work: "%{reason} Choose Cancel to try it again. It is lost when this closes."
   # A change that is not one of a field with a name.
   change_not_taken: "The scene did not take the last change. Choose Cancel and try it again. It is lost when this closes."
   newer: "There is newer work now. Decide about it too."
@@ -1717,6 +1762,8 @@ unseen:
 scene:
   view: "3D view of %{name}"
   save: "Save"
+  # Below the words that two scenes are inside each other. %{name} is the file of the one in this scene that leads there.
+  take_out: "Take %{name} out"
   # While everything in a scene is hidden. Players see it all.
   all_hidden:
     text: "Everything in this scene is hidden here. Players still see it."

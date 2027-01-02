@@ -224,3 +224,27 @@ fn a_thing_that_the_eye_hides_shows_again(cx: &mut TestAppContext) {
             .any(|it| it.contains("Not saved yet"))
     );
 }
+
+/// The shape needs a file first, and nothing else is unsaved then.
+#[gpui_kit::test]
+fn closing_waits_for_a_shape_that_the_line_gives(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["no_shape.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("no_shape.bsn", window, cx);
+    wait_for("the picture", cx, draws("no_shape.bsn"));
+    click("view", cx);
+    wait_id("repair-unseen", cx);
+    write(&desk.path("silent"), "").unwrap();
+    click("repair-unseen", cx);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_words(
+        "Without saving, your last change in no_shape.bsn is lost.",
+        cx,
+    );
+    fs::remove_file(desk.path("silent")).unwrap();
+    save_and_close(cx);
+    let text = fs::read_to_string(folder.join("assets/no_shape.bsn")).unwrap();
+    assert!(text.contains("Mesh3d"), "{text}");
+}

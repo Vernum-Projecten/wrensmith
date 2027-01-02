@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use wrensmith_project::features::Wanted;
 use wrensmith_project::loader::CRATE;
+use wrensmith_scene::brought_by;
 
 /// The list as it was when the app was built. `tools/bevy-values` holds it against Bevy.
 static NAMES: LazyLock<Names> = LazyLock::new(|| {
@@ -25,36 +26,12 @@ static NAMES: LazyLock<Names> = LazyLock::new(|| {
     names
 });
 
-/// The parts that each part brings along, as Bevy says it.
-static BROUGHT: LazyLock<BTreeMap<String, Brings>> = LazyLock::new(|| {
-    let list = include_str!("../../../data/bevy/0.20.1.json");
-    match serde_json::from_str::<OfBevy>(list) {
-        Ok(OfBevy {
-            mut types,
-            unlisted,
-        }) => {
-            types.extend(unlisted);
-            types
-        }
-        Err(error) => {
-            tracing::error!(%error, "what the parts bring along cannot be read");
-            BTreeMap::new()
-        }
-    }
-});
+/// The part with the shape of a thing in 3D.
+pub(crate) const MESH: &str = "bevy_mesh::components::Mesh3d";
 
-#[derive(Deserialize)]
-struct OfBevy {
-    types: BTreeMap<String, Brings>,
-    /// The parts that Bevy leaves out of its own list. These have the last name of each part only.
-    unlisted: BTreeMap<String, Brings>,
-}
-
-#[derive(Deserialize)]
-struct Brings {
-    #[serde(default)]
-    brings: Vec<String>,
-}
+/// The usual material of such a shape.
+pub(crate) const MATERIAL: &str =
+    "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>";
 
 #[derive(Debug, Default, Deserialize)]
 struct Names {
@@ -86,7 +63,7 @@ pub(crate) struct PartName {
     /// Where a person meets it.
     #[serde(rename = "use")]
     place: String,
-    /// What it belongs on, when it does nothing on other things.
+    /// What it belongs on, when it does nothing on other things. Each word for a camera begins with that.
     #[serde(default)]
     on: Option<String>,
     /// How a scene file reads it, when that is not the usual way.
@@ -127,6 +104,29 @@ pub(crate) fn part(kind: &str) -> Option<&'static PartName> {
     NAMES.part.get(kind)
 }
 
+/// Returns the features that the crates of the game need for some parts, each once.
+pub(crate) fn wanted(parts: &[&PartName]) -> Vec<Wanted> {
+    let all = |of: fn(&PartName) -> &Vec<String>| {
+        let names: BTreeSet<&String> = parts.iter().flat_map(|part| of(part)).collect();
+        names.into_iter().cloned().collect()
+    };
+    let all = [
+        Wanted {
+            of: "bevy",
+            features: all(|part| &part.needs),
+            may_be_missing: false,
+        },
+        // A game without the loader gets its line in another question.
+        Wanted {
+            of: CRATE,
+            features: all(|part| &part.loader),
+            may_be_missing: true,
+        },
+    ];
+    let all = all.into_iter().filter(|one| !one.features.is_empty());
+    all.collect()
+}
+
 /// Whether a person has nothing to do with a part, or meets it in another place of the window.
 pub(crate) fn is_hidden(kind: &str) -> bool {
     // The field above the parts has the name, and the tree of the scene has the others.
@@ -153,8 +153,7 @@ pub(crate) fn to_add() -> impl Iterator<Item = (&'static str, &'static PartName)
 
 /// Returns our names of what a part brings along. What Bevy keeps for itself is not among them.
 pub(crate) fn brings(kind: &str) -> Vec<&'static str> {
-    let brought = BROUGHT.get(kind).map_or(&[][..], |part| &part.brings);
-    let names = brought.iter().filter_map(|one| {
+    let names = brought_by(kind).iter().filter_map(|one| {
         let by_last_name = || {
             let mut all = NAMES.part.iter();
             all.find(|(kind, _)| short(kind) == one)
@@ -168,26 +167,7 @@ pub(crate) fn brings(kind: &str) -> Vec<&'static str> {
 impl PartName {
     /// Whether it belongs on a camera and does nothing on other things.
     pub(crate) fn is_for_camera(&self) -> bool {
-        self.group == "effects" || self.on.as_deref() == Some("camera")
-    }
-
-    /// Returns the features that the crates of the game need for it.
-    pub(crate) fn wanted(&self) -> Vec<Wanted> {
-        let all = [
-            Wanted {
-                of: "bevy",
-                features: self.needs.clone(),
-                may_be_missing: false,
-            },
-            // A game without the loader gets its line in another question.
-            Wanted {
-                of: CRATE,
-                features: self.loader.clone(),
-                may_be_missing: true,
-            },
-        ];
-        let all = all.into_iter().filter(|one| !one.features.is_empty());
-        all.collect()
+        self.on.as_ref().is_some_and(|on| on.starts_with("camera"))
     }
 
     /// Says what a computer has to have, when that is more than usual.
@@ -268,7 +248,7 @@ mod tests {
         // Bevy does not list this one.
         assert_eq!(brings("bevy_ui_widgets::ListBoxMultiSelect"), [""; 0]);
         let camera = part("bevy_camera_controller::free_camera::FreeCamera").unwrap();
-        let wanted = camera.wanted();
+        let wanted = super::wanted(&[camera]);
         let of: Vec<&str> = wanted.iter().map(|one| one.of).collect();
         assert_eq!(of, ["bevy", "wrensmith_loader"]);
         assert!(wanted.iter().all(|one| one.features == ["free_camera"]));
@@ -286,7 +266,6 @@ mod tests {
         let list: serde_json::Value = serde_json::from_str(list).unwrap();
         let version = wrensmith_project::bevy::SUPPORTED.to_string();
         assert_eq!(list["bevy"], version);
-        assert!(to_add().all(|(kind, _)| BROUGHT.contains_key(kind)));
         let to_add_at_all = NAMES.part.values().filter(|part| part.place == "add");
         assert_eq!(to_add().count(), to_add_at_all.count());
         let groups: BTreeSet<_> = groups().map(|(key, _)| key).collect();

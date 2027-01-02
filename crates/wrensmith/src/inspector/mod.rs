@@ -42,6 +42,7 @@ use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::project::Project;
 use crate::scenes::unseen::Unseen;
+pub(crate) use content::written_value;
 use content::{Content, Types};
 use editing::{Editor, Key, Refused, TypedTurn};
 use reading::Asked;

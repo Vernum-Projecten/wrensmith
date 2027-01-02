@@ -670,6 +670,7 @@ fn a_thing_that_nobody_can_see_says_why() {
             thing("Eye", [0.0; 3], "")
         ),
         thing("Place", [0.0; 3], ""),
+        "#Sky bevy_light::atmosphere::Atmosphere".to_owned(),
         format!(
             "#Rules bevy_ecs::hierarchy::Children [ {} ]",
             thing("Rule", [0.0; 3], "")
@@ -702,6 +703,7 @@ fn a_thing_that_nobody_can_see_says_why() {
     for (name, wanted) in [
         ("Good", None),
         ("Lamp", None),
+        ("Sky", None),
         ("Group", Some(WhyUnseen::Hidden { by: group.clone() })),
         ("Inside", Some(WhyUnseen::Hidden { by: group })),
         ("Flat", Some(WhyUnseen::NoSize { by: flat })),

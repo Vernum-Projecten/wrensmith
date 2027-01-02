@@ -4,15 +4,18 @@
 //! The inspector beside the view (SCN-4). The engine that stands in says the same about the thing after each edit,
 //! so the file shows what an edit did.
 
+mod colours;
 mod dragged;
 
 use super::kept::wait_without;
 use super::*;
 use crate::drawn::Drawn;
 use gpui_kit::test::{ElementSnapshot, TestEventExt};
-use gpui_kit::{Bounds, Pixels, Point, px};
+use gpui_kit::{Bounds, OperatingSystem, Pixels, Point, px};
+use wrensmith::menus::Menus;
 
 const NOT_SAVED: &str = "valued.bsn, Not saved yet";
+const STILL_OPEN: &str = "Nothing closed, because the change is still on its way.";
 
 /// The thing that the engine describes. Its scale is whole, because the one that stands in completes no values.
 const INN: &str = "#Inn
@@ -24,9 +27,13 @@ bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 
 
 /// Opens a scene with the thing, and clicks in the view.
 pub(super) fn open(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+    open_with(scene, INN, cx)
+}
+
+fn open_with(scene: &str, text: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
     let (desk, folder) = prepare(&[scene]);
     let file = folder.join("assets").join(scene);
-    write(&file, INN).unwrap();
+    write(&file, text).unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     activate(window, cx);
@@ -194,49 +201,6 @@ fn what_a_scene_in_the_scene_brings_shows_as_soon_as_it_is_read(cx: &mut TestApp
         all_words(cx).iter().any(|it| it == "Rooms")
     });
     assert_eq!(value("Rooms", window, cx), "3");
-}
-
-const COLOUR: &str = "value-0bevy_pbr::mesh_material::MeshMaterial3d<\
-                      bevy_pbr::pbr_material::StandardMaterial>";
-
-#[gpui_kit::test]
-fn a_shape_gets_its_own_colour(cx: &mut TestAppContext) {
-    let (_desk, file, window) = open("valued.bsn", cx);
-    let materials = file.with_file_name("materials");
-    choose_colour(COLOUR, "#CBCBCB", "#FF8800", window, cx);
-    let line = "StandardMaterial>(\"materials/ff8800.gltf#Material0/std\")";
-    holds_one_step(&file, INN, line, window, cx);
-    let files: Vec<_> = fs::read_dir(&materials).unwrap().collect();
-    assert_eq!(files.len(), 1, "{files:?}");
-
-    // A person made something else of this one.
-    fs::write(materials.join("0000ff.gltf"), "{}").unwrap();
-    choose_colour(COLOUR, "#CBCBCB", "#0000FF", window, cx);
-    wait_words("Somebody changed the file assets/materials/0000ff.gltf", cx);
-    assert_eq!(fs::read_to_string(&file).unwrap(), INN);
-    let other = fs::read_to_string(materials.join("0000ff.gltf")).unwrap();
-    assert_eq!(other, "{}");
-}
-
-/// The field has the new colour at once and the shape does not, so the list says what goes on and what came of it.
-#[gpui_kit::test]
-fn a_colour_that_waits_for_its_file_stands_in_the_list(cx: &mut TestAppContext) {
-    let (desk, file, window) = open("valued.bsn", cx);
-    write(&file.with_file_name("materials/0000ff.gltf"), "{}").unwrap();
-    for (colour, went) in [
-        ("#FF8800", "valued.bsn is changed"),
-        ("#0000FF", "valued.bsn was not changed"),
-    ] {
-        write(&desk.path("silent"), "").unwrap();
-        type_code(colour, window, cx);
-        beside(window, cx);
-        act(window, "wrensmith::ShowBackgroundWork", cx);
-        wait_words("Changing valued.bsn", cx);
-        fs::remove_file(desk.path("silent")).unwrap();
-        wait_words(went, cx);
-        press(window, "escape", cx);
-    }
-    wait_words(NOT_SAVED, cx);
 }
 
 #[gpui_kit::test]
@@ -468,152 +432,6 @@ fn without_an_engine_the_values_of_the_file_are_locked(cx: &mut TestAppContext) 
     assert!(words(window, cx).iter().any(|it| it.contains("Inn")));
 }
 
-/// Opens the field with the colour of the shape.
-fn open_picker(window: AnyWindowHandle, cx: &mut TestAppContext) {
-    let at = look(window, cx, |window| {
-        let all = window.elements();
-        let is_it = |label: Option<&str>| label.is_some_and(|it| it.starts_with("Colour, #"));
-        let field = all.iter().find(|it| is_it(it.label()));
-        field.map(|it| it.bounds().center())
-    });
-    click_at(window, at.flatten().unwrap(), cx);
-    wait_id("colour-parts", cx);
-}
-
-/// Types the code of a colour for the shape, and nobody presses Enter.
-fn type_code(code: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
-    open_picker(window, cx);
-    press(window, keys("cmd-a", "ctrl-a"), cx);
-    cx.update_window(window, |_, window, cx| window.input(code, cx))
-        .unwrap();
-    cx.run_until_parked();
-}
-
-fn beside(window: AnyWindowHandle, cx: &mut TestAppContext) {
-    click_at(window, point(px(3.), px(3.)), cx);
-}
-
-const ORANGE: &str = "materials/ff8800.gltf#Material0/std";
-
-#[gpui_kit::test]
-fn a_code_without_enter_counts_when_the_picker_closes(cx: &mut TestAppContext) {
-    let (_desk, file, window) = open("valued.bsn", cx);
-    type_code("#FF8800", window, cx);
-    beside(window, cx);
-    holds_one_step(&file, INN, ORANGE, window, cx);
-
-    type_code("#2040C0", window, cx);
-    press(window, "backspace", cx);
-    beside(window, cx);
-    wait_words("This has to be the code of a colour", cx);
-    assert_eq!(fs::read_to_string(&file).unwrap(), INN);
-}
-
-/// The pointer goes over the ready colours on its way, and that is no choice.
-#[gpui_kit::test]
-fn looking_at_colours_and_escape_change_nothing(cx: &mut TestAppContext) {
-    let (_desk, file, window) = open("valued.bsn", cx);
-    open_picker(window, cx);
-    let at = look(window, cx, |window| {
-        window.find("colour-parts").bounds().center()
-    });
-    let mut person = VisualTestContext::from_window(window, cx);
-    person.simulate_mouse_move(at.unwrap(), None, Modifiers::default());
-    beside(window, cx);
-    for _ in 0..20 {
-        step(cx);
-    }
-    assert!(!words(window, cx).iter().any(|it| it == NOT_SAVED));
-    type_code("#FF8800", window, cx);
-    press(window, "escape", cx);
-    for _ in 0..20 {
-        step(cx);
-    }
-    assert!(!words(window, cx).iter().any(|it| it == NOT_SAVED));
-    assert!(!file.with_file_name("materials").exists());
-    assert!(words(window, cx).iter().any(|it| it == "Colour, #CBCBCB"));
-}
-
-#[gpui_kit::test]
-fn a_colour_in_an_open_picker_is_asked_about(cx: &mut TestAppContext) {
-    let (_desk, file, window) = open("valued.bsn", cx);
-    open_picker(window, cx);
-    let slider = look(window, cx, |window| {
-        let all = window.find_all_by_role(Role::Slider);
-        let lightness = all.iter().find(|it| it.label() == Some("Lightness"));
-        assert!(!all.iter().any(|it| it.label() == Some("Opacity")));
-        lightness.map(|it| it.bounds().center())
-    });
-    click_at(window, slider.flatten().unwrap(), cx);
-    wait_words("● valued.bsn", cx);
-    act(window, "wrensmith::CloseProject", cx);
-    wait_id("unsaved-question", cx);
-    click("save-and-close", cx);
-    wait_id("projects", cx);
-    assert!(fs::read_to_string(&file).unwrap().contains("materials/"));
-}
-
-/// The file of the colour is not there yet when the project closes.
-#[gpui_kit::test]
-fn closing_and_saving_wait_for_a_colour(cx: &mut TestAppContext) {
-    for how in ["wrensmith::CloseProject", "scene::Save"] {
-        let (_desk, file, window) = open("valued.bsn", cx);
-        type_code("#FF8800", window, cx);
-        cx.update_window(window, |_, window, cx| {
-            window.press("enter", cx);
-            let close = cx.build_action(how, None).unwrap();
-            window.dispatch_action(close, cx);
-        })
-        .unwrap();
-        if how == "scene::Save" {
-            wait_in_file(ORANGE, &file, cx);
-            return;
-        }
-        wait_id("unsaved-question", cx);
-        click("save-and-close", cx);
-        wait_id("projects", cx);
-        assert!(fs::read_to_string(&file).unwrap().contains(ORANGE));
-        act(wait_id("projects", cx), "wrensmith::CloseWindow", cx);
-    }
-}
-
-#[gpui_kit::test]
-fn a_file_that_is_gone_is_said_and_made_again(cx: &mut TestAppContext) {
-    let (_desk, file, window) = open("coloured.bsn", cx);
-    let gone = "The file assets/materials/ff8800.gltf is not there";
-    wait_words(gone, cx);
-    let made = file.with_file_name("materials").join("ff8800.gltf");
-    // The same colour, with Enter and with a click beside.
-    for with_enter in [true, false] {
-        type_code("#FF8800", window, cx);
-        if with_enter {
-            press(window, "enter", cx);
-        } else {
-            beside(window, cx);
-        }
-        wait_so("the file", cx, |_| made.exists());
-        wait_without(gone, cx);
-        fs::remove_file(&made).unwrap();
-        // The app looks again when the colours open.
-        open_picker(window, cx);
-        wait_words(gone, cx);
-        press(window, "escape", cx);
-    }
-    write(&made, "{}").unwrap();
-    open_picker(window, cx);
-    wait_words("Somebody changed the file assets/materials/ff8800.gltf", cx);
-    press(window, "escape", cx);
-    type_code("#F80", window, cx);
-    beside(window, cx);
-    wait_words("Wrensmith does not replace it", cx);
-    assert!(
-        !words(window, cx)
-            .iter()
-            .any(|it| it.contains("can look different"))
-    );
-    assert_eq!(fs::read_to_string(&made).unwrap(), "{}");
-}
-
 #[gpui_kit::test]
 fn a_text_that_is_no_value_is_said_before_closing(cx: &mut TestAppContext) {
     let (_desk, file, window) = open("valued.bsn", cx);
@@ -678,9 +496,9 @@ fn an_edit_on_its_way_is_not_lost_by_closing(cx: &mut TestAppContext) {
             click_field("● valued.bsn", window, cx);
         }
         act(window, closes, cx);
-        wait_words("A change is still on its way", cx);
+        wait_words("Without saving, your last change is lost.", cx);
         click("save-and-close", cx);
-        wait_words("The change is still on its way, so nothing closed", cx);
+        wait_words(STILL_OPEN, cx);
         fs::write(desk.path("programs/goes-on"), "").unwrap();
         if closes != "panel::CloseTab" {
             wait_words("The 3D view has to run for this", cx);
@@ -726,6 +544,8 @@ pub(super) fn places(
 /// Only the width of the panel and the size of the text move something.
 #[gpui_kit::test]
 fn a_change_moves_nothing(cx: &mut TestAppContext) {
+    // Windows and Linux have a row of menus in the window, which takes room.
+    cx.set_global(Menus::new(OperatingSystem::Linux));
     let (desk, _, window) = open("valued.bsn", cx);
     // A narrow window has room for one side.
     act(window, "panel::ToggleLeftSide", cx);
@@ -747,6 +567,12 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
         click_field("Position X", window, cx);
         assert!(has_back(cx));
         let changed = places(window, cx);
+        let height_of = |name: &str| {
+            let mut all = changed.iter();
+            all.find(|(it, _)| it == name).unwrap().1.size.height
+        };
+        // A title that breaks moves the first fields out of the smallest window.
+        assert_eq!(height_of("Transform"), height_of("House"), "{what}");
         let fields = [
             "Position X",
             "Position Y",
@@ -764,13 +590,19 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
         wait_without(back, cx);
         assert_eq!(places(window, cx), changed, "brought back, {what}");
         type_in("Position X", "-123.456", window, cx);
+        // When the click misses the field, nothing moves either.
+        assert_eq!(value("Position X", window, cx), "-123.456", "{what}");
         assert_eq!(places(window, cx), changed, "while typing, {what}");
         press(window, "escape", cx);
         // The one that stands in completes no value, so the old one has to be there before the next.
-        click("view", cx);
-        press(window, keys("cmd-z", "ctrl-z"), cx);
+        // In the smallest window a button of the tools stands in the middle of the view.
+        let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
+        let below = Point::new(view.center().x, view.bottom() - px(10.));
+        click_at(window, below, cx);
+        act(window, "input::Undo", cx);
         wait_words(back, cx);
         type_in("Position X", "5", window, cx);
+        assert_eq!(value("Position X", window, cx), "5", "{what}");
         press(window, "enter", cx);
         for _ in 0..10 {
             step(cx);
@@ -826,51 +658,4 @@ fn the_button_for_redo_brings_the_typing_back(cx: &mut TestAppContext) {
     click("bar-redo", cx);
     assert_eq!(value("Position X", window, cx), "5");
     assert!(is_off(window, cx), "it is all there again");
-}
-
-/// Types one colour after another in the open picker.
-fn type_colours(window: AnyWindowHandle, cx: &mut TestAppContext) {
-    for colour in ["#00FF00", "#0000FF"] {
-        press(window, keys("cmd-a", "ctrl-a"), cx);
-        cx.update_window(window, |_, window, cx| window.input(colour, cx))
-            .unwrap();
-        step(cx);
-    }
-}
-
-/// The picker is still open, so the scene follows the colours in it.
-#[gpui_kit::test]
-fn a_colour_changes_the_scene_while_its_picker_is_open(cx: &mut TestAppContext) {
-    let (_desk, file, window) = open("valued.bsn", cx);
-    for ends in ["beside", "escape", "save", "save and escape"] {
-        click("value-paint", cx);
-        wait_id("colour-parts", cx);
-        type_colours(window, cx);
-        wait_words(NOT_SAVED, cx);
-        match ends {
-            "beside" => {
-                beside(window, cx);
-                holds_one_step(&file, INN, "blue: 1.0", window, cx);
-            }
-            "escape" => {
-                press(window, "escape", cx);
-                wait_without(NOT_SAVED, cx);
-                assert!(words(window, cx).iter().any(|it| it == "Paint, #FF0000"));
-            }
-            "save and escape" => {
-                assert!(save(&file, window, cx).contains("blue: 1.0"));
-                press(window, "escape", cx);
-                wait_words(NOT_SAVED, cx);
-                assert!(words(window, cx).iter().any(|it| it == "Paint, #FF0000"));
-                assert_eq!(save(&file, window, cx), INN);
-            }
-            _ => {
-                assert!(save(&file, window, cx).contains("blue: 1.0"));
-                beside(window, cx);
-                click("bar-undo", cx);
-                wait_words(NOT_SAVED, cx);
-                assert_eq!(save(&file, window, cx), INN, "one step");
-            }
-        }
-    }
 }

@@ -45,8 +45,8 @@ use std::time::{Duration, Instant};
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
-    CameraMove, CameraPlace, Input, InputNumber, PathInProject, Refusal, ThingNumber, ViewSize,
-    WhyUnseen,
+    CameraMove, CameraPlace, Input, InputNumber, PathInProject, Reason, Refusal, ThingNumber,
+    ViewSize, WhyUnseen,
 };
 use wrensmith_project::look::Game;
 use wrensmith_project::scenes::HiddenOrLocked;
@@ -476,10 +476,18 @@ impl Engine {
         }
     }
 
+    /// Returns which scenes are inside each other, when this open scene leads to them.
+    pub(crate) fn circle(&self, scene: &PathInProject) -> Option<&Reason> {
+        self.of_scenes.circle(scene)
+    }
+
     /// Returns everything that is wrong with the open scenes and with the engine.
     pub(crate) fn problems(&self) -> impl Iterator<Item = &Problem> {
         let of_scenes = self.of_scenes.of_all(&self.tabs);
-        self.problems.of_all(&self.tabs).chain(of_scenes)
+        // The desk knows the open scenes as they are now, and the engine reads their files.
+        let of_engine = self.problems.of_all(&self.tabs);
+        let of_engine = of_engine.filter(|one| !(self.of_scenes.has_circle() && one.is_circle()));
+        of_engine.chain(of_scenes)
     }
 
     /// Whether the tab in front waits for its scene. One that crashed the engine stays closed.

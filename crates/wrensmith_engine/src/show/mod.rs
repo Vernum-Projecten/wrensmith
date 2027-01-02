@@ -9,6 +9,7 @@ mod marks;
 mod plain;
 mod sample;
 mod shading;
+mod sky;
 #[cfg(test)]
 mod tests;
 
@@ -22,6 +23,7 @@ pub(crate) use grid::GridLook;
 pub(crate) use marks::unit_at;
 pub(crate) use plain::{Plain, tag};
 pub(crate) use sample::{Samples, let_the_scene_go_first};
+pub(crate) use sky::{IsOnInGame, SkyInGame, SkyLightInGame};
 
 /// The colours of the directions X, Y and Z, for the handles and the grid. The design has the same, and
 /// everybody can tell them apart.
@@ -42,6 +44,7 @@ impl Plugin for ShowPlugin {
         plain::add_to(app);
         sample::add_to(app);
         shading::add_to(app);
+        sky::add_to(app);
     }
 }
 
@@ -58,6 +61,8 @@ pub(crate) struct Shown {
     pub(crate) cameras: bool,
     /// The marks of what has nothing to show.
     pub(crate) empty: bool,
+    /// The sky of the scene.
+    pub(crate) sky: bool,
     /// Whether the graphics card can draw the edges of triangles.
     pub(crate) has_wireframe: bool,
 }
@@ -70,6 +75,7 @@ impl Default for Shown {
             lights: true,
             cameras: true,
             empty: true,
+            sky: true,
             has_wireframe: false,
         }
     }

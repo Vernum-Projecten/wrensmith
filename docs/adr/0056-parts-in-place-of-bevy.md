@@ -29,9 +29,17 @@ add them without code. On 30 December 2026 the newest Bevy
 7. **The view goes without some of them**, also inside another scene. Bevy flies with one `FreeCamera` only, so one in
    the scene would stop ours. It also ends the program for `OrderIndependentTransparencySettings` on a camera with
    smooth edges, and for `AtmosphereEnvironmentMapLight` while no camera draws a sky. A camera of the scene never draws
-   in the view, so `AtmosphereSettings` stays out too. The inspector shows the values from the scene.
-8. **Ours puts a number right that would end the game.** The picture of the sky gets no larger than 4096, and the
-   farthest zoom of a `PanCamera` is never nearer than the nearest one. The file keeps what the person wrote.
+   in the view, so `AtmosphereSettings` stays out too. The inspector shows the values from the scene. The camera of the
+   view takes the values of the sky and its light from the camera of the scene that has them and draws first, so the
+   view shows the sky of the game (added on 2027-01-02, #456).
+8. **Ours puts a number right that would end the game.** The picture of the sky is a square and gets no larger than
+   4096, and the farthest zoom of a `PanCamera` is never nearer than the nearest one. The file keeps what the person
+   wrote. In the view the picture gets no larger than 512, because one of 4096 takes 805 MB.
+9. **The sky and its light come when a camera draws them.** Bevy 0.20.1 ends the game for an
+   `AtmosphereEnvironmentMapLight` while every camera is switched off, and for an `Atmosphere` that comes while the
+   only camera for it was on and is off. Ours wait until one is on. The light never comes to a
+   thing with a light from pictures, because Bevy would draw the sky into those pictures, and the graphics card refuses
+   that (added on 2027-01-02, #456).
 
 ## What we looked at
 
@@ -46,6 +54,8 @@ add them without code. On 30 December 2026 the newest Bevy
 - A start value comes from Bevy, so a new version changes it for ours too. A new or renamed value does not build, or
   shows in the comparison of `tools/bevy-values`.
 - A query for the one of Bevy finds it a moment after ours: it comes when Bevy works off its commands.
+- The sky and its light can come as late as a camera is switched on, so code that looks for them at the start finds
+  nothing yet. A light from pictures that the code gives the same camera after that still ends the game.
 - What the code of a game says over a file wins, as in ADR 0049, also when it changes the one of Bevy after the scene
   is ready. Only when the file changes while the game runs does the file win over a value that `bsn!` gave the one of
   Bevy, because Bevy has no type information to compare them with.

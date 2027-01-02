@@ -39,6 +39,8 @@ actions!(
         ToggleCameras,
         /// Shows or hides the marks of things without anything to show.
         ToggleEmpty,
+        /// Shows or hides the sky of the scene.
+        ToggleSky,
     ]
 );
 
@@ -69,7 +71,7 @@ impl Help {
     }
 }
 
-fn helps() -> [Help; 4] {
+fn helps() -> [Help; 5] {
     [
         Help {
             name: Text::new("tools.grid"),
@@ -90,6 +92,11 @@ fn helps() -> [Help; 4] {
             name: Text::new("tools.empty"),
             action: Box::new(ToggleEmpty),
             part: |show| &mut show.empty,
+        },
+        Help {
+            name: Text::new("tools.sky"),
+            action: Box::new(ToggleSky),
+            part: |show| &mut show.sky,
         },
     ]
 }

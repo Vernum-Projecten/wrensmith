@@ -32,7 +32,7 @@ impl Render for Buttons {
         let no_way_back = off.filter(|_| question.stage.has_no_way_back());
         let save = question.save.clone();
         // Nothing gets lost then, so there is one way on.
-        let goes_on = question.only_game || question.is_safe();
+        let goes_on = question.only_game || question.is_done || question.is_safe();
         let (without, go) = (question.closes.without(), question.go_words());
         let on = |act: fn(&mut Question, &mut Window, &mut Context<Question>)| {
             let question = self.question.clone();

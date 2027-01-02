@@ -11,16 +11,16 @@ use wrensmith_link::message::{
     FieldInfo, PartFrom, PartNow, SceneText, ThingContent, ThingValues, TypeInfo, ValueKind,
     ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
 };
+use wrensmith_scene::misplaced;
 
 use super::texts::{self, Number};
-use crate::bevy_names::{self as names, PartName};
+pub(super) use crate::bevy_names::MATERIAL;
+use crate::bevy_names::{self as names, MESH, PartName};
 use crate::language::Text;
 
-const MESH: &str = "bevy_mesh::components::Mesh3d";
-pub(super) const MATERIAL: &str =
-    "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>";
 const COLOUR: &str = "bevy_color::color::Color";
 const TURN: &str = "glam::Quat";
+const AIR: &str = "bevy_asset::handle::Handle<bevy_light::atmosphere::ScatteringMedium>";
 
 /// Deeper values show as one that cannot be changed.
 const DEEPEST: usize = 6;
@@ -45,6 +45,8 @@ pub(super) struct Part {
     pub(super) help: Option<String>,
     pub(super) is_in_file: bool,
     pub(super) note: Option<Note>,
+    /// What it belongs on, such as "a lamp", when it does nothing on this thing.
+    pub(super) belongs_on: Option<&'static str>,
     pub(super) rows: Vec<Row>,
     /// The values that a person seldom needs.
     pub(super) more: Vec<Row>,
@@ -125,6 +127,8 @@ pub(super) enum Shown {
 pub(super) enum Why {
     /// The inspector has no field for this kind.
     NoField,
+    /// What the air of a sky is made of. Bevy loads no file with another one.
+    Air,
     List,
     /// Brighter than white, or of a kind that the picker does not have.
     Colour,
@@ -155,7 +159,16 @@ pub(super) fn content(
     };
     let shown = values.parts.iter();
     let shown = shown.filter(|part| !names::is_hidden(part.name.as_str()));
-    let mut parts: Vec<Part> = shown.map(|now| part(now, thing, types)).collect();
+    // The file has other scenes that did not load, and what the view leaves out can still be in the game.
+    let has = values.parts.iter().map(|it| &it.name);
+    let has = has.chain(values.left_out.iter().map(|it| &it.name));
+    let has = has.chain(thing.parts.iter().map(|it| &it.key));
+    let has: Vec<_> = has.map(SceneText::as_str).collect();
+    let shown = shown.map(|now| Part {
+        belongs_on: misplaced(now.name.as_str(), &has).map(|it| it.on),
+        ..part(now, thing, types)
+    });
+    let mut parts: Vec<Part> = shown.collect();
     join_mesh_and_material(&mut parts);
     // The place is what a person looks for first.
     parts.sort_by_key(|part| part.kind != "bevy_transform::components::transform::Transform");
@@ -235,6 +248,7 @@ fn without_values(kind: &str) -> Part {
         help: None,
         is_in_file: true,
         note: None,
+        belongs_on: None,
         rows: Vec::new(),
         more: Vec::new(),
     }
@@ -482,6 +496,13 @@ impl Rows<'_> {
         if what.kind == COLOUR {
             return colour(now).map_or_else(|| locked(now, Why::Colour), Field::Colour);
         }
+        // Without a file, the loader of scenes gives a sky the air of the earth.
+        if what.kind == AIR && matches!(now, ValueNow::One(text) if text.as_str() == "\"\"") {
+            return Field::Locked {
+                shown: Shown::Words(SharedString::from(Text::new("inspector.air_of_earth")).into()),
+                why: Why::Air,
+            };
+        }
         let known = match (&info.kind, now) {
             (ValueKind::YesNo, ValueNow::One(text)) => match text.as_str() {
                 "true" => Some(Field::Switch(true)),
@@ -670,7 +691,7 @@ fn written_part<'t>(thing: &'t ThingContent, kind: &str) -> Option<Fields<'t>> {
 }
 
 /// Returns the text of a value in the file, when it is there.
-pub(super) fn written_value(thing: &ThingContent, kind: &str, way: &str) -> Option<String> {
+pub(crate) fn written_value(thing: &ThingContent, kind: &str, way: &str) -> Option<String> {
     written(&written_part(thing, kind)?, way).map(|value| value.text.to_owned())
 }
 

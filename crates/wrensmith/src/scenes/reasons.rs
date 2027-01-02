@@ -11,13 +11,18 @@ use wrensmith_desk::DeskError;
 use wrensmith_link::message::{self, Reason, ReasonCode, Refusal};
 use wrensmith_project::Foreign;
 
+use super::circle;
 use crate::engine::Problem;
 use crate::language::Text;
 use crate::messages::{self, Message, Topic};
 
 /// Says a problem in plain words.
 pub(crate) fn told(problem: &Problem) -> SharedString {
-    words(problem.reason.as_ref(), &problem.text).into()
+    let reason = problem.reason.as_ref();
+    if let Some(reason) = reason.filter(|it| it.code == ReasonCode::ScenesInCircle) {
+        return circle::words(reason, problem.file.as_ref());
+    }
+    words(reason, &problem.text).into()
 }
 
 /// Returns the path of a file that has no place in the project, as the scene has it.
@@ -57,6 +62,16 @@ pub(crate) const CLICK_UNCLEAR: Text = Text::new("scene.not_changed.click_unclea
 
 /// What came before a key took too long.
 pub(crate) const TOO_SLOW: Text = Text::new("scene.not_changed.try_again");
+
+/// Returns why something did not change, for the question before something closes. What the corner advises only works after
+/// Cancel.
+pub(crate) fn in_the_question(why: &SharedString) -> SharedString {
+    if *why == SharedString::from(TOO_SLOW) {
+        Text::new("unsaved.change_not_taken").into()
+    } else {
+        Text::new("unsaved.did_not_work").with(&[("reason", why)])
+    }
+}
 
 /// Says in the corner why nothing was changed.
 pub(crate) fn say_not_changed(why: SharedString, cx: &mut App) {

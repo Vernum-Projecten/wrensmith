@@ -9,6 +9,7 @@ use gpui_kit::assets::IconName;
 use wrensmith_link::message::{CameraStand, SceneText};
 use wrensmith_project::shapes;
 
+use crate::bevy_names::{MATERIAL, MESH};
 use crate::language::Text;
 
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
@@ -45,6 +46,7 @@ pub(super) enum Thing {
     Ring,
     Floor,
     Stairs,
+    Sky,
     Sun,
     Lamp,
     Spotlight,
@@ -52,7 +54,7 @@ pub(super) enum Thing {
 }
 
 impl Thing {
-    pub(super) const ALL: [Self; 12] = [
+    pub(super) const ALL: [Self; 13] = [
         Self::Cube,
         Self::Ball,
         Self::Capsule,
@@ -61,6 +63,7 @@ impl Thing {
         Self::Ring,
         Self::Floor,
         Self::Stairs,
+        Self::Sky,
         Self::Sun,
         Self::Lamp,
         Self::Spotlight,
@@ -77,6 +80,7 @@ impl Thing {
             Self::Ring => Text::new("add.ring"),
             Self::Floor => Text::new("add.floor"),
             Self::Stairs => Text::new("add.stairs"),
+            Self::Sky => Text::new("add.sky"),
             Self::Sun => Text::new("add.sun"),
             Self::Lamp => Text::new("add.lamp"),
             Self::Spotlight => Text::new("add.spotlight"),
@@ -86,7 +90,7 @@ impl Thing {
 
     pub(super) const fn group(self) -> Group {
         match self {
-            Self::Sun | Self::Lamp | Self::Spotlight => Group::Lights,
+            Self::Sky | Self::Sun | Self::Lamp | Self::Spotlight => Group::Lights,
             Self::Camera => Group::Cameras,
             _ => Group::Shapes,
         }
@@ -103,6 +107,7 @@ impl Thing {
             Self::Ring => &["Torus", "donut"],
             Self::Floor => &["Plane3d", "ground"],
             Self::Stairs => &["steps"],
+            Self::Sky => &["Atmosphere", "air"],
             Self::Sun => &["DirectionalLight", "directional light"],
             Self::Lamp => &["PointLight", "point light", "bulb"],
             Self::Spotlight => &["SpotLight", "spot light"],
@@ -120,6 +125,7 @@ impl Thing {
             Self::Ring => IconName::Torus,
             Self::Floor => IconName::Square,
             Self::Stairs => IconName::ChartNoAxesColumnIncreasing,
+            Self::Sky => IconName::CloudSun,
             Self::Sun => IconName::Sun,
             Self::Lamp => IconName::Lightbulb,
             Self::Spotlight => IconName::Spotlight,
@@ -148,6 +154,8 @@ impl Thing {
     /// draws with one.
     pub(super) fn written(self, on: Ground, has_camera: bool) -> SceneText {
         let what = match self {
+            // It is the middle of the planet, so it stands nowhere in the scene.
+            Self::Sky => return "#Sky bevy_light::atmosphere::Atmosphere".into(),
             Self::Sun => {
                 "bevy_light::directional_light::DirectionalLight { shadow_maps_enabled: true }"
                     .to_owned()
@@ -183,7 +191,7 @@ impl Thing {
 
 fn mesh(number: usize) -> String {
     let file = shapes::FILE_IN_ASSETS;
-    format!("bevy_mesh::components::Mesh3d(\"{file}#Mesh{number}/Primitive0\")")
+    format!("{MESH}(\"{file}#Mesh{number}/Primitive0\")")
 }
 
 /// Writes the shape of a cube, which is the first one in the file.
@@ -194,10 +202,7 @@ pub(in crate::scenes) fn cube() -> String {
 /// Writes the material that all our shapes have at first.
 pub(in crate::scenes) fn material() -> String {
     let file = shapes::FILE_IN_ASSETS;
-    format!(
-        "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>\
-         (\"{file}#Material0/std\")"
-    )
+    format!("{MATERIAL}(\"{file}#Material0/std\")")
 }
 
 /// Whether a thing of a scene with these parts is a camera.

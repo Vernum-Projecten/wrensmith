@@ -135,3 +135,138 @@ fn newer_work_is_never_thrown_away_without_a_question(cx: &mut TestAppContext) {
         "#Tree\n"
     );
 }
+
+/// Somebody asks for the end twice, and a change failed in between. The question that is open still has to say it.
+#[gpui_kit::test]
+fn a_second_question_takes_no_reason_from_the_first(cx: &mut TestAppContext) {
+    let folder = game(&["a.bsn"]);
+    cx.executor().allow_parking();
+    cx.update(crate::start);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    let root = ProjectRoot::open(folder.path()).unwrap();
+    let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+    let scenes = project.read_with(cx, |project, cx| project.engine().read(cx).scenes().clone());
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    let until = scenes.update(cx, |scenes, _| {
+        scenes.comes_later(path("a.bsn"), "It waits.".into())
+    });
+    let asks = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            ask(&project, Closes::Project, window, cx, |_, _| {
+                panic!("it closed")
+            });
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    asks(cx);
+    cx.executor().advance_clock(Duration::from_secs(3));
+    wait("the question", cx, |cx| has("unsaved-question", window, cx));
+    scenes.update(cx, |scenes, _| {
+        scenes.did_not_take(path("a.bsn"), "It failed.".into());
+    });
+    asks(cx);
+    drop(until);
+    click("save-and-close", window, cx);
+    wait("the reason", cx, |cx| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find(("no-value", 0_usize)).is_some()
+        })
+        .unwrap()
+    });
+}
+
+/// A busy desk answers late that nothing is unsaved. The question says so, and only the person closes something.
+#[gpui_kit::test]
+fn a_question_without_anything_in_it_waits_for_the_person(cx: &mut TestAppContext) {
+    let folder = game(&["a.bsn"]);
+    cx.executor().allow_parking();
+    cx.update(crate::start);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    let root = ProjectRoot::open(folder.path()).unwrap();
+    let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+    let scenes = project.read_with(cx, |project, cx| project.engine().read(cx).scenes().clone());
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    let until = scenes.update(cx, |scenes, _| {
+        scenes.comes_later(path("a.bsn"), "It waits.".into())
+    });
+    let closed = Rc::new(Cell::new(false));
+    let tells = Rc::clone(&closed);
+    cx.update_window(window, |_, window, cx| {
+        ask(&project, Closes::Project, window, cx, move |_, _| {
+            tells.set(true);
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(3));
+    wait("the question", cx, |cx| has("unsaved-question", window, cx));
+    drop(until);
+    wait("the sentence", cx, |cx| {
+        says("There is nothing to save now.", window, cx)
+    });
+    assert!(!closed.get());
+    assert!(!has("close-without-saving", window, cx) && !has("save-and-close", window, cx));
+    click("go-on", window, cx);
+    wait("the end", cx, |_| closed.get());
+}
+
+/// An older failure in a scene that stays open has a name. One without a name in the scene that closes still has to be said.
+#[gpui_kit::test]
+fn a_failure_of_another_scene_hides_none_of_this_one(cx: &mut TestAppContext) {
+    let folder = game(&["a.bsn", "b.bsn"]);
+    cx.executor().allow_parking();
+    cx.update(crate::start);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    let root = ProjectRoot::open(folder.path()).unwrap();
+    let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+    let scenes = project.read_with(cx, |project, cx| project.engine().read(cx).scenes().clone());
+    for name in ["a.bsn", "b.bsn"] {
+        load(&scenes, &folder, name, cx).unwrap();
+    }
+    let until = scenes.update(cx, |scenes, _| {
+        scenes.did_not_take(path("a.bsn"), "It failed.".into());
+        scenes.comes_later(path("b.bsn"), "It waits.".into())
+    });
+    let closes = Closes::Tab(path("b.bsn"));
+    cx.update_window(window, |_, window, cx| {
+        ask(&project, closes, window, cx, |_, _| panic!("it closed"));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(3));
+    wait("the question", cx, |cx| has("unsaved-question", window, cx));
+    let edit = EditScene {
+        scene: path("b.bsn"),
+        command: SceneCommand {
+            name: None,
+            author: SceneAuthor::Person,
+            edits: vec![SceneEdit::Add {
+                place: ThingPlace::LastIn(ThingHolder::Top),
+                things: "#".into(),
+            }],
+            gesture: None,
+        },
+    };
+    let edited = scenes.read_with(cx, |scenes, _| scenes.ask(edit)).unwrap();
+    edited.wait().unwrap_err();
+    drop(until);
+    click("save-and-close", window, cx);
+    wait("the reason", cx, |cx| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find(("no-value", 0_usize)).is_some()
+        })
+        .unwrap()
+    });
+}

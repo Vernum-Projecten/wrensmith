@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use super::super::sample::{self, HOUSE, PLACE, SHOWN};
+use wrensmith_link::message::{LeftOutPart, PartInfo};
+
+use super::super::sample::{self, HOUSE, PLACE, SHOWN, SKY};
 use super::*;
 
 fn all() -> Content {
@@ -156,4 +158,77 @@ fn only_a_simple_shape_has_a_colour_below_its_mesh() {
         _ => None,
     };
     assert_eq!(why, Some(Why::Material));
+}
+
+/// Nobody sees in the picture that a part does nothing. A wrong word about one that works is worse.
+#[test]
+fn a_part_without_what_it_needs_is_marked() {
+    const LINES: &str = "bevy_pbr::wireframe::Wireframe";
+    let (mut thing, mut values) = sample::thing(1);
+    values.parts.retain(|part| part.name.as_str() == PLACE);
+    values.left_out.clear();
+    thing.parts.clear();
+    let mut lines = values.parts[0].clone();
+    lines.name = LINES.into();
+    values.parts.push(lines);
+    let marked = |thing: &ThingContent, values: &ThingValues| {
+        let content = content(thing, Some(values), &sample::types());
+        let mut parts = content.parts.into_iter();
+        parts.find_map(|part| Some((part.kind, part.belongs_on?)))
+    };
+    let wrong = Some((LINES.to_owned(), "a shape"));
+    assert_eq!(marked(&thing, &values), wrong);
+    for known in [MESH, HOUSE] {
+        let mut more = values.clone();
+        more.parts[0].name = known.into();
+        assert_eq!(marked(&thing, &more), None, "{known} is there");
+        let mut more = values.clone();
+        more.left_out = vec![LeftOutPart {
+            name: known.into(),
+            why: WhyLeftOut::UnknownType,
+        }];
+        assert_eq!(marked(&thing, &more), None, "{known} is left out");
+    }
+    // A scene that did not load is in the file alone.
+    let key = ":\"house.bsn\"";
+    let mut inside = thing.clone();
+    inside.parts = vec![PartInfo {
+        key: key.into(),
+        text: key.into(),
+    }];
+    assert_eq!(marked(&inside, &values), None);
+}
+
+/// The file has metres, and Bevy keeps the colour of the ground as three numbers.
+#[test]
+fn a_sky_has_words_and_units_for_people() {
+    let (thing, mut values) = sample::thing(1);
+    values.parts = sample::sky();
+    let content = content(&thing, Some(&values), &sample::types());
+    let air = row(&content, SKY, "medium");
+    let of_earth = Field::Locked {
+        shown: Shown::Words("Of the earth".to_owned()),
+        why: Why::Air,
+    };
+    assert_eq!((air.label.as_str(), &air.field), ("Air", &of_earth));
+    let planet = row(&content, SKY, "inner_radius");
+    assert_eq!(
+        (planet.label.as_str(), planet.unit.as_deref()),
+        ("Planet", Some("km"))
+    );
+    let ground = row(&content, SKY, "ground_albedo");
+    let Field::Numbers(numbers) = &ground.field else {
+        panic!("no numbers");
+    };
+    let unit = ground.unit.as_deref();
+    let names = numbers
+        .iter()
+        .map(|(name, _)| (name.as_str(), texts::letter_of(name, unit)));
+    let names: Vec<_> = names.collect();
+    // The name is the way to the number in the file.
+    let wanted = [("x", "R"), ("y", "G"), ("z", "B")];
+    assert_eq!(
+        names,
+        wanted.map(|(name, letter)| (name, letter.to_owned()))
+    );
 }

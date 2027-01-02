@@ -244,14 +244,10 @@ impl Inspector {
             .children(self.refusal(&key, cx))
     }
 
-    fn draw_part(&self, part: &Part, cx: &Context<Self>) -> AnyElement {
-        let kind = part.kind.clone();
-        let is_open = !self.folded.contains(&kind);
-        let title = foreign(&part.title);
-        let rows = part.rows.iter().map(|row| self.draw_row(part, row, cx));
-        let is_long = self.unfolded.contains(&kind);
+    /// The line that shows the other values of a part, or hides them.
+    fn more_of(part: &Part, is_long: bool, cx: &Context<Self>) -> Option<Button> {
         let count = u64::try_from(part.more.len()).unwrap_or(u64::MAX);
-        let more = (count > 0).then(|| {
+        (count > 0).then(|| {
             let words = if is_long {
                 Text::new("inspector.fewer").into()
             } else {
@@ -262,7 +258,7 @@ impl Inspector {
             } else {
                 IconName::ChevronRight
             };
-            let kind = kind.clone();
+            let kind = part.kind.clone();
             let unfold = cx.listener(move |this, _, _, cx| {
                 if !this.unfolded.remove(&kind) {
                     this.unfolded.insert(kind.clone());
@@ -276,14 +272,37 @@ impl Inspector {
                 .accessibility_label(words.clone())
                 .child(div().text_normal().child(words))
                 .on_click(unfold)
-        });
+        })
+    }
+
+    fn draw_part(&self, part: &Part, cx: &Context<Self>) -> AnyElement {
+        let kind = part.kind.clone();
+        let is_open = !self.folded.contains(&kind);
+        let title = foreign(&part.title);
+        let rows = part.rows.iter().map(|row| self.draw_row(part, row, cx));
+        let is_long = self.unfolded.contains(&kind);
+        let more = Self::more_of(part, is_long, cx);
         let others = is_long.then(|| part.more.iter().map(|row| self.draw_row(part, row, cx)));
         let help = part.help.clone();
+        let does_nothing = part
+            .belongs_on
+            .map(|thing| Text::new("inspector.note.belongs_on").with(&[("thing", thing)]));
+        // Nobody hears the mark, and a folded part has no other words.
+        let hears = match &does_nothing {
+            Some(words) => format!("{title}. {words}").into(),
+            None => title.clone(),
+        };
         let content = v_flex()
             .gap_1()
             // The part cuts off the ring around its first field without it.
             .pt_1()
-            .children(part.note.map(|note| muted("note", words_of(note), cx)))
+            .children(does_nothing.clone().map(|words| text("belongs-on", words)))
+            // "Being there is what it does" would be wrong beside it.
+            .children(
+                part.note
+                    .filter(|_| part.belongs_on.is_none())
+                    .map(|note| muted("note", words_of(note), cx)),
+            )
             .children(rows)
             .children(more.map(|more| h_flex().flex_row_dir(cx).child(more)))
             .children(others.into_iter().flatten());
@@ -307,14 +326,21 @@ impl Inspector {
                     .small()
                     .item(|item| {
                         item.open(is_open)
-                            .accessibility_label(title.clone())
+                            .accessibility_label(hears)
                             .title(
                                 div()
                                     .id("title")
                                     .min_w_0()
                                     .text_normal()
                                     .font_semibold()
-                                    .child(title)
+                                    .flex()
+                                    .flex_row_dir(cx)
+                                    .items_center()
+                                    .gap_2()
+                                    .child(div().min_w_0().child(title))
+                                    // The title has the whole room without it. Only another component brings it,
+                                    // and its sentence comes below the title then.
+                                    .children(part.belongs_on.map(|_| warning_mark(cx)))
                                     .when_some(help, |title, help| {
                                         title.tooltip(move |window, cx| {
                                             tip(foreign(&help)).build(window, cx)
@@ -449,7 +475,8 @@ impl Inspector {
             }
             Field::Number(_) => self.number(key, name.clone(), None, row.unit.as_deref(), cx),
             Field::Numbers(all) => {
-                let all = all.iter().map(|(letter, _)| letter.to_uppercase());
+                let unit = row.unit.as_deref();
+                let all = all.iter().map(|(name, _)| texts::letter_of(name, unit));
                 self.numbers(key, row, name, all, cx)
             }
             Field::Turn(_) => {
@@ -492,7 +519,13 @@ impl Inspector {
     ) -> AnyElement {
         let fields = letters.enumerate().map(|(at, letter)| {
             let key = Key { at, ..key.clone() };
-            let name = SharedString::from(format!("{name} {letter}"));
+            let spoken = match letter.as_str() {
+                "R" => Text::new("inspector.red").into(),
+                "G" => Text::new("inspector.green").into(),
+                "B" => Text::new("inspector.blue").into(),
+                _ => SharedString::from(letter.clone()),
+            };
+            let name = SharedString::from(format!("{name} {spoken}"));
             // Only an angle says its unit, because three units beside each other take the room of the numbers.
             let unit = row.unit.as_deref().filter(|unit| *unit == "deg");
             div().flex_1().min_w(rems(NUMBER)).child(self.number(
@@ -524,9 +557,9 @@ impl Inspector {
             return div().into_any_element();
         };
         let colour = match letter.as_deref() {
-            Some("X") => cx.theme().red,
-            Some("Y") => cx.theme().green,
-            Some("Z") => cx.theme().blue,
+            Some("X" | "R") => cx.theme().red,
+            Some("Y" | "G") => cx.theme().green,
+            Some("Z" | "B") => cx.theme().blue,
             _ => cx.theme().muted_foreground,
         };
         let has_letter = letter.is_some();
@@ -659,6 +692,7 @@ fn locked(shown: &Words, why: Why, cx: &App) -> AnyElement {
     };
     let reason = match why {
         Why::NoField => Text::new("inspector.locked.no_field"),
+        Why::Air => Text::new("inspector.locked.air"),
         Why::List => Text::new("inspector.locked.list"),
         Why::Colour => Text::new("inspector.locked.colour"),
         Why::Material => Text::new("inspector.locked.material"),
@@ -706,4 +740,9 @@ fn words_of(note: Note) -> Text {
 /// Makes a text of the game safe for the screen.
 fn foreign(text: &str) -> SharedString {
     Foreign::<String>::from(text).to_string().into()
+}
+
+fn warning_mark(cx: &App) -> Icon {
+    let mark = Icon::new(IconName::TriangleAlert).small().flex_shrink_0();
+    mark.text_color(cx.theme().warning)
 }

@@ -19,6 +19,7 @@ use tracing::warn;
 use wrensmith_link::Trouble;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{Event, FolderFound, PathInProject, ReasonCode};
+use wrensmith_loader::BsnLoaderError;
 use wrensmith_project::{PathError, ProjectRoot, WrongFolder};
 
 use super::explain::describe;
@@ -252,6 +253,13 @@ fn explain(error: &AssetLoadError) -> Trouble {
             if error.error().to_string().trim_end() == NO_WORLDS =>
         {
             Trouble::new(ReasonCode::WorldOfBevy, NO_WORLDS)
+        }
+        AssetLoadError::AssetLoaderError(error)
+            if let Some(BsnLoaderError::Circle(scene)) = error.error().downcast_ref() =>
+        {
+            let scene = name_of(scene.path());
+            let text = format!("The scene {scene} is inside itself. A game shows nothing of it.");
+            Trouble::new(ReasonCode::ScenesInCircle, text).with(&scene)
         }
         // The text of Bevy also names its own part that failed.
         AssetLoadError::AssetLoaderError(error) => {

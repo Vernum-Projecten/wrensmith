@@ -14,8 +14,8 @@ use gpui_kit::{
 };
 use wrensmith_desk::Ask;
 use wrensmith_link::message::{
-    self, CopyThings, EditScene, GroupThings, PathInProject, SceneAuthor, SceneCommand, SceneEdit,
-    SceneEdited, SceneText, ThingHolder, ThingNumber, ThingPlace, UngroupThings,
+    self, CopyThings, EditScene, GroupThings, PathInProject, ReasonCode, SceneAuthor, SceneCommand,
+    SceneEdit, SceneEdited, SceneText, ThingHolder, ThingNumber, ThingPlace, UngroupThings,
 };
 
 use super::add::Add;
@@ -202,7 +202,7 @@ impl Selected {
             }
             let mut selected = selected.clone();
             let needs = needs(selected.scene.clone());
-            let is_for_things = matches!(needs, Needs::Choice(_));
+            let is_for_things = matches!(needs, Needs::Choice(_) | Needs::Look(_));
             in_order_with(
                 &selected.engine.clone(),
                 needs,
@@ -346,7 +346,10 @@ fn is_done(
             engine.select(&scene, edited.things, cx);
         }
     });
-    if let Some(note) = &edited.note {
+    // The inspector says that a component does nothing. Only an agent needs it here.
+    if let Some(note) = &edited.note
+        && note.code != ReasonCode::Misplaced
+    {
         reasons::say_changed(note, cx);
     }
     if matches!(then, Then::SayHiddenIsGone) {
@@ -374,15 +377,12 @@ pub(crate) fn handle_clipboard<E: InteractiveElement + FluentBuilder>(
         return element;
     };
     let has_things = selected.can_have_things(cx);
-    let paste = selected.hears(
-        |_| Needs::TheText,
-        |it, window, cx| {
-            if !it.is_hidden(window, cx) {
-                it.paste(cx);
-            }
-        },
-    );
-    let copy = selected.hears(Needs::Choice, |it, _, cx| it.copy(false, cx));
+    let paste = selected.hears(Needs::TheText, |it, window, cx| {
+        if !it.is_hidden(window, cx) {
+            it.paste(cx);
+        }
+    });
+    let copy = selected.hears(Needs::Look, |it, _, cx| it.copy(false, cx));
     let cut = selected.hears(Needs::Choice, |it, window, cx| {
         if !it.is_hidden(window, cx) {
             it.copy(true, cx);
@@ -408,12 +408,13 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
     };
     let has_things = selected.can_have_things(cx);
     let on = |does| selected.hears(Needs::Choice, does);
-    let find = selected.hears(
-        |_| Needs::TheOneBefore,
-        |it, window, cx| {
-            ask_the_tree(Wants::ToFind, it.engine, window, cx);
-        },
-    );
+    // It needs nothing from a click that has no answer yet, and the next key belongs into its field.
+    let finds_in = selected.engine.clone();
+    let find = move |window: &mut Window, cx: &mut App| {
+        if !is_in_text(window) {
+            ask_the_tree(Wants::ToFind, finds_in.clone(), window, cx);
+        }
+    };
     let duplicate = on(|it, window, cx| {
         if it.is_hidden(window, cx) {
             return;
@@ -459,14 +460,14 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         it.change(None, SceneEdit::Remove { things }, cx);
     });
     let delete_too = delete.clone();
-    let hide = on(|it, _, cx| it.turn(Apart::Hidden, cx));
-    let lock = on(|it, _, cx| it.turn(Apart::Locked, cx));
+    let hide = selected.hears(Needs::Look, |it, _, cx| it.turn(Apart::Hidden, cx));
+    let lock = selected.hears(Needs::Look, |it, _, cx| it.turn(Apart::Locked, cx));
     let rename = on(|it, window, cx| {
         if it.engine.read(cx).scene_in_view() == Some(&it.scene) {
             ask_the_tree(Wants::ToRename, it.engine, window, cx);
         } else {
             // Another tab came, and the tree has its things.
-            refuse(&it.engine, reasons::CLICK_UNCLEAR, cx);
+            refuse(&it.engine, &it.scene, reasons::CLICK_UNCLEAR, cx);
         }
     });
     let rename_too = rename.clone();

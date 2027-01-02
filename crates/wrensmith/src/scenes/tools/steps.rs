@@ -197,7 +197,7 @@ pub(super) fn take(engine: &mut Engine, by: ThingMove, cx: &mut Context<Engine>)
                 return;
             }
             if let Some(why) = why_still(engine, &scene) {
-                return refuse(&own, why, cx);
+                return refuse(&own, &scene, why, cx);
             }
             let question = MoveThings {
                 things,

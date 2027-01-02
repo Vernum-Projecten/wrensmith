@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use bevy::asset::io::AssetSourceId;
+use bevy::camera::Camera;
 use bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator;
 use bevy::camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
 use bevy::core_pipeline::oit::OrderIndependentTransparencySettings;
@@ -34,6 +35,7 @@ use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
 use super::left_out::LeftOut;
+use crate::show::{IsOnInGame, SkyInGame, SkyLightInGame};
 
 /// Makes the components of things, and collects what is left out.
 pub(super) struct Builder<'a> {
@@ -313,6 +315,9 @@ impl<'a> Builder<'a> {
             let entity = entity.id();
             host::note_written_place(world, entity, kind.type_id());
         }
+        if let Some(entity) = entity {
+            keep_sky(world, *entity, kind.type_id(), &*made);
+        }
         true
     }
 
@@ -342,13 +347,33 @@ impl<'a> Builder<'a> {
     }
 }
 
+/// Notes how a camera shows the sky in the game, for the camera of the view.
+fn keep_sky(world: &mut World, entity: Entity, kind: TypeId, made: &dyn PartialReflect) {
+    if kind == TypeId::of::<AtmosphereSettings>() {
+        let sky = AtmosphereSettings::from_reflect(made).map(SkyInGame);
+        if let (Some(sky), Ok(mut entity)) = (sky, world.get_entity_mut(entity)) {
+            entity.insert(sky);
+        }
+    } else if kind == TypeId::of::<AtmosphereEnvironmentMapLight>() {
+        let light = AtmosphereEnvironmentMapLight::from_reflect(made);
+        let light = light.map(|light| SkyLightInGame(light.in_bevy(world)));
+        if let (Some(light), Ok(mut entity)) = (light, world.get_entity_mut(entity)) {
+            entity.insert(light);
+        }
+    } else if kind == TypeId::of::<Camera>() {
+        let camera = Camera::from_reflect(made);
+        if let (Some(camera), Ok(mut entity)) = (camera, world.get_entity_mut(entity)) {
+            entity.insert(IsOnInGame(camera.is_active));
+        }
+    }
+}
+
 /// The parts that the view goes without. The inspector has their values from the scene, and the game has them.
 pub(super) fn stays_out() -> [TypeId; 7] {
     [
         // Bevy panics for it on a camera with smooth edges, and every new camera has those.
         TypeId::of::<OrderIndependentTransparencySettings>(),
-        // Bevy panics for a sky that lights something while no camera draws the sky, and a camera of the scene
-        // never draws here. Its pictures can also be larger than the graphics card takes.
+        // A camera of the scene never draws here. The one of the view shows the sky, see `show/sky.rs`.
         TypeId::of::<AtmosphereSettings>(),
         TypeId::of::<AtmosphereEnvironmentMapLight>(),
         // These would move the camera of the scene like the one of the view.

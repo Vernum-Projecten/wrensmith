@@ -237,6 +237,7 @@ impl Render for SceneView {
         // Two of them would cover a small view.
         let line = self
             .about_the_file(window, cx)
+            .or_else(|| self.about_the_circle(window, cx))
             .or_else(|| self.about_the_hidden(window, cx));
         let card = self.card(line.is_some(), window, cx);
         let view = things::handle_clipboard(div(), &self.project, cx)

@@ -5,11 +5,14 @@
 
 use std::fs;
 
+use wrensmith_link::message::{
+    CameraMove, CameraStand, ChangeView, HelperKind, MoveCamera, Position, ViewChange,
+};
 use wrensmith_link::message::{EditScene, SceneAuthor, SceneCommand, SceneEdit, ThingNumber};
 use wrensmith_link::message::{ListThings, SceneText, ThingHolder, ThingPlace};
 
 use crate::app_side::{Outcome, is_green, is_red};
-use crate::desk::{App, SCENE};
+use crate::desk::{App, LONG, SCENE, is_blue, is_not_blue};
 use crate::project::{Project, TRANSFORM, flat_scene, place, scene, sprite, write_cube};
 
 const RED: [f32; 3] = [0.9, 0.0, 0.0];
@@ -147,4 +150,51 @@ fn a_model_that_an_edit_brings_is_loaded() -> Outcome {
         things: things.into(),
     })?;
     drawing.wait_for(MIDDLE, "the cube", is_red)
+}
+
+/// The sky of the scene shows in the view, goes and comes back with it, and follows its sun.
+#[test]
+fn the_view_shows_the_sky_of_the_scene() -> Outcome {
+    let sky = "#Sky bevy_light::atmosphere::Atmosphere";
+    let sun = format!(
+        "#Sun bevy_light::directional_light::DirectionalLight {TRANSFORM} {{ rotation: glam::Quat {{ x: -0.5, w: 0.8660254 }} }}"
+    );
+    // The graphics card refuses a light whose sides differ.
+    let camera = "#Camera bevy_camera::components::Camera3d \
+        bevy_pbr::atmosphere::AtmosphereSettings bevy_light::probe::AtmosphereEnvironmentMapLight \
+        { size: glam::UVec2 { x: 256, y: 128 } }";
+    let app = App::with(&format!("{sky} -- {sun} -- {camera}"))?;
+    let drawing = app.draws()?;
+    // Above the horizon, and away from the grid.
+    let at = (320, 60);
+    let place = |y, z| Position::new(0.0, y, z).ok_or("a place");
+    let to = CameraMove::Stand(CameraStand {
+        at: place(1.5, 8.0)?,
+        target: place(2.0, 0.0)?,
+    });
+    drawing.engine.ask(MoveCamera { to }, LONG).wait()?;
+    drawing.wait_for(at, "the sky", is_blue)?;
+    let shows = |shown| -> Outcome {
+        let kind = HelperKind::Sky;
+        let changes = vec![ViewChange::Helper { kind, shown }];
+        drawing.engine.ask(ChangeView { changes }, LONG).wait()?;
+        Ok(())
+    };
+    shows(false)?;
+    drawing.wait_for(at, "the view without the sky", is_not_blue)?;
+    shows(true)?;
+    drawing.wait_for(at, "the sky again", is_blue)?;
+    let things = vec![app.thing("Sky")?];
+    app.edit(SceneEdit::Remove { things })?;
+    drawing.wait_for(at, "the scene without its sky", is_not_blue)?;
+    app.undo()?;
+    drawing.wait_for(at, "the sky after the undo", is_blue)?;
+    // The sun goes below the ground, and the night comes.
+    app.edit(SceneEdit::SetValue {
+        things: vec![app.thing("Sun")?],
+        part: TRANSFORM.into(),
+        field: "rotation".into(),
+        value: "glam::Quat { x: 0.70710677, w: 0.70710677 }".into(),
+    })?;
+    drawing.wait_for(at, "the night", |colour| colour.iter().all(|one| *one < 40))
 }

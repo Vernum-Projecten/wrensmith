@@ -15,12 +15,16 @@ use wrensmith_link::message::{PathInProject, ReadSelection, ThingNumber};
 
 use super::Engine;
 use crate::language::Text;
+use crate::scenes::open::OpenScenes;
 use crate::scenes::reasons::{self, CLICK_UNCLEAR, TOO_SLOW};
 
 /// How long the engine has for a click. After that nobody knows what it chose.
 const LIMIT: Duration = Duration::from_secs(2);
 
 type Does = Box<dyn FnOnce(&mut App)>;
+
+/// The scene that did not get a change.
+type Lost = (Entity<OpenScenes>, PathInProject);
 
 #[derive(Default)]
 pub(super) struct Row {
@@ -53,16 +57,28 @@ enum Answer {
     Unclear,
 }
 
-/// What a command needs of those before it.
+/// What a command needs of those before it, and the scene that it is for.
 pub(crate) enum Needs {
     /// It always runs, such as a save.
     Nothing,
     /// It does not run behind one that did nothing. Undo would take back something older then.
-    TheOneBefore,
+    TheOneBefore(PathInProject),
     /// It also needs what a copy brings into the clipboard, when one is on its way.
-    TheText,
+    TheText(PathInProject),
     /// It also needs to know what is chosen in this scene.
     Choice(PathInProject),
+    /// The same for what changes nothing in the scene, such as a copy, so nothing is lost without it.
+    Look(PathInProject),
+}
+
+impl Needs {
+    /// Returns the scene that misses a change when the command does not run.
+    const fn changes(&self) -> Option<&PathInProject> {
+        match self {
+            Self::Nothing | Self::Look(_) => None,
+            Self::TheOneBefore(scene) | Self::TheText(scene) | Self::Choice(scene) => Some(scene),
+        }
+    }
 }
 
 impl Engine {
@@ -149,18 +165,22 @@ impl Engine {
         let runs = match needs {
             Needs::Nothing => true,
             _ if self.row.is_refused => false,
-            Needs::TheOneBefore | Needs::TheText => true,
-            Needs::Choice(_) => {
+            Needs::TheOneBefore(_) | Needs::TheText(_) => true,
+            Needs::Choice(_) | Needs::Look(_) => {
                 if self.row.is_unclear_for(&needs) {
                     self.row.is_refused = true;
-                    return Some(Box::new(|cx| {
-                        reasons::say_not_changed(CLICK_UNCLEAR.into(), cx);
-                    }));
+                    let lost = self.lost(needs.changes());
+                    return Some(Box::new(move |cx| say(lost, CLICK_UNCLEAR, cx)));
                 }
                 true
             }
         };
-        Some(if runs { does } else { Box::new(|_| {}) })
+        if runs {
+            return Some(does);
+        }
+        // The corner says already why the one before did nothing. What stood behind it is lost too.
+        let lost = self.lost(needs.changes());
+        Some(Box::new(move |cx| note(lost, TOO_SLOW, cx)))
     }
 }
 
@@ -170,20 +190,27 @@ impl Engine {
         let is_for_it = |it: &Waiting| matches!(it, Waiting::Command { needs, .. } if !matches!(needs, Needs::Nothing));
         if self.row.waits.iter().any(is_for_it) && !self.row.is_refused {
             self.row.is_refused = true;
-            cx.defer(|cx| reasons::say_not_changed(TOO_SLOW.into(), cx));
+            // Each of them notes by itself what is lost, when it is its turn.
+            cx.defer(|cx| say(None, TOO_SLOW, cx));
         }
+    }
+
+    /// The person can be in another scene when a command of this one does not run.
+    fn lost(&self, scene: Option<&PathInProject>) -> Option<Lost> {
+        Some((self.scenes().clone(), scene?.clone()))
     }
 }
 
 impl Row {
     /// Whether a command has to wait, also when no click does.
     fn holds(&self, needs: &Needs) -> bool {
-        let needs_an_answer = matches!(needs, Needs::TheText | Needs::Choice(_));
+        let needs_an_answer =
+            matches!(needs, Needs::TheText(_) | Needs::Choice(_) | Needs::Look(_));
         needs_an_answer && self.holds.iter().any(|it| !it.is_closed())
     }
 
     fn is_unclear_for(&self, needs: &Needs) -> bool {
-        matches!(needs, Needs::Choice(scene) if self.unclear.contains(scene))
+        matches!(needs, Needs::Choice(scene) | Needs::Look(scene) if self.unclear.contains(scene))
     }
 
     fn hears(&mut self, click: u64, chosen: Answer) {
@@ -227,9 +254,31 @@ async fn go_on(engine: &WeakEntity<Engine>, cx: &mut AsyncApp) {
 }
 
 /// Says why a command did nothing, and takes along what stands behind it.
-pub(crate) fn refuse(engine: &Entity<Engine>, why: Text, cx: &mut App) {
+pub(crate) fn refuse(engine: &Entity<Engine>, scene: &PathInProject, why: Text, cx: &mut App) {
     engine.update(cx, |engine, _| engine.row.is_refused = engine.row.is_going);
+    let lost = engine.read(cx).lost(Some(scene));
+    say(lost, why, cx);
+}
+
+fn refuse_unclear(engine: &Entity<Engine>, needs: &Needs, cx: &mut App) {
+    if let Some(scene) = needs.changes() {
+        refuse(engine, scene, CLICK_UNCLEAR, cx);
+    } else {
+        say(None, CLICK_UNCLEAR, cx);
+    }
+}
+
+/// Says it in the corner. With a scene it is a change that is lost, and the question says it too when something closes.
+fn say(lost: Option<Lost>, why: Text, cx: &mut App) {
+    note(lost, why, cx);
     reasons::say_not_changed(why.into(), cx);
+}
+
+fn note(lost: Option<Lost>, why: Text, cx: &mut App) {
+    if let Some((scenes, scene)) = lost {
+        let why = reasons::in_the_question(&why.into());
+        scenes.update(cx, |scenes, _| scenes.did_not_take(scene, why));
+    }
 }
 
 /// Does something behind the clicks that have no answer yet, which is mostly at once.
@@ -244,7 +293,7 @@ pub(crate) fn in_order(
     if begins && !now.row.holds(&needs) {
         let is_unclear = now.row.is_unclear_for(&needs);
         return if is_unclear {
-            refuse(engine, CLICK_UNCLEAR, cx);
+            refuse_unclear(engine, &needs, cx);
         } else {
             does(cx);
         };
@@ -271,7 +320,7 @@ pub(crate) fn in_order_with(
     if !now.is_waiting() && !now.row.holds(&needs) {
         let is_unclear = now.row.is_unclear_for(&needs);
         return if is_unclear {
-            refuse(engine, CLICK_UNCLEAR, cx);
+            refuse_unclear(engine, &needs, cx);
         } else {
             does(window, cx);
         };
@@ -288,4 +337,43 @@ pub(crate) fn when_all_went(engine: &Entity<Engine>, cx: &mut App) -> Receiver<(
     let (tells, hears) = async_channel::bounded(1);
     in_order(engine, Needs::Nothing, cx, move |_| drop(tells));
     hears
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AppContext, TestAppContext};
+    use wrensmith_project::ProjectRoot;
+
+    use super::*;
+    use crate::project::Project;
+    use crate::scenes::open::tests::path;
+
+    /// A code file or another scene can be in front when the row gives up.
+    #[gpui_kit::test]
+    fn what_does_not_run_is_noted_for_its_own_scene(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        cx.update(crate::start);
+        let root = ProjectRoot::open(folder.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let engine = project.read_with(cx, |project, _| project.engine().clone());
+        let until = engine.update(cx, |engine, _| engine.hold_the_row());
+        cx.update(|cx| {
+            for needs in [
+                Needs::Choice(path("a.bsn")),
+                Needs::Look(path("b.bsn")),
+                Needs::TheOneBefore(path("c.bsn")),
+                Needs::TheText(path("d.bsn")),
+            ] {
+                in_order(&engine, needs, cx, |_| panic!("it ran"));
+            }
+        });
+        cx.executor().advance_clock(LIMIT);
+        cx.run_until_parked();
+        drop(until);
+        let scenes = engine.read_with(cx, |engine, _| engine.scenes().clone());
+        scenes.read_with(cx, |scenes, _| {
+            let noted: Vec<_> = scenes.not_taken_in().cloned().collect();
+            assert_eq!(noted, ["a.bsn", "c.bsn", "d.bsn"].map(path));
+        });
+    }
 }

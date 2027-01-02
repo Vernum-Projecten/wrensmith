@@ -84,7 +84,7 @@ impl Question {
         };
         if self.only_game {
             stop
-        } else if self.is_safe() {
+        } else if self.is_done || self.is_safe() {
             close
         } else {
             save

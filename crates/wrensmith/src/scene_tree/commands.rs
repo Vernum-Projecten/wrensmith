@@ -333,7 +333,7 @@ pub(super) fn hears(
         in_order_with(&engine.clone(), needs, window, cx, move |window, cx| {
             if tree.read(cx).scene.as_ref() != Some(&scene) {
                 // Another tab came, and only the rows of its scene are left.
-                return refuse(&engine, reasons::CLICK_UNCLEAR, cx);
+                return refuse(&engine, &scene, reasons::CLICK_UNCLEAR, cx);
             }
             let chosen = engine.read(cx).selected(&scene).to_vec();
             tree.update(cx, |tree, cx| {

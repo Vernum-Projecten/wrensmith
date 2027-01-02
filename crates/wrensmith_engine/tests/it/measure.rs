@@ -270,7 +270,7 @@ fn red_parts(picture: &Picture) -> usize {
     picture.pixels().chunks(4).filter(is_red).count()
 }
 
-fn measure(running: &Running) -> Outcome {
+pub(crate) fn measure(running: &Running) -> Outcome {
     running.settle()?;
     let still = processor(running, Duration::from_secs(5), |_| {});
     println!("  processor, still       {still}");
