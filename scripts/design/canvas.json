@@ -2304,6 +2304,26 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "AssetViewsV2.dc.html": {
+   "x": 36960,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.23 Three views of the assets",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "AssetViewSizesV2.dc.html": {
+   "x": 38640,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.24 The size of the pictures, and the views in a small window",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2535,7 +2555,9 @@
   "OwnCodeStatesV2.dc.html",
   "ListStatesV2.dc.html",
   "OwnCodeSmallV2.dc.html",
-  "KindsV2.dc.html"
+  "KindsV2.dc.html",
+  "AssetViewsV2.dc.html",
+  "AssetViewSizesV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2599,7 +2621,7 @@
    "y": 9820,
    "text": "Work faster",
    "kind": "title1",
-   "maxW": 36880,
+   "maxW": 40240,
    "page": "updated"
   },
   "t8u": {

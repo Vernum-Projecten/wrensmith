@@ -714,6 +714,14 @@ Folders that fold out, a file dragged to another folder, and the menu of a folde
 
 ![The assets as a list screen: the files of a folder with their kind, size and day of the last change](asset-list.jpg)
 
+"Compact" shows a small icon and the name, in as many columns as fit. It goes from left to right and scrolls down, as the pictures do. A change of the view moves nothing in the bar, and the chosen file stays in sight. Issue #513.
+
+![Three views of the same folder, in the dark and the light: pictures, a list and compact](asset-views.jpg)
+
+"Size" at the bottom makes the pictures larger or smaller. Its place stays empty in the other two views. In a small window the views stand in the menu "View", and "Size" stands there too while pictures are chosen.
+
+![The smallest and the largest pictures, and the menu "View" with text at 200%, in the dark and the light](asset-view-sizes.jpg)
+
 The line about a look that did not finish lies over the bottom, and everything that was found can be used. In a small window with large text the panel is a list without the tree, because pictures have no room. The first row goes up one folder, "View" has the types and the order, and one button lets the panel fill the window. Requirements: AST-1, AST-5, AST-8.
 
 ![The assets, every state in the dark and the light: the first look, a project without files, nothing found, too many files, a look that took too long, matches with their folders, a folder that may not be read, and the smallest window with text at 200%](asset-states.jpg)

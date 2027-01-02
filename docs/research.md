@@ -2991,6 +2991,19 @@ Looked at on 2027-01-02.
   reader, so this comes from the summary of a search.
   <https://docs.blender.org/manual/en/4.5/scene_layout/object/editing/transform/align_objects.html>
 
+## Views of files in other programs
+
+Looked at on 2027-01-02, for the views of the assets.
+
+- Unreal Engine has Tiles, List and Columns, and five sizes from Tiny to Huge, all in the menu Settings.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/content-browser-settings-in-unreal-engine>
+- Unity has a slider at the bottom of the window. All the way to the left it shows a list.
+  <https://docs.unity.com/en-us/engine/current/manual/unity-editor/editor-windows-views-reference/project-view>
+- Godot 4.5 has one button between "a grid of thumbnails" and "a list". The size is in the settings of the editor.
+  <https://github.com/godotengine/godot/blob/4.5-stable/editor/docks/filesystem_dock.cpp>
+- The Finder has Icon, List, Column and Gallery, and a slider "Icon size" in its view options.
+  <https://support.apple.com/guide/mac-help/mchldaafb302/mac>
+
 ## Words for the trash
 
 Read on 2027-01-02. Each system has its own word for the place where a deleted file waits:
