@@ -274,3 +274,14 @@ fn a_busy_view_leaves_what_the_file_says() {
     assert_eq!(titles(&fresh)[0], "Transform");
     assert!(fresh.parts.iter().all(|it| it.rows.is_empty()));
 }
+
+/// A lamp gets a written place when it is moved. After a step back it still has one, and a field of it can hold text.
+#[test]
+fn what_leaves_the_file_waits_for_the_view() {
+    let (mut thing, _) = sample::thing(1);
+    let before = all();
+    let place = |content: &Content| content.parts.iter().find(|it| it.kind == PLACE).cloned();
+    assert!(place(&before).is_some_and(|it| it.is_in_file));
+    thing.parts.retain(|it| it.key.as_str() != PLACE);
+    assert_eq!(place(&coming(&thing, Some(&before))), place(&before));
+}

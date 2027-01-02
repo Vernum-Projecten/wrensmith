@@ -11,16 +11,12 @@ use super::{Content, MATERIAL, Note, Part, of_type, place_first, without_values}
 use crate::bevy_names::{self as names, MESH};
 use crate::language::Text;
 
-/// Returns what to show until the values come. `before` is what the panel has of the same thing: its parts stay as they
-/// are, without those that left the file, and a new one stands where it will have its values.
+/// Returns what to show until the values come. `before` is what the panel has of the same thing: everything that the view
+/// said stays, and what is new in the file stands where it will have its values. Only the view knows whether a part that
+/// left the file is still there, such as the place that a lamp brings along.
 pub(in super::super) fn coming(thing: &ThingContent, before: Option<&Content>) -> Content {
-    let has = |kind: &str| {
-        let mut all = thing.parts.iter();
-        all.any(|it| of_type(it.text.as_str(), kind).is_some())
-    };
-    let before = before.map_or_default(|it| it.parts.clone());
-    let stays = |part: &Part| !part.is_in_file || is_left_out(part) || has(&part.kind);
-    let mut parts: Vec<Part> = before.into_iter().filter(stays).collect();
+    let mut parts = before.map_or_default(|it| it.parts.clone());
+    parts.retain(|part| part.note != Some(Note::Coming));
     let end = parts
         .iter()
         .rposition(|it| it.is_in_file && !is_left_out(it));

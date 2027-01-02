@@ -435,7 +435,8 @@ fn a_component_goes_to_what_a_click_chose_also_when_the_view_is_busy(cx: &mut Te
 #[gpui_kit::test]
 fn a_new_component_stands_in_the_inspector_while_the_view_is_busy(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["blank.bsn"]);
-    write(&folder.join("assets/blank.bsn"), LAMP).unwrap();
+    let text = format!("{LAMP}--\n#Inner\n@\"inner.bsn\"\n");
+    write(&folder.join("assets/blank.bsn"), &text).unwrap();
     start(&desk, cx);
     let window = open_with_the_tree(&folder, cx);
     activate(window, cx);
@@ -459,6 +460,9 @@ fn a_new_component_stands_in_the_inspector_while_the_view_is_busy(cx: &mut TestA
     wait_id("parts-coming", cx);
     wait_id("bevy_camera::components::Camera3d", cx);
     wait_words("The 3D view is busy. The values come when it is done.", cx);
+    // All of this one comes from another scene, and it still says so.
+    click_row("Inner", Modifiers::default(), window, cx);
+    wait_id("coming", cx);
 }
 
 #[gpui_kit::test]

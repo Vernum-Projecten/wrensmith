@@ -675,7 +675,10 @@ fn notes(shown: &Shown, cx: &App) -> Option<impl IntoElement + use<>> {
                     .min_w_0(),
             )
     });
-    let has_notes = several.is_some() || no_engine.is_some();
+    // Another scene brings all of it, so no part says this.
+    let is_coming = shown.is_coming && shown.content.parts.is_empty();
+    let coming = is_coming.then(|| muted("coming", words_of(Note::Coming), cx));
+    let has_notes = several.is_some() || no_engine.is_some() || coming.is_some();
     has_notes.then(|| {
         v_flex()
             .gap_2()
@@ -683,6 +686,7 @@ fn notes(shown: &Shown, cx: &App) -> Option<impl IntoElement + use<>> {
             .pt_0()
             .children(several)
             .children(no_engine)
+            .children(coming)
     })
 }
 
