@@ -6,6 +6,7 @@
 
 mod colours;
 mod dragged;
+mod room;
 
 use super::kept::wait_without;
 use super::*;

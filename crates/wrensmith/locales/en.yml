@@ -83,6 +83,7 @@ menu:
   help:
     title: "Help"
     guide: "Guide"
+    first_scene: "Your first scene"
     report_problem: "Report a problem…"
     website: "Website"
   app:
@@ -1140,6 +1141,7 @@ build:
   step:
     preparing: "Cargo works out what the game needs"
     waiting: "Another build works in this folder. This one goes on after it."
+    waiting_for_packages: "Waiting for another Cargo on this computer. This goes on by itself."
     downloading: "Getting packages from the internet"
     building: "%{done} of %{total} parts"
     building_without_total:

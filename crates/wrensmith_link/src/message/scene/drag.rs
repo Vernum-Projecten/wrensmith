@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ThingNumber;
-use crate::message::{HandleSpace, InputNumber, PathInProject, ThingMove};
+use crate::message::{Amount, HandleSpace, InputNumber, PathInProject, Position, ThingMove};
 
 /// Asks what the person drags since a press. The answer waits until something is new.
 ///
@@ -104,6 +104,23 @@ pub struct FindPlacesIn {
     pub inside: Option<ThingNumber>,
     /// They go into a new thing there, which stands in the middle of them.
     pub in_a_new_one: bool,
+}
+
+/// Asks on what a new thing stands in this place, such as on a cube that is there already.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct FindGround {
+    /// The scene in the view.
+    pub scene: PathInProject,
+    /// The place.
+    pub at: Position,
+}
+
+/// The answer to [`FindGround`].
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct FoundGround {
+    /// The height of it, or nothing when nothing is there.
+    pub height: Option<Amount>,
 }
 
 /// The answer to [`FindPlaces`] and [`FindPlacesIn`].

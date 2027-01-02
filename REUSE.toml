@@ -21,6 +21,7 @@ path = [
     "changelog.d/*.md",
     "data/bevy/*.json",
     "docs/design/*.jpg",
+    "docs/guide/first-scene/*.jpg",
     "docs/design/brand/*.ico",
     "docs/design/brand/*.jpg",
     "packaging/windows/compiler/release.md",

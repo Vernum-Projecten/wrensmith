@@ -428,6 +428,36 @@ fn built(table: &mut Table, name: &str, boxes: &[(Vec3, Vec3)]) {
         .insert(Mesh3d(form));
 }
 
+/// The cube of the template stands on its ground where the view looks at first.
+#[test]
+fn something_new_stands_on_what_is_there() {
+    let names = ["Cube", "Floor", "Roof", "Tower", "Lower", "Upper"];
+    let things = [
+        camera(),
+        thing("Cube", [0.0, 0.5, 0.0], ""),
+        thing("Floor", [10.0, -2.5, 0.0], ""),
+        thing("Roof", [20.0, 3.0, 0.0], ""),
+        thing("Tower", [30.0, 0.0, 0.0], ""),
+        thing("Lower", [40.0, 0.5, 0.0], ""),
+        thing("Upper", [40.0, 1.5, 0.0], ""),
+    ];
+    let mut table = Table::with(&things, &names);
+    let high = (Vec3::new(1.0, 40.0, 1.0), Vec3::new(0.0, 20.0, 0.0));
+    built(&mut table, "Tower", &[high]);
+    table.rounds(3);
+    let mut height =
+        |x: f32| crate::tools::ground_at(table.app.world_mut(), Vec3::new(x, 0.0, 0.0), 5.0);
+    let near =
+        |height: Option<f32>, wanted: f32| height.is_some_and(|it| (it - wanted).abs() < 1e-3);
+    assert!(near(height(0.0), 1.0));
+    assert!(near(height(0.4), 1.0));
+    assert!(near(height(10.0), -2.0));
+    assert!(near(height(20.0), 3.5), "a roof seen from above");
+    assert!(near(height(40.0), 2.0), "the third thing in one place");
+    // Nothing is there, or its top is out of sight.
+    assert_eq!([5.0, 30.0].map(height), [None; 2]);
+}
+
 /// What is above the feet of a thing is no ground, unless it stands in it.
 #[test]
 fn nothing_goes_up_onto_what_stands_over_it() {

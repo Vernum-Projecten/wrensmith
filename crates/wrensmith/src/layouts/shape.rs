@@ -40,7 +40,7 @@ pub(crate) struct Arrangement {
 pub(crate) fn usual_size(side: Side) -> Pixels {
     pixels(match side {
         Side::Left => 280.,
-        Side::Right => 320.,
+        Side::Right => 328.,
         Side::Bottom | Side::Middle => 220.,
     })
 }

@@ -7,6 +7,7 @@
 
 - [What Wrensmith is](index.md)
 - [Install it](guide/install.md)
+- [Your first scene](guide/first-scene.md)
 - [How you will work with it](guide/how-you-work.md)
 - [Using your own AI tool](guide/your-ai-tool.md)
 - [Questions and answers](guide/questions.md)

@@ -9,11 +9,11 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event, FindPlaces,
-    FindPlacesIn, FollowDrag, FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key,
-    NamedThing, PathInProject, Position, ReadSelection, ReadValues, Select, SelectWhat, Selection,
-    ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind, ViewChange, ViewSide,
-    ViewState, WhyUnseen,
+    Amount, Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event,
+    FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaces, HandleTool, HideAndLock, Input,
+    InputNumber, Key, NamedThing, PathInProject, Position, ReadSelection, ReadValues, Select,
+    SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind,
+    ViewChange, ViewSide, ViewState, WhyUnseen,
 };
 
 use crate::sample;
@@ -202,6 +202,17 @@ impl Hand {
                 self.stuck_in.push((places_in(question), reply));
             }
             FromApp::Asked(Asked::FindPlacesIn(question, reply)) => reply.give(places_in(question)),
+            // Only a scene with "crate" in its name has something in the middle of the view.
+            FromApp::Asked(Asked::FindGround(question, reply)) => {
+                if question.scene.as_str().contains("crate")
+                    && let Ok(program) = std::env::current_exe()
+                {
+                    let mut found = FoundGround::default();
+                    found.height = Amount::new(1.);
+                    reply.give(found);
+                    drop(super::add_line(&program, "ground", "1"));
+                }
+            }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
                 self.asked = Some((question, reply));
                 self.answer();

@@ -7,6 +7,7 @@ mod another;
 mod files;
 mod things;
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::rc::Rc;
@@ -25,8 +26,9 @@ use gpui_kit::{
 };
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
-    EditScene, ListThings, PathInProject, ReadView, SceneAuthor, SceneCommand, SceneEdit,
-    SceneText, Select, SelectHow, SelectWhat, ThingHolder, ThingNumber, ThingPlace, ViewState,
+    Amount, EditScene, FindGround, ListThings, PathInProject, ReadView, SceneAuthor, SceneCommand,
+    SceneEdit, SceneText, Select, SelectHow, SelectWhat, ThingHolder, ThingNumber, ThingPlace,
+    ViewState,
 };
 use wrensmith_project::{scenes, shapes};
 
@@ -104,6 +106,17 @@ enum Chosen {
 }
 
 impl Chosen {
+    /// Returns where it goes: on what stands there already, or on the ground.
+    fn place(&self, target: &Target) -> Ground {
+        let stands = match self {
+            Self::Thing(thing) => thing.stands(),
+            Self::File(_) => true,
+            Self::FlatCamera => false,
+        };
+        let height = target.height.get().filter(|_| stands);
+        height.map_or(target.ground, |height| target.ground.at_height(height))
+    }
+
     /// Writes it as in a scene file. Only a camera needs to know of another one.
     fn written(&self, on: Ground, has_camera: bool) -> SceneText {
         match self {
@@ -126,6 +139,32 @@ struct Target {
     scene: PathInProject,
     link: Option<Arc<Link>>,
     ground: Ground,
+    /// How high something stands there, once the engine said so. Nobody waits for it.
+    height: Height,
+}
+
+type Height = Rc<Cell<Option<f32>>>;
+
+/// Asks the engine on what something new stands in the middle of the view.
+fn ask_for_height(
+    link: &Arc<Link>,
+    scene: &PathInProject,
+    view: &ViewState,
+    cx: &AsyncApp,
+) -> Height {
+    let height = Height::default();
+    let place = Ground::where_it_meets(view.camera).filter(|_| !view.is_flat);
+    if let Some(at) = place.and_then(Option::from) {
+        let scene = scene.clone();
+        let (found, tells) = (link.ask(FindGround { scene, at }, ANSWERS), height.clone());
+        cx.spawn(async move |_| {
+            if let Ok(found) = found.await {
+                tells.set(found.height.map(Amount::get));
+            }
+        })
+        .detach();
+    }
+    height
 }
 
 fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
@@ -147,6 +186,10 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                 Some(view) => view.await.ok(),
                 None => None,
             };
+            let height = match (&link, &view) {
+                (Some(link), Some(view)) => ask_for_height(link, &scene, view, cx),
+                _ => Height::default(),
+            };
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
                 cx.default_global::<OnItsWay>().0.remove(&id);
@@ -155,6 +198,7 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                     scene,
                     link,
                     ground: view.map_or_else(Ground::default, |view| Ground::in_view(view.camera)),
+                    height,
                 };
                 show(target, files, view, window, cx);
             }));
@@ -182,10 +226,10 @@ fn show(
     // Everything in the list is for a scene with depth.
     let is_flat = view.is_some_and(|view| view.is_flat);
     let list = cx.new(|cx| CommandState::new(window, cx));
-    let target = Arc::new(target);
+    let target = Rc::new(target);
     let state = list.clone();
     in_dialog(&list, window, cx, move |window, cx| {
-        command(&state, &files, is_flat, Arc::clone(&target), window, cx)
+        command(&state, &files, is_flat, Rc::clone(&target), window, cx)
     });
 }
 
@@ -299,7 +343,7 @@ fn command(
     list: &Entity<CommandState>,
     files: &Entity<Shelf>,
     is_flat: bool,
-    target: Arc<Target>,
+    target: Rc<Target>,
     window: &Window,
     cx: &App,
 ) -> Command {
@@ -378,11 +422,11 @@ fn look_again(files: Entity<Shelf>, field: &WeakEntity<CommandState>, cx: &App) 
 }
 
 /// Puts a thing into the scene and selects it.
-fn add(chosen: Chosen, target: &Arc<Target>, cx: &mut App) {
+fn add(chosen: Chosen, target: &Rc<Target>, cx: &mut App) {
     let Some(project) = target.project.upgrade() else {
         return;
     };
-    let target = Arc::clone(target);
+    let target = Rc::clone(target);
     let change = Change::begin(&project, &target.scene, Changes::Thing, cx);
     cx.spawn(async move |cx| add_and_select(&chosen, &target, change, cx).await)
         .detach();
@@ -464,6 +508,7 @@ pub(super) async fn add_camera(project: Entity<Project>, scene: PathInProject, c
         scene,
         link,
         ground: view.map_or_else(Ground::default, |view| Ground::in_view(view.camera)),
+        height: Height::default(),
     };
     let camera = if is_flat {
         Chosen::FlatCamera
@@ -506,7 +551,9 @@ async fn bring_and_edit(
         }),
         None => false,
     };
-    let mut things = chosen.written(target.ground, has_camera).into_string();
+    let mut things = chosen
+        .written(chosen.place(target), has_camera)
+        .into_string();
     if matches!(chosen, Chosen::Thing(Thing::Camera))
         && let Some(project) = target.project.upgrade()
     {
@@ -551,7 +598,7 @@ mod tests {
     use wrensmith_project::ProjectRoot;
 
     use super::files::{Files, Shelf};
-    use super::{Ground, Missing, Target, Thing, show};
+    use super::{Ground, Height, Missing, Target, Thing, show};
     use crate::MainWindow;
     use crate::messages::tests::{click, has, live_words, nodes, settle};
     use crate::project::Project;
@@ -585,6 +632,7 @@ mod tests {
             scene,
             link: None,
             ground: Ground::default(),
+            height: Height::default(),
         };
         let shown = files.clone();
         cx.update_window(window, |_, window, cx| {

@@ -23,7 +23,10 @@ pub use content::{
     CopiedThings, CopyThings, ListSteps, ListThings, PartInfo, ReadThing, ReadTree, RelatedInfo,
     StepInfo, Steps, ThingContent, ThingInTree, ThingInfo, Things,
 };
-pub use drag::{Dragged, EndDrag, FindPlaces, FindPlacesIn, FollowDrag, FoundPlaces, ThingAt};
+pub use drag::{
+    Dragged, EndDrag, FindGround, FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaces,
+    ThingAt,
+};
 pub use follow::{
     ChangeShown, CompleteValues, CompletedValues, ForgetScene, SceneBytes, ShowScene, ValueInside,
 };

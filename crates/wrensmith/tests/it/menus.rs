@@ -275,7 +275,10 @@ fn each_system_has_its_menus_in_the_planned_order() {
         game,
         tools,
         ("Window", "Minimise|Zoom|Full screen|-|Background work"),
-        ("Help", "Guide|Shortcuts|Report a problem…|Website"),
+        (
+            "Help",
+            "Guide|Your first scene|Shortcuts|Report a problem…|Website",
+        ),
     ];
     let others = [
         ("File", others_file.as_str()),
@@ -287,7 +290,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
         ("Window", window),
         (
             "Help",
-            "Guide|Shortcuts|Report a problem…|Website|-|Check for updates…|About Wrensmith",
+            "Guide|Your first scene|Shortcuts|Report a problem…|Website|-|Check for updates…|About Wrensmith",
         ),
     ];
     for system in SYSTEMS {
@@ -398,6 +401,20 @@ fn every_shortcut_of_the_whole_window_belongs_to_an_item() {
     }
 }
 
+#[gpui_kit::test]
+fn help_opens_the_page_about_the_first_scene(cx: &mut TestAppContext) {
+    cx.update(wrensmith::start);
+    cx.update(|cx| {
+        let open = cx.build_action("wrensmith::OpenFirstScene", None).unwrap();
+        cx.dispatch_action(&*open);
+    });
+    cx.run_until_parked();
+    let page = "https://wrensmith.eu/docs/guide/first-scene.html";
+    assert_eq!(cx.opened_url().as_deref(), Some(page));
+    let pages = include_str!("../../../../docs/SUMMARY.md");
+    assert!(pages.contains("(guide/first-scene.md)"));
+}
+
 /// No menu shows the keys of a part, so the page about the menus is where they are found.
 #[test]
 fn every_shortcut_of_a_part_stands_in_the_documentation() {
@@ -504,7 +521,7 @@ fn a_feature_adds_its_items_at_a_fixed_place(cx: &mut TestAppContext) {
     let help = texts(after.native()).pop().unwrap().1;
     assert!(
         help.join("|")
-            .starts_with("Guide|Shortcuts|Hush|Report a problem…")
+            .starts_with("Guide|Your first scene|Shortcuts|Hush|Report a problem…")
     );
     assert_eq!(texts(before.native()), texts(after.native()));
 }

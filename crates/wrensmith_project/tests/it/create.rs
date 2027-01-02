@@ -10,13 +10,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use proptest::prelude::{ProptestConfig, prop_assert, proptest};
-use wrensmith_project::bevy;
 use wrensmith_project::create::{
     CreateError, Kind, NameError, NewProject, PlaceProblem, ProjectName, Template, templates,
 };
 use wrensmith_project::loader::{LoaderSource, Proposal, Wish, propose};
 use wrensmith_project::look::{Found, Support, look_at};
 use wrensmith_project::scenes::find;
+use wrensmith_project::{bevy, colours};
 
 use crate::{Outcome, link, write};
 
@@ -112,6 +112,26 @@ fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
         assert_eq!(proposal.by_hand, []);
         let scenes = find(created.root());
         assert_eq!(scenes.scenes, [PathBuf::from("assets/scenes/first.bsn")]);
+    }
+    Ok(())
+}
+
+/// Then the inspector shows a colour for what a person clicks first.
+#[test]
+fn what_stands_in_the_first_scene_has_the_file_of_a_colour() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let templates = templates()?;
+    let template = templates.first().ok_or("none")?;
+    let created = new("island", around.path(), template)?.create()?;
+    let (root, assets) = (created.root(), Path::new("assets"));
+    let files = names(&root.folder().join("assets/materials"))?;
+    assert_eq!(files.len(), 2, "{files:?}");
+    let scene = fs::read_to_string(root.folder().join("assets/scenes/first.bsn"))?;
+    for file in files {
+        let file = format!("materials/{file}");
+        let colour = colours::colour_of(&file).ok_or("no colour")?;
+        assert_eq!(colours::look(root, assets, colour), colours::Found::Right);
+        assert!(scene.contains(&format!("(\"{file}#Material0/std\")")));
     }
     Ok(())
 }
