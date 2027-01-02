@@ -17,6 +17,13 @@
    When the form of checkpoints or of unsaved work changed, this text says clearly that the new version does not read the
    old ones ([ADR 0058](adr/0058-no-old-versions-before-stable.md)).
 
+   Both lock files have the number too, `Cargo.lock` and `tools/bevy-values/Cargo.lock`. Without `--locked` Cargo writes it there:
+
+   ```sh
+   cargo metadata --format-version 1 > /dev/null
+   cargo metadata --format-version 1 --manifest-path tools/bevy-values/Cargo.toml > /dev/null
+   ```
+
 2. When `packaging`, a workflow for releases or the updates of the app changed since the last release, try that on `main`.
    The first one makes signed packages and publishes nothing. In the second the real app updates itself on each system:
 
@@ -52,7 +59,7 @@ offers it any more. Who has it keeps it, so make a new version soon.
 
 People who turned on "Also get test versions" get it before the others. It is made like every release, with two differences:
 
-1. The pull request only sets `version` in the `Cargo.toml` of the workspace, such as `0.3.0-beta.1`. Leave `changelog.d/` and
+1. The pull request only sets `version` in the `Cargo.toml` of the workspace and in both lock files, such as `0.3.0-beta.1`. Leave `changelog.d/` and
    `CHANGELOG.md` alone. The release takes its text from `changelog.d/`, and the finished version gathers the same files.
 2. `packaging/release.sh tag` needs `pipx` to show that text.
 
