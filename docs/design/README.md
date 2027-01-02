@@ -198,6 +198,10 @@ A value that can be left out says "Not set" and has a switch. The switch stays i
 
 ![Choices with values, ranges and values that are not set, in the dark and the light: the same part with and without its values, two choices of fog, values without a name in the code, and a range that Bevy does not take](value-states.jpg)
 
+A right-click on the title of a component has "Remove". When it has to stay, "Remove" is grey and a line below it says why. Requirements: SCN-8.
+
+![Take a component off a thing, in the dark and the light: the menu on a title, a component that another one needs, one from another scene, a locked thing, several things, the palette, and the smallest window with text at 200%](component-remove.jpg)
+
 ### Every kind of value
 
 The fields of the inspector for each kind of value in Bevy, with units, optional values, lists, links and locked values. Requirements: SCN-37 to SCN-41.
@@ -664,9 +668,9 @@ Folders that fold out, a file dragged to another folder, and the menu of a folde
 
 ![Folders in the assets screen: folders that fold out, a file dragged to another folder, and the menu of a folder](asset-folders.jpg)
 
-"List" shows the same files with their kind, size, day and how many scenes use them. A click on a title sorts by it. The choice stays until you take the other one.
+"List" shows the same files with their kind, size and day. The line at the bottom says how many scenes use the chosen file. A click on a title sorts by it. The choice stays until you take the other one.
 
-![The assets as a list screen: the files of a folder with their kind, size, day of the last change and the number of scenes that use them](asset-list.jpg)
+![The assets as a list screen: the files of a folder with their kind, size and day of the last change](asset-list.jpg)
 
 The line about a look that did not finish lies over the bottom, and everything that was found can be used. In a small window with large text the panel is a list without the tree, because pictures have no room. The first row goes up one folder, "View" has the types and the order, and one button lets the panel fill the window. Requirements: AST-1, AST-5, AST-8.
 

@@ -2204,6 +2204,16 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "ComponentRemoveV2.dc.html": {
+   "x": 40320,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.25 Take a component off a thing",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2425,7 +2435,8 @@
   "LineUpStatesV2.dc.html",
   "MixedStatesV2.dc.html",
   "AssetListV2.dc.html",
-  "AssetStatesV2.dc.html"
+  "AssetStatesV2.dc.html",
+  "ComponentRemoveV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2449,7 +2460,7 @@
    "y": 2620,
    "text": "Make things for the game",
    "kind": "title1",
-   "maxW": 40240,
+   "maxW": 41920,
    "page": "updated"
   },
   "t3u": {
