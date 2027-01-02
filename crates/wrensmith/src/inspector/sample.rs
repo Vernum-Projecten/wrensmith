@@ -17,6 +17,10 @@ pub(super) const MATERIAL: &str =
     "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>";
 pub(super) const SKY: &str = "bevy_light::atmosphere::Atmosphere";
 pub(super) const AIR: &str = "bevy_asset::handle::Handle<bevy_light::atmosphere::ScatteringMedium>";
+/// A part with values that can be missing or stand below a choice.
+pub(super) const GARDEN: &str = "village::Garden";
+/// A part that is a choice itself.
+pub(super) const WEATHER: &str = "village::Weather";
 pub(super) const SHOWN: &str = "bevy_camera::visibility::Visibility";
 
 fn one(text: &str) -> ValueNow {
@@ -100,6 +104,81 @@ fn house(rooms: &str) -> ValueNow {
     ])
 }
 
+fn values_of_garden() -> ValueNow {
+    let choice = |name: &str, values| ValueNow::Choice {
+        name: name.into(),
+        values,
+    };
+    ValueNow::Fields(vec![
+        choice("None", Vec::new()),
+        choice("Some", vec![ValueNow::Fields(vec![one("3"), one("false")])]),
+        choice("Wooden", vec![one("1.5")]),
+        one("core::time::Duration { secs: 1, nanos: 500000000 }"),
+        one("2.0..8.0"),
+    ])
+}
+
+fn rain() -> ValueNow {
+    ValueNow::Choice {
+        name: "Rain".into(),
+        values: vec![one("0.5")],
+    }
+}
+
+fn types_of_choices() -> [(String, TypeInfo); 8] {
+    let fields = |fields| ValueKind::Fields { fields };
+    let optional = |of: &str| ValueKind::Optional { of: of.into() };
+    let choice = |name: &str, fields| ChoiceInfo {
+        name: name.into(),
+        fields,
+        help: None,
+    };
+    let of_garden = vec![
+        field("fence", "core::option::Option<f32>"),
+        field("pond", "core::option::Option<village::Pond>"),
+        field("gate", "village::Gate"),
+        field("opens", "core::time::Duration"),
+        field("seen", "core::ops::range::Range<f32>"),
+    ];
+    let of_pond = vec![field("fish", "u8"), field("is_deep", "bool")];
+    let gates = vec![
+        choice("Open", Vec::new()),
+        choice("Wooden", vec![field("width", "f32")]),
+        // Nobody can write a function in a file.
+        choice("Own", vec![field("code", "village::Code")]),
+    ];
+    let alone = FieldInfo {
+        name: None,
+        ..field("", "f32")
+    };
+    let weather = vec![choice("Dry", Vec::new()), choice("Rain", vec![alone])];
+    let range = ValueKind::Range {
+        of: "f32".into(),
+        with_end: false,
+    };
+    [
+        kind("core::option::Option<f32>", optional("f32"), None),
+        kind(
+            "core::option::Option<village::Pond>",
+            optional("village::Pond"),
+            None,
+        ),
+        kind("village::Pond", fields(of_pond), None),
+        kind("village::Gate", ValueKind::Choices { choices: gates }, None),
+        kind("core::time::Duration", ValueKind::Time, None),
+        kind("core::ops::range::Range<f32>", range, None),
+        kind(GARDEN, fields(of_garden), None),
+        kind(
+            WEATHER,
+            ValueKind::Choices { choices: weather },
+            Some(ValueNow::Choice {
+                name: "Dry".into(),
+                values: Vec::new(),
+            }),
+        ),
+    ]
+}
+
 /// Returns what the types are.
 pub(super) fn types() -> BTreeMap<String, TypeInfo> {
     let fields = |fields| ValueKind::Fields { fields };
@@ -155,6 +234,7 @@ pub(super) fn types() -> BTreeMap<String, TypeInfo> {
         kind(PLACE, fields(of_place), Some(place("0.0"))),
     ]
     .into_iter()
+    .chain(types_of_choices())
     .collect()
 }
 
@@ -234,5 +314,33 @@ pub(super) fn thing(number: u64) -> (ThingContent, ThingValues) {
         name: "village::Gone".into(),
         why: WhyLeftOut::UnknownType,
     }];
+    (content, values)
+}
+
+/// The same for a thing with choices that have values, and with values that can be missing.
+pub(super) fn garden(number: u64) -> (ThingContent, ThingValues) {
+    let (mut content, mut values) = thing(number);
+    let pond = "pond: Some(village::Pond { fish: 3, is_deep: false })";
+    let gate = "gate: village::Gate::Wooden { width: 1.5 }";
+    let texts = [
+        ("#Inn", "#Inn".to_owned()),
+        (GARDEN, format!("{GARDEN} {{ {pond}, {gate} }}")),
+        (WEATHER, format!("{WEATHER}::Rain(0.5)")),
+    ];
+    content.parts = texts
+        .map(|(key, text)| PartInfo {
+            key: key.into(),
+            text: text.into(),
+        })
+        .into();
+    let now = [(GARDEN, values_of_garden()), (WEATHER, rain())];
+    values.parts = now
+        .map(|(name, value)| PartNow {
+            name: name.into(),
+            from: PartFrom::File,
+            value,
+        })
+        .into();
+    values.left_out = Vec::new();
     (content, values)
 }

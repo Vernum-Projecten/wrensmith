@@ -1361,6 +1361,14 @@ inspector:
     other: "%{count} values"
   another_thing: "Another thing of the scene"
   no_value: "No value"
+  # The choice that a whole component is, such as the kind of lens of a camera.
+  kind: "Kind"
+  # A value that can be missing, and the switch beside it. %{name} is the value.
+  not_set: "Not set"
+  is_set: "%{name} has a value"
+  # Both ends of a range.
+  from: "From"
+  to: "To"
   misfits: "The file has values that do not fit. They stay in the file, and the game does not use them."
   mesh_and_material: "Mesh and material"
   # In the question before something closes. %{name} is the value, such as Position X.

@@ -123,6 +123,7 @@ impl Inspector {
             let one = match &row.field {
                 Field::Number(one) => Some(one),
                 Field::Numbers(all) => Some(&all.get(key.at)?.1),
+                Field::Range(ends, _) => Some(ends.get(key.at)?),
                 _ => None,
             };
             Dragged::new(&text, row.unit.as_deref(), one)

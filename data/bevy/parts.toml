@@ -30,9 +30,11 @@
 # app: what the app has to do in another way than for other parts
 # choose: the values that a person has to give before the part is added, because Bevy has no start value for them
 # start: what the app gives the other values then, as Bevy writes it
+# begins: what a choice begins with when a person chooses it, where the start values of the types inside make no sense
 # first: the path of a value, our name for it, and its unit. The other values show after
 #        "more", with the name from Bevy. The field shows degrees for "deg", hundredths for "%" and kilometres for
 #        "km", and the file keeps what Bevy has. "rgb" names three numbers after the colours
+# seldom: the path of a value that hardly anybody needs, our name for it, and what it does. It shows only after "more"
 #
 # `cargo run --manifest-path tools/bevy-values/Cargo.toml -- check` holds this file against Bevy.
 
@@ -945,6 +947,39 @@ has = [["bevy_animation::AnimationPlayer"]]
 say = "a window"
 has = [["bevy_window::window::Window"]]
 
+# What a choice begins with when a person chooses it, as a scene file writes it. The others begin with the start value
+# of each type inside, which is 0 for a number.
+[begins]
+"bevy_animation::RepeatAnimation::Count" = "bevy_animation::RepeatAnimation::Count(1)"
+"bevy_audio::volume::Volume::Linear" = "bevy_audio::volume::Volume::Linear(1.0)"
+"bevy_camera::projection::Projection::Orthographic" = "bevy_camera::projection::Projection::Orthographic(bevy_camera::projection::OrthographicProjection { near: 0.0, far: 1000.0, viewport_origin: glam::Vec2 { x: 0.5, y: 0.5 }, scaling_mode: bevy_camera::projection::ScalingMode::FixedVertical { viewport_height: 10.0 }, scale: 1.0, area: bevy_math::rects::rect::Rect { min: glam::Vec2 { x: -1.0, y: -1.0 }, max: glam::Vec2 { x: 1.0, y: 1.0 } } })"
+"bevy_camera::projection::ScalingMode::AutoMax" = "bevy_camera::projection::ScalingMode::AutoMax { max_width: 16.0, max_height: 9.0 }"
+"bevy_camera::projection::ScalingMode::AutoMin" = "bevy_camera::projection::ScalingMode::AutoMin { min_width: 16.0, min_height: 9.0 }"
+"bevy_camera::projection::ScalingMode::Fixed" = "bevy_camera::projection::ScalingMode::Fixed { width: 16.0, height: 9.0 }"
+"bevy_camera::projection::ScalingMode::FixedHorizontal" = "bevy_camera::projection::ScalingMode::FixedHorizontal { viewport_width: 10.0 }"
+"bevy_camera::projection::ScalingMode::FixedVertical" = "bevy_camera::projection::ScalingMode::FixedVertical { viewport_height: 10.0 }"
+"bevy_gizmos::config::GizmoLineJoint::Round" = "bevy_gizmos::config::GizmoLineJoint::Round(4)"
+"bevy_gizmos::config::GizmoLineStyle::Dashed" = "bevy_gizmos::config::GizmoLineStyle::Dashed { gap_scale: 1.0, line_scale: 1.0 }"
+"bevy_light::probe::ParallaxCorrection::Custom" = "bevy_light::probe::ParallaxCorrection::Custom(glam::Vec3 { x: 1.0, y: 1.0, z: 1.0 })"
+"bevy_pbr::fog::FogFalloff::Atmospheric" = "bevy_pbr::fog::FogFalloff::Atmospheric { extinction: glam::Vec3 { x: 0.03, y: 0.03, z: 0.03 }, inscattering: glam::Vec3 { x: 0.03, y: 0.03, z: 0.03 } }"
+"bevy_pbr::fog::FogFalloff::Exponential" = "bevy_pbr::fog::FogFalloff::Exponential { density: 0.03 }"
+"bevy_pbr::fog::FogFalloff::ExponentialSquared" = "bevy_pbr::fog::FogFalloff::ExponentialSquared { density: 0.017 }"
+"bevy_pbr::fog::FogFalloff::Linear" = "bevy_pbr::fog::FogFalloff::Linear { start: 0.0, end: 100.0 }"
+"bevy_pbr::ssao::ScreenSpaceAmbientOcclusionQualityLevel::Custom" = "bevy_pbr::ssao::ScreenSpaceAmbientOcclusionQualityLevel::Custom { slice_count: 3, samples_per_slice_side: 3 }"
+"bevy_sprite::sprite::SpriteAlphaMode::Mask" = "bevy_sprite::sprite::SpriteAlphaMode::Mask(0.5)"
+"bevy_sprite::sprite::SpriteImageMode::Tiled" = "bevy_sprite::sprite::SpriteImageMode::Tiled { tile_x: true, tile_y: true, stretch_value: 1.0 }"
+"bevy_sprite::texture_slice::slicer::SliceScaleMode::Tile" = "bevy_sprite::texture_slice::slicer::SliceScaleMode::Tile { stretch_value: 1.0 }"
+"bevy_sprite_render::mesh2d::material::AlphaMode2d::Mask" = "bevy_sprite_render::mesh2d::material::AlphaMode2d::Mask(0.5)"
+"bevy_text::text::FontSize::Px" = "bevy_text::text::FontSize::Px(20.0)"
+"bevy_text::text::FontSize::Rem" = "bevy_text::text::FontSize::Rem(1.0)"
+"bevy_text::text::FontSize::VMax" = "bevy_text::text::FontSize::VMax(3.0)"
+"bevy_text::text::FontSize::VMin" = "bevy_text::text::FontSize::VMin(3.0)"
+"bevy_text::text::FontSize::Vh" = "bevy_text::text::FontSize::Vh(3.0)"
+"bevy_text::text::FontSize::Vw" = "bevy_text::text::FontSize::Vw(3.0)"
+"bevy_text::text::LineHeight::Px" = "bevy_text::text::LineHeight::Px(24.0)"
+"bevy_text::text::LineHeight::RelativeToFont" = "bevy_text::text::LineHeight::RelativeToFont(1.2)"
+"bevy_ui::widget::image::NodeImageMode::Tiled" = "bevy_ui::widget::image::NodeImageMode::Tiled { tile_x: true, tile_y: true, stretch_value: 1.0 }"
+
 [part."bevy_transform::components::transform::Transform"]
 name = "Transform"
 group = "place"
@@ -1508,6 +1543,10 @@ name = "Camera for 3D"
 says = "Shows a scene with depth."
 group = "camera"
 use = "add"
+seldom = [
+    ["depth_load_op", "Distances at the start", "How far away everything is when this camera begins to draw. Another choice is for a picture that several cameras make together."],
+    ["depth_texture_usages", "Use of the distances", "What the graphics card may do with the distances that this camera draws. A shader of your own can need another number."],
+]
 
 [part."bevy_camera::projection::Projection"]
 name = "Lens"

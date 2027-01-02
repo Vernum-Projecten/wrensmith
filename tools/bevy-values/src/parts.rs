@@ -35,6 +35,8 @@ pub struct Parts {
     pub computer: BTreeMap<String, Computer>,
     /// What a part belongs on, by the word in `on`.
     pub thing: BTreeMap<String, Thing>,
+    /// What a choice begins with, by its whole name.
+    pub begins: BTreeMap<String, String>,
     /// Parts that are there without a feature, and do nothing then.
     pub does_nothing: Vec<DoesNothing>,
 }
@@ -138,6 +140,9 @@ pub struct Part {
     /// The values that show first: path, our name and the unit.
     #[serde(default)]
     pub first: Vec<Vec<String>>,
+    /// The values that hardly anybody needs: path, our name and what it does.
+    #[serde(default)]
+    pub seldom: Vec<[String; 3]>,
 }
 
 /// What a part belongs on.
@@ -211,6 +216,16 @@ impl Parts {
         }
         self.computers(about, &mut out);
         self.things(&known, &mut out);
+        for (name, text) in &self.begins {
+            let (ty, choice) = name.rsplit_once("::").unwrap_or_default();
+            let choices = bevy.types.get(ty).map(|it| &it.choices);
+            if !choices.is_some_and(|all| all.iter().any(|it| it == choice)) {
+                out.push(format!("`begins` has a choice that is not in Bevy: {name}"));
+            }
+            if !text.starts_with(name.as_str()) {
+                out.push(format!("`begins` has the text of another choice: {name}"));
+            }
+        }
         for (without, ty) in self
             .does_nothing
             .iter()
@@ -265,6 +280,7 @@ impl Parts {
             if part.app.as_deref().is_some_and(|it| it.trim().is_empty()) {
                 out.push(format!("`app` says nothing: {ty}"));
             }
+            let mut paths: Vec<_> = part.seldom.iter().map(|[path, ..]| path).collect();
             for field in &part.first {
                 let (2 | 3, Some(path)) = (field.len(), field.first()) else {
                     out.push(format!(
@@ -272,6 +288,9 @@ impl Parts {
                     ));
                     continue;
                 };
+                paths.push(path);
+            }
+            for path in paths {
                 let opaque = bevy.types.get(ty).is_some_and(|it| it.kind == "opaque");
                 if known.contains(ty) && !opaque && !bevy.has_path(ty, path) {
                     out.push(format!("no value {path}: {ty}"));
@@ -445,7 +464,7 @@ mod tests {
                 "types": {"a::Lamp": {SAYS "kind": "struct", "role": "component", "needs": ["rays"]}}}"#;
         let bevy: Snapshot = serde_json::from_str(&bevy.replace("SAYS", says)).unwrap();
         let parts: Parts = toml::from_str(&format!(
-            "groups = [[\"light\", \"Light\"]]\ninside_bevy = []\nthing = {{}}\nnot_offered = []\ndoes_nothing = []\n\
+            "groups = [[\"light\", \"Light\"]]\ninside_bevy = []\nthing = {{}}\nbegins = {{}}\nnot_offered = []\ndoes_nothing = []\n\
              [computer.rays]\nfeatures = [\"rays\"]\nsay = \"It needs rays.\"\nabilities = [\"RAYS\"]\n\
              [part.\"a::Lamp\"]\nname = \"Lamp\"\ngroup = \"light\"\nuse = \"add\"\n{lines}"
         ))

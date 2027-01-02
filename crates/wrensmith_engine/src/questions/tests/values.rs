@@ -350,3 +350,66 @@ fn deep(value: &ValueNow) -> Vec<String> {
         _ => Vec::new(),
     }
 }
+
+/// Our list says what a choice of Bevy begins with in the inspector. Each fits into a real component.
+#[test]
+fn what_our_list_lets_a_choice_begin_with_fits() -> Outcome {
+    const LENS: &str = "bevy_camera::projection::Projection";
+    const PICTURE: &str = "bevy_sprite::sprite::Sprite";
+    const TEXT: &str = "bevy_text::text::TextFont";
+    const LINES: &str = "bevy_gizmos::retained::Gizmo";
+    let list = include_str!("../../../../../data/bevy/parts.toml");
+    let (_, list) = list.split_once("[begins]\n").ok_or("no list")?;
+    let list = list.lines().take_while(|line| !line.is_empty());
+    let list = list.map(|line| {
+        let (name, text) = line.split_once(" = ").expect("a name and a text");
+        (name.trim_matches('"'), text.trim_matches('"'))
+    });
+    let list: Vec<_> = list.collect();
+    let (_, flat) = list
+        .iter()
+        .find(|(name, _)| name.ends_with("Projection::Orthographic"))
+        .ok_or("no flat lens")?;
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let mut tried = 0;
+    for (name, text) in &list {
+        let (kind, _) = name.rsplit_once("::").ok_or("no choice")?;
+        let (base, part_of, way) = match kind.rsplit("::").next().unwrap_or_default() {
+            // The part is the choice itself.
+            "Projection" | "LineHeight" | "ParallaxCorrection" => (*text, kind, None),
+            "ScalingMode" => (*flat, LENS, Some("0.scaling_mode")),
+            "SpriteAlphaMode" => (PICTURE, PICTURE, Some("alpha_mode")),
+            "SpriteImageMode" => (PICTURE, PICTURE, Some("image_mode")),
+            "FogFalloff" => (
+                "bevy_pbr::fog::DistanceFog",
+                "bevy_pbr::fog::DistanceFog",
+                Some("falloff"),
+            ),
+            "ScreenSpaceAmbientOcclusionQualityLevel" => {
+                let part = "bevy_pbr::ssao::ScreenSpaceAmbientOcclusion";
+                (part, part, Some("quality_level"))
+            }
+            "FontSize" => (TEXT, TEXT, Some("font_size")),
+            "GizmoLineJoint" => (LINES, LINES, Some("line_config.joints")),
+            "GizmoLineStyle" => (LINES, LINES, Some("line_config.style")),
+            // The view has no sound, no menus and no tiles, and plays nothing.
+            "Volume" | "NodeImageMode" | "AlphaMode2d" | "RepeatAnimation" | "SliceScaleMode" => {
+                continue;
+            }
+            _ => return Err(format!("say where {kind} stands").into()),
+        };
+        let mut held = Held::new(&format!("#Thing {base}\n"))?;
+        held.show(&mut desk)?;
+        if let Some(way) = way {
+            let refused = edit(&mut desk, &mut held, set(part_of, way, text))?;
+            assert_eq!(refused, None, "{name}");
+        }
+        let values = read(&mut desk, &held, 1)?;
+        assert_eq!(values.misfits, [], "{name}");
+        assert_eq!(values.left_out, [], "{name}");
+        tried += 1;
+    }
+    assert!(tried > 15);
+    Ok(())
+}

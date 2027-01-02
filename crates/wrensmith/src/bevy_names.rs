@@ -51,6 +51,8 @@ struct Names {
     inside_bevy: BTreeSet<String>,
     /// What a computer has to have, by the word in `runs_on`.
     computer: BTreeMap<String, Computer>,
+    /// What a choice begins with when a person chooses it, by its whole name.
+    begins: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -96,6 +98,9 @@ pub(crate) struct PartName {
     /// The values that show first: the way to it, our name, and sometimes the unit.
     #[serde(default)]
     first: Vec<Vec<String>>,
+    /// The values that hardly anybody needs: the way to it, our name, and what it does.
+    #[serde(default)]
+    seldom: Vec<[String; 3]>,
 }
 
 /// What we say about one value.
@@ -131,6 +136,11 @@ pub(crate) fn wanted(parts: &[&PartName]) -> Vec<Wanted> {
     ];
     let all = all.into_iter().filter(|one| !one.features.is_empty());
     all.collect()
+}
+
+/// Returns what a choice of Bevy begins with, when its smallest values make no sense.
+pub(crate) fn start_of(choice: &str) -> Option<&'static str> {
+    NAMES.begins.get(choice).map(String::as_str)
 }
 
 /// Whether a person has nothing to do with a part, or meets it in another place of the window.
@@ -218,6 +228,13 @@ impl PartName {
             _ => None,
         });
         found.take(1).next()
+    }
+
+    /// Returns our name for a value that hardly anybody needs, and what it does.
+    pub(crate) fn seldom(&self, way: &str) -> Option<(&str, &str)> {
+        let mut all = self.seldom.iter();
+        let [_, name, says] = all.find(|[known, ..]| known == way)?;
+        Some((name, says))
     }
 }
 

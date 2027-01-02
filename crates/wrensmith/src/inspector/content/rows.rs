@@ -1,0 +1,379 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The rows of one part, from what its type is and what its values are now.
+
+use gpui_kit::SharedString;
+use wrensmith_bsn::Fields;
+use wrensmith_link::message::{ChoiceInfo, FieldInfo, SceneText, ValueKind, ValueLimits, ValueNow};
+
+use super::{
+    AIR, COLOUR, DEEPEST, Field, OneNumber, Optional, Row, Shown, TURN, Types, Why,
+    beside_each_other, colour, is_written, locked, names, one_number, raw, starts, turn,
+};
+use crate::inspector::texts::{self, Number};
+use crate::language::Text;
+
+/// Where a value stands.
+pub(super) struct Place {
+    pub(super) way: String,
+    /// The same with the name of each choice, as our list has it.
+    pub(super) known: String,
+    pub(super) label: String,
+    pub(super) depth: usize,
+}
+
+/// What is known about a value.
+pub(super) struct What<'t> {
+    pub(super) kind: &'t str,
+    pub(super) limits: &'t ValueLimits,
+    pub(super) help: Option<&'t SceneText>,
+}
+
+/// Makes the rows of one part.
+pub(super) struct Rows<'t> {
+    pub(super) part: &'t str,
+    pub(super) types: &'t Types,
+    /// The values of the part in the file.
+    pub(super) written: Option<&'t Fields<'t>>,
+    pub(super) is_by_game: bool,
+    pub(super) all: Vec<Row>,
+}
+
+impl Rows<'_> {
+    pub(super) fn add(
+        &mut self,
+        place: &Place,
+        what: &What<'_>,
+        now: &ValueNow,
+        start: Option<&ValueNow>,
+    ) {
+        let kind = self.types.get(what.kind).map(|info| &info.kind);
+        match (kind, now) {
+            (Some(ValueKind::Optional { of }), ValueNow::Choice { values, .. })
+                if self.add_optional(place, what, (of.as_str(), values), start) =>
+            {
+                return;
+            }
+            (Some(ValueKind::Choices { choices }), ValueNow::Choice { name, values })
+                if what.kind != COLOUR
+                    && place.depth < DEEPEST
+                    && choices.iter().any(|choice| !choice.fields.is_empty()) =>
+            {
+                let chosen = choices.iter().find(|choice| choice.name == *name);
+                self.add_choice(place, what, now, start);
+                if let Some(chosen) = chosen {
+                    self.add_chosen(place, chosen, values, start);
+                }
+                return;
+            }
+            _ => {}
+        }
+        if let (Some(ValueKind::Fields { fields }), ValueNow::Fields(values)) = (kind, now)
+            && place.depth < DEEPEST
+            && what.kind != TURN
+            && beside_each_other(fields, values, self.types).is_none()
+        {
+            self.add_inside(place, what, (fields, values), start);
+            return;
+        }
+        let mut field = self.field(what, now, start);
+        if self.is_by_game && !matches!(field, Field::Locked { .. }) {
+            field = locked(now, Why::ByGame);
+        }
+        let is_changed = start.is_some_and(|start| start != now) && self.is_written(&place.way);
+        self.all.push(Row {
+            is_changed,
+            ..self.row(place, what, field)
+        });
+    }
+
+    fn is_written(&self, way: &str) -> bool {
+        self.written
+            .is_some_and(|fields| way.is_empty() || is_written(fields, way))
+    }
+
+    /// Adds a value that can be missing. Returns false when nobody knows what it would begin with.
+    fn add_optional(
+        &mut self,
+        place: &Place,
+        what: &What<'_>,
+        (of, values): (&str, &[ValueNow]),
+        start: Option<&ValueNow>,
+    ) -> bool {
+        let kind = self.types.get(of).map(|info| &info.kind);
+        let is_file = matches!(kind, Some(ValueKind::File { .. }));
+        let Some(begins) = starts::of_type(self.types, of).filter(|_| !is_file && !self.is_by_game)
+        else {
+            return false;
+        };
+        let at = self.all.len();
+        let only = match start {
+            Some(ValueNow::Choice { values, .. }) => values.first(),
+            _ => None,
+        };
+        let of = What { kind: of, ..*what };
+        match values {
+            [value] => self.add(
+                &Place {
+                    way: inside(&place.way, "0"),
+                    known: place.known.clone(),
+                    label: place.label.clone(),
+                    depth: place.depth,
+                },
+                &of,
+                value,
+                only,
+            ),
+            _ => self.all.push(self.row(place, what, Field::NotSet)),
+        }
+        if self.all.len() == at {
+            self.all.push(self.row(place, what, Field::Heading));
+        }
+        let is_changed = start.is_some_and(|start| is_set(start) == values.is_empty())
+            && self.is_written(&place.way);
+        if let Some(row) = self.all.get_mut(at) {
+            row.is_changed |= is_changed;
+            row.optional = Some(Optional {
+                way: place.way.clone(),
+                begins: values.is_empty().then(|| format!("Some({begins})")),
+            });
+        }
+        true
+    }
+
+    /// Adds the field of a choice whose values stand below it.
+    fn add_choice(
+        &mut self,
+        place: &Place,
+        what: &What<'_>,
+        now: &ValueNow,
+        start: Option<&ValueNow>,
+    ) {
+        let label = if place.label.is_empty() {
+            SharedString::from(Text::new("inspector.kind")).into()
+        } else {
+            place.label.clone()
+        };
+        let field = match self.field(what, now, start) {
+            field @ Field::Locked { .. } => field,
+            _ if self.is_by_game => locked(now, Why::ByGame),
+            field => field,
+        };
+        let is_changed = match (now, start) {
+            (ValueNow::Choice { name, .. }, Some(ValueNow::Choice { name: start, .. })) => {
+                name != start && self.is_written(&place.way)
+            }
+            _ => false,
+        };
+        self.all.push(Row {
+            label,
+            is_changed,
+            ..self.row(place, what, field)
+        });
+    }
+
+    /// Adds the values of the choice that is there now.
+    fn add_chosen(
+        &mut self,
+        place: &Place,
+        chosen: &ChoiceInfo,
+        values: &[ValueNow],
+        start: Option<&ValueNow>,
+    ) {
+        let name = chosen.name.as_str();
+        let starts = match start {
+            Some(ValueNow::Choice {
+                name: start,
+                values,
+            }) if start.as_str() == name => &values[..],
+            _ => &[],
+        };
+        let is_alone = chosen.fields.len() == 1;
+        for (at, (field, value)) in chosen.fields.iter().zip(values).enumerate() {
+            let step = step(field, at);
+            let label = match &field.name {
+                Some(name) => names::in_words(name.as_str()),
+                // The name of the choice says it already.
+                None if is_alone && self.opens(field, value) => String::new(),
+                None if is_alone => names::in_words(name),
+                None => at.saturating_add(1).to_string(),
+            };
+            let below = Place {
+                way: inside(&place.way, &step),
+                known: inside(&place.known, &format!("{name}.{step}")),
+                label,
+                depth: place.depth.saturating_add(1),
+            };
+            let of = What {
+                kind: field.of.as_str(),
+                limits: &field.limits,
+                help: field.help.as_ref(),
+            };
+            self.add(&below, &of, value, starts.get(at));
+        }
+    }
+
+    /// Whether the values inside get rows of their own.
+    fn opens(&self, field: &FieldInfo, value: &ValueNow) -> bool {
+        let kind = field.of.as_str();
+        let Some(ValueKind::Fields { fields }) = self.types.get(kind).map(|info| &info.kind) else {
+            return false;
+        };
+        let ValueNow::Fields(values) = value else {
+            return false;
+        };
+        kind != TURN && beside_each_other(fields, values, self.types).is_none()
+    }
+
+    fn row(&self, place: &Place, what: &What<'_>, field: Field) -> Row {
+        Row {
+            part: self.part.to_owned(),
+            way: place.way.clone(),
+            known: place.known.clone(),
+            label: place.label.clone(),
+            unit: match &field {
+                Field::Number(one) if one.number == Number::Time => Some("s".to_owned()),
+                _ => None,
+            },
+            help: what.help.map(raw),
+            depth: place.depth,
+            file: None,
+            optional: None,
+            field,
+            is_changed: false,
+        }
+    }
+
+    fn add_inside(
+        &mut self,
+        place: &Place,
+        what: &What<'_>,
+        (fields, values): (&[FieldInfo], &[ValueNow]),
+        start: Option<&ValueNow>,
+    ) {
+        let starts = match start {
+            Some(ValueNow::Fields(starts)) => &starts[..],
+            _ => &[],
+        };
+        let is_wrapper = matches!(fields, [only] if only.name.is_none());
+        let has_heading = !place.label.is_empty() && !is_wrapper && !fields.is_empty();
+        if has_heading {
+            self.all.push(self.row(place, what, Field::Heading));
+        }
+        for (at, (field, value)) in fields.iter().zip(values).enumerate() {
+            let step = step(field, at);
+            let label = match &field.name {
+                Some(name) => names::in_words(name.as_str()),
+                None if is_wrapper => place.label.clone(),
+                None => at.saturating_add(1).to_string(),
+            };
+            let inside = Place {
+                way: inside(&place.way, &step),
+                known: inside(&place.known, &step),
+                label,
+                depth: place.depth.saturating_add(usize::from(has_heading)),
+            };
+            let of = What {
+                kind: field.of.as_str(),
+                limits: &field.limits,
+                help: field.help.as_ref().or(what.help.filter(|_| is_wrapper)),
+            };
+            self.add(&inside, &of, value, starts.get(at));
+        }
+    }
+
+    fn field(&self, what: &What<'_>, now: &ValueNow, start: Option<&ValueNow>) -> Field {
+        let Some(info) = self.types.get(what.kind) else {
+            return locked(now, Why::NoField);
+        };
+        if what.kind == COLOUR {
+            return colour(now).map_or_else(|| locked(now, Why::Colour), Field::Colour);
+        }
+        // Without a file, the loader of scenes gives a sky the air of the earth.
+        if what.kind == AIR && matches!(now, ValueNow::One(text) if text.as_str() == "\"\"") {
+            return Field::Locked {
+                shown: Shown::Words(SharedString::from(Text::new("inspector.air_of_earth")).into()),
+                why: Why::Air,
+            };
+        }
+        let known = match (&info.kind, now) {
+            (ValueKind::YesNo, ValueNow::One(text)) => match text.as_str() {
+                "true" => Some(Field::Switch(true)),
+                "false" => Some(Field::Switch(false)),
+                _ => None,
+            },
+            (ValueKind::Whole(_) | ValueKind::Fraction, ValueNow::One(text)) => {
+                Some(Field::Number(one_number(what, &info.kind, text)))
+            }
+            (ValueKind::Text, ValueNow::One(text)) => {
+                texts::text_for_person(text.as_str()).map(Field::Text)
+            }
+            (ValueKind::Fields { .. }, ValueNow::Fields(values)) if what.kind == TURN => {
+                turn(values).map(Field::Turn)
+            }
+            (ValueKind::Fields { fields }, ValueNow::Fields(values)) => {
+                beside_each_other(fields, values, self.types).map(Field::Numbers)
+            }
+            (ValueKind::Time, ValueNow::One(text)) if texts::read_time(text.as_str()).is_some() => {
+                Some(Field::Number(OneNumber {
+                    number: Number::Time,
+                    text: text.as_str().to_owned(),
+                    limits: what.limits.clone(),
+                }))
+            }
+            (ValueKind::Range { of, with_end }, ValueNow::One(text)) => {
+                let of = What {
+                    kind: of.as_str(),
+                    ..*what
+                };
+                let kind = self
+                    .types
+                    .get(of.kind)
+                    .map_or(&ValueKind::Fraction, |it| &it.kind);
+                let ends = texts::ends_of(text.as_str());
+                let ends = ends.map(|ends| ends.map(|text| one_number(&of, kind, &text.into())));
+                ends.map(|ends| Field::Range(ends, *with_end))
+            }
+            (ValueKind::Choices { choices }, ValueNow::Choice { name, .. }) => {
+                let name = name.as_str();
+                let all = choices.iter().filter_map(|choice| {
+                    let text = starts::of_choice(self.types, what.kind, choice);
+                    // What is there now can have values that nobody can write anew.
+                    let text = text.or_else(|| (choice.name.as_str() == name).then(String::new));
+                    Some((choice.name.as_str().to_owned(), text?))
+                });
+                let start = match start {
+                    Some(ValueNow::Choice { name, .. }) => Some(name.as_str().to_owned()),
+                    _ => None,
+                };
+                Some(Field::Choice {
+                    choices: all.collect(),
+                    now: name.to_owned(),
+                    start,
+                })
+            }
+            _ => None,
+        };
+        known.unwrap_or_else(|| {
+            let is_list = matches!(info.kind, ValueKind::List { .. } | ValueKind::Pairs { .. });
+            locked(now, if is_list { Why::List } else { Why::NoField })
+        })
+    }
+}
+
+fn inside(way: &str, step: &str) -> String {
+    if way.is_empty() {
+        return step.to_owned();
+    }
+    format!("{way}.{step}")
+}
+
+fn step(field: &FieldInfo, at: usize) -> String {
+    let name = field.name.as_ref();
+    name.map_or_else(|| at.to_string(), |name| name.as_str().to_owned())
+}
+
+fn is_set(value: &ValueNow) -> bool {
+    matches!(value, ValueNow::Choice { values, .. } if !values.is_empty())
+}

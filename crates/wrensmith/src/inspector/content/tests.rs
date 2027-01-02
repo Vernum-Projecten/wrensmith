@@ -3,11 +3,16 @@
 
 use wrensmith_link::message::{LeftOutPart, PartInfo};
 
-use super::super::sample::{self, HOUSE, PLACE, SHOWN, SKY};
+use super::super::sample::{self, GARDEN, HOUSE, PLACE, SHOWN, SKY, WEATHER};
 use super::*;
 
 fn all() -> Content {
     let (thing, values) = sample::thing(1);
+    content(&thing, Some(&values), &sample::types())
+}
+
+fn garden() -> Content {
+    let (thing, values) = sample::garden(1);
     content(&thing, Some(&values), &sample::types())
 }
 
@@ -284,4 +289,70 @@ fn what_leaves_the_file_waits_for_the_view() {
     assert!(place(&before).is_some_and(|it| it.is_in_file));
     thing.parts.retain(|it| it.key.as_str() != PLACE);
     assert_eq!(place(&coming(&thing, Some(&before))), place(&before));
+}
+
+/// What a choice brings stands below it, and a value that is missing says what it begins with.
+#[test]
+fn a_choice_has_its_values_below_it() {
+    let content = garden();
+    let garden = |way| row(&content, GARDEN, way);
+    let Field::Choice { choices, now, .. } = &garden("gate").field else {
+        panic!("no choice");
+    };
+    assert_eq!(now, "Wooden");
+    let own = |name: &str, text: &str| (name.to_owned(), text.to_owned());
+    let open = own("Open", "village::Gate::Open");
+    let wooden = own("Wooden", "village::Gate::Wooden { width: 0.0 }");
+    assert_eq!(
+        choices[..],
+        [open, wooden],
+        "nobody can write the third one"
+    );
+    assert!(matches!(&garden("gate.width").field, Field::Number(one) if one.text == "1.5"));
+    assert_eq!(garden("gate.width").depth, 1);
+
+    let fence = garden("fence");
+    assert_eq!(fence.field, Field::NotSet);
+    let begins = fence.optional.as_ref().unwrap().begins.as_deref();
+    assert_eq!(begins, Some("Some(0.0)"));
+    let pond = garden("pond.0");
+    assert_eq!((&pond.field, pond.whole_way()), (&Field::Heading, "pond"));
+    assert_eq!(pond.optional.as_ref().unwrap().begins, None);
+    assert!(matches!(garden("pond.0.fish").field, Field::Number(_)));
+
+    assert!(matches!(&garden("opens").field, Field::Number(one) if one.number == Number::Time));
+    let Field::Range([from, to], false) = &garden("seen").field else {
+        panic!("no range");
+    };
+    assert_eq!((from.text.as_str(), to.text.as_str()), ("2.0", "8.0"));
+}
+
+/// A person sees such a value only after "more", also when the part has no other one.
+#[test]
+fn a_value_that_hardly_anybody_needs_stands_last() {
+    let name = names::part("bevy_camera::components::Camera3d");
+    let mut depth = row(&garden(), GARDEN, "gate").clone();
+    depth.known = "depth_load_op".to_owned();
+    let (first, more) = in_order(vec![depth], name);
+    assert_eq!(first, []);
+    let [depth] = &more[..] else {
+        panic!("{more:?}");
+    };
+    assert_eq!(depth.label, "Distances at the start");
+    assert!(
+        depth
+            .help
+            .as_ref()
+            .is_some_and(|help| help.contains("camera"))
+    );
+}
+
+/// The name of the choice says what its one value is.
+#[test]
+fn a_part_that_is_a_choice_has_its_kind_first() {
+    let content = garden();
+    let kind = row(&content, WEATHER, "");
+    assert_eq!((kind.label.as_str(), kind.is_changed), ("Kind", true));
+    let rain = row(&content, WEATHER, "0");
+    assert_eq!((rain.label.as_str(), rain.depth), ("Rain", 1));
 }

@@ -99,6 +99,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     drop(scene);
     colour(to)?;
     unseen(to)?;
+    choices(to)?;
     add_component(to)?;
     others(to)
 }
@@ -418,6 +419,37 @@ pub(crate) fn add_component(to: &Path) -> Made {
     type_keys(&mut scene.cx, window, "b o u n c e s enter");
     scene.wait_for("add-component-question")?;
     scene.draw("add-component-asks-rays", to)
+}
+
+/// Choices with values of their own, values that can be missing, and a camera with its lens and fog.
+fn choices(to: &Path) -> Made {
+    const GARDEN: &str = "#Inn
+village::Garden { pond: Some(village::Pond { fish: 3, is_deep: false }), gate: village::Gate::Wooden { width: 1.5 } }
+village::Weather::Rain(0.5)
+";
+    // The middle of the view has the mark of this thing.
+    let lens = sample::deep_scene(1)?.replace(
+        "#Sun",
+        "#Lens bevy_camera::components::Camera3d bevy_camera::camera::Camera { is_active: false } \
+         bevy_pbr::fog::DistanceFog",
+    );
+    for (engine, file, text) in [
+        ("wrensmith_stand_in", "garden.bsn", GARDEN),
+        ("wrensmith_engine", "lens.bsn", lens.as_str()),
+    ] {
+        let (desk, folder) = game(engine, &[(file, text)])?;
+        std::fs::create_dir_all(folder.join("assets/models"))?;
+        sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+        loads_its_scenes(&folder)?;
+        let mut scene = open(desk, &folder)?;
+        show(&mut scene, file)?;
+        wait_for_the_picture(&mut scene)?;
+        scene.settle()?;
+        scene.click("view")?;
+        scene.wait_for("parts")?;
+        scene.draw(&format!("inspector-{}", file.trim_end_matches(".bsn")), to)?;
+    }
+    Ok(())
 }
 
 /// Several things, then no engine, and a language from right to left.

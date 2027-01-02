@@ -410,7 +410,11 @@ impl Inspector {
         };
         let inside = f32::from(u8::try_from(row.depth).unwrap_or(u8::MAX)) * STEP;
         let line = div().id(id).test_support().w_full().ps(rems(inside), cx);
-        if row.field == Field::Heading {
+        let switch = row
+            .optional
+            .as_ref()
+            .map(|it| Self::switch_of(&key, &name, it.begins.is_none(), cx));
+        if row.field == Field::Heading && switch.is_none() {
             return line.child(label).into_any_element();
         }
         let field = self.field(&key, row, &name, window, cx);
@@ -422,7 +426,8 @@ impl Inspector {
         };
         // A part that is one value itself needs no name beside it.
         let has_name = !row.label.is_empty();
-        let back = (!matches!(row.field, Field::Locked { .. })).then(|| {
+        let is_locked = matches!(row.field, Field::Locked { .. }) && switch.is_none();
+        let back = (!is_locked).then(|| {
             div()
                 .size(rems(BACK))
                 .flex_shrink_0()
@@ -460,6 +465,7 @@ impl Inspector {
                         .flex_basis(rems(least))
                         .gap_1()
                         .child(div().flex_1().min_w_0().child(field))
+                        .children(switch)
                         .children(behind),
                 ),
         )
@@ -482,6 +488,9 @@ impl Inspector {
     ) -> AnyElement {
         match &row.field {
             Field::Heading => div().into_any_element(),
+            Field::NotSet => {
+                muted("not-set", Text::new("inspector.not_set"), cx).into_any_element()
+            }
             Field::Locked { shown, why } => locked(shown, *why, cx),
             Field::Switch(is_on) => {
                 let key = key.clone();
@@ -505,6 +514,11 @@ impl Inspector {
                 let unit = row.unit.as_deref();
                 let all = all.iter().map(|(name, _)| texts::letter_of(name, unit));
                 self.numbers(key, row, name, all, (window, cx))
+            }
+            Field::Range(..) => {
+                let all = [Text::new("inspector.from"), Text::new("inspector.to")];
+                let all = all.map(|word| SharedString::from(word).to_string());
+                self.numbers(key, row, name, all.into_iter(), cx)
             }
             Field::Turn(_) => {
                 let all = ["X", "Y", "Z"].map(ToOwned::to_owned).into_iter();
@@ -534,6 +548,23 @@ impl Inspector {
                 with_escape(key, div().id("field").w_full().child(field), cx)
             }
         }
+    }
+
+    /// The switch beside a value that can be missing.
+    fn switch_of(
+        key: &Key,
+        name: &SharedString,
+        is_on: bool,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let key = key.clone();
+        let turn = cx.listener(move |this, _: &bool, window, cx| this.switch(&key, window, cx));
+        div().id("is-set").test_support().flex_shrink_0().child(
+            Switch::new("switch")
+                .checked(is_on)
+                .accessibility_label(Text::new("inspector.is_set").with(&[("name", name)]))
+                .on_change(move |is_on, window, cx| turn(is_on, window, cx)),
+        )
     }
 
     /// Puts numbers beside each other, or below when there is no room.
