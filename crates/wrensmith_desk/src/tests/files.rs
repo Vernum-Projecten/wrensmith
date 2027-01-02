@@ -202,7 +202,14 @@ fn undo_of_a_file_that_was_taken_by_itself_asks_too() -> Outcome {
     })?;
     assert_eq!(app.text(), door(5));
     assert!(!app.state()?.is_unsaved);
-    Ok(())
+
+    // The other program can take its work back too, and then there is nothing to ask.
+    app.ask(Undo { scene: scene() })?;
+    refuses_to_save(&app, &place)?;
+    place.write(TEXT)?;
+    app.wait("the end of the question", |state| {
+        state.file == SceneFile::Known && !state.is_unsaved
+    })
 }
 
 #[test]

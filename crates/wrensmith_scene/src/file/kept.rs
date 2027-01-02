@@ -28,7 +28,7 @@ pub(super) struct KeptScene<'a> {
     disk: Option<[u8; 32]>,
     saved: Option<usize>,
     forgot_unsaved: bool,
-    lacks_others: bool,
+    others_in_file: Option<u64>,
     forgotten: u64,
     next_step: u64,
     next: u64,
@@ -42,8 +42,9 @@ pub(super) struct KeptScene<'a> {
     done: Vec<KeptStep<'a>>,
     #[serde(borrow)]
     undone: Vec<KeptStep<'a>>,
-    /// What saves on their way write. After a crash the file can have any of it.
-    saving: Vec<[u8; 32]>,
+    /// What saves on their way write, with their last step and the newest one of another program. After a crash the file
+    /// can have any of it.
+    saving: Vec<(u64, Option<u64>, [u8; 32])>,
     went_at: Option<u64>,
 }
 
@@ -370,12 +371,16 @@ impl<'a> KeptScene<'a> {
             things: tree.children(*id).map(|thing| thing.0).collect(),
             tail: text(&list.tail),
         });
+        let saving = scene.saving.iter().map(|save| {
+            let others = save.others.map(|others| others.0);
+            (save.moment.0, others, save.fingerprint.0)
+        });
         Self {
             file: Cow::Borrowed(file),
             disk: scene.disk.map(|disk| disk.0),
             saved: scene.saved,
             forgot_unsaved: scene.forgot_unsaved,
-            lacks_others: scene.lacks_work_of_others(),
+            others_in_file: scene.others_in_file.map(|step| step.0),
             forgotten: scene.forgotten.0,
             next_step: scene.next_step,
             next: tree.next,
@@ -385,7 +390,7 @@ impl<'a> KeptScene<'a> {
             lists: lists.collect(),
             done: scene.done.iter().map(KeptStep::of).collect(),
             undone: scene.undone.iter().map(KeptStep::of).collect(),
-            saving: scene.saving.iter().map(|(_, saving)| saving.0).collect(),
+            saving: saving.collect(),
             went_at: scene.went_at.map(|step| step.0),
         }
     }
@@ -407,13 +412,15 @@ impl<'a> KeptScene<'a> {
         scene.next_step = self.next_step;
         scene.forgotten = StepId(self.forgotten);
         scene.forgot_unsaved = self.forgot_unsaved;
-        scene.lacks_others = self.lacks_others;
         scene.went_at = self.went_at.map(StepId);
-        for saving in &self.saving {
+        for (moment, others, fingerprint) in &self.saving {
             // Nobody tells any more whether it worked.
-            scene
-                .saving
-                .push((scene.next_save, super::Fingerprint(*saving)));
+            scene.saving.push(super::Saved {
+                moment: StepId(*moment),
+                others: others.map(StepId),
+                number: scene.next_save,
+                fingerprint: super::Fingerprint(*fingerprint),
+            });
             scene.next_save = scene.next_save.saturating_add(1);
         }
         let open = |steps: &[KeptStep<'_>]| -> Result<Vec<Step>, Damaged> {
@@ -424,6 +431,10 @@ impl<'a> KeptScene<'a> {
             (Ok(done), Ok(undone)) if self.has_right_steps() => Some(Steps { done, undone }),
             _ => None,
         };
+        let has_it = |others: &u64| self.done.iter().any(|step| step.id == *others);
+        let others = self.others_in_file;
+        let others = others.filter(|others| steps.is_some() || !has_it(others));
+        scene.others_in_file = others.map(StepId);
         let count = self.done.len().saturating_add(self.undone.len());
         scene.saved = self.saved.filter(|saved| *saved <= count);
         Ok((scene, steps))
