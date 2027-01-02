@@ -150,7 +150,9 @@ impl AssetsPanel {
             let what = Text::new("assets.none.text");
             return nothing(title.into(), Some(what), Vec::new(), cx);
         }
-        let folder = stock.folder(&self.view.folder);
+        // While nobody can read the top folder, no other one is known.
+        let top = || stock.folder(TOP).filter(|top| top.is_closed);
+        let folder = stock.folder(&self.view.folder).or_else(top);
         if folder.is_some_and(|folder| folder.is_closed) {
             let title = Text::new("assets.closed.title");
             let what = Text::new("assets.closed.text");

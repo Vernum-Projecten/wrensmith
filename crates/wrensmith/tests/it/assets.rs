@@ -314,6 +314,15 @@ fn a_closed_folder_answers_who_looks_again_and_holds_no_other(cx: &mut TestAppCo
     wait_shown(name, cx);
     may(0o700);
     wait_shown("closed, 1 file", cx);
+    // The folder with everything in it is away for a moment, and the person stays where they are.
+    double_click("closed, 1 file", window, cx);
+    wait_shown("fox.png", cx);
+    let all = folder.join("assets");
+    let all = |mode| fs::set_permissions(&all, fs::Permissions::from_mode(mode)).unwrap();
+    all(0o000);
+    wait_words("Wrensmith may not read this folder.", cx);
+    all(0o700);
+    wait_shown("fox.png", cx);
 }
 
 /// With little room the panel is a list, and its first row goes up.

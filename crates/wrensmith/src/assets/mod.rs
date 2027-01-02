@@ -287,7 +287,9 @@ impl AssetsPanel {
         let before = self.stock.as_ref();
         let was_there = before.is_some_and(|it| it.folder(&self.view.folder).is_some());
         // A folder that no look saw yet can be missing only because this one did not come to it.
-        if was_there || !is_cut_off(&stock) {
+        // A moment in which nobody can read the folder `assets` itself says nothing about those in it.
+        let is_closed = stock.folder(TOP).is_some_and(|top| top.is_closed);
+        if !is_closed && (was_there || !is_cut_off(&stock)) {
             self.view.folder = stock.nearest(&self.view.folder).to_string();
         }
         self.stock = Some(stock);
