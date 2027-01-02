@@ -134,6 +134,10 @@ Every scene of the game, where the game starts, and what is not saved. Requireme
 
 ![Every state of the list: no scene yet, a look that took too long with the button Look again, a scene whose file is gone, a name that is typed, and a long name](scenes-states.jpg)
 
+A new scene, another name and deleting ask only what they have to. A scene that nothing uses gets its new name at once, and goes to the trash at once. What is wrong with a name lies over the rows below, so no row moves.
+
+![A new scene, a name that is taken, a new name for a scene that others use, and the questions and messages for deleting one, with the Trash of a Mac and the Recycle Bin of Windows](scene-files.jpg)
+
 ### The menu of the project
 
 Change to another game, or open and make one. The badge has the same letters and colour as on the start screen. Requirements: PRJ-2, DSK-5.
