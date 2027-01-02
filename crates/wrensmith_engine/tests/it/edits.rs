@@ -174,12 +174,18 @@ fn the_view_shows_the_sky_of_the_scene() -> Outcome {
         at: place(1.5, 8.0)?,
         target: place(2.0, 0.0)?,
     });
-    drawing.engine.ask(MoveCamera { to }, LONG).wait()?;
+    drawing
+        .engine
+        .ask(MoveCamera { to, number: 0 }, LONG)
+        .wait()?;
     drawing.wait_for(at, "the sky", is_blue)?;
     let shows = |shown| -> Outcome {
         let kind = HelperKind::Sky;
         let changes = vec![ViewChange::Helper { kind, shown }];
-        drawing.engine.ask(ChangeView { changes }, LONG).wait()?;
+        drawing
+            .engine
+            .ask(ChangeView { changes, number: 0 }, LONG)
+            .wait()?;
         Ok(())
     };
     shows(false)?;

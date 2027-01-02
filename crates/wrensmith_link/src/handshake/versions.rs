@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 /// The number of the protocol. An app and an engine only work together when both have the same one.
 ///
 /// It goes up when a message that exists changes. A new message does not need that.
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 
 /// Why the app does not welcome an engine.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

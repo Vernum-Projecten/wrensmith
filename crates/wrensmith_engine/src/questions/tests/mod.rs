@@ -171,7 +171,10 @@ fn each_question_that_changes_something_to_see_draws_it() -> Outcome {
     };
     for change in [shading, grid] {
         let changes = vec![change];
-        note("ChangeView", asker.pictures(ChangeView { changes }))?;
+        note(
+            "ChangeView",
+            asker.pictures(ChangeView { changes, number: 0 }),
+        )?;
     }
     let what = SelectWhat::Things(vec![DOOR]);
     let how = SelectHow::Only;
@@ -185,7 +188,7 @@ fn each_question_that_changes_something_to_see_draws_it() -> Outcome {
         }),
     )?;
     let to = CameraMove::Side(ViewSide::Top);
-    note("MoveCamera", asker.pictures(MoveCamera { to }))?;
+    note("MoveCamera", asker.pictures(MoveCamera { to, number: 0 }))?;
     note("CloseProject", asker.pictures(CloseProject::default()))?;
     asker.pictures(open_project(around.path())?)?;
     asker.pictures(door()?)?;

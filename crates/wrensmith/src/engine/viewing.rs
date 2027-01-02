@@ -211,8 +211,10 @@ impl Engine {
             CameraMove::Return(place) => self.viewing.sight.side = place.side,
             _ => {}
         }
-        let answer = running.link.ask(MoveCamera { to }, ANSWERS);
-        self.hear_the_answer(answer, cx);
+        self.views_asked = self.views_asked.saturating_add(1);
+        let number = self.views_asked;
+        let answer = running.link.ask(MoveCamera { to, number }, ANSWERS);
+        Self::hear_the_answer(answer, cx);
     }
 
     /// Returns how much of a step the camera goes now. While a key stays down, each press goes as far as the time
@@ -231,7 +233,7 @@ impl Engine {
     }
 
     /// Notes from where the camera looks at a scene.
-    pub(super) fn note_the_place(&mut self, scene: PathInProject, state: &ViewState) {
+    fn note_the_place(&mut self, scene: PathInProject, state: &ViewState) {
         if self.placed.contains(&scene) {
             let place = CameraPlace {
                 camera: state.camera,
@@ -266,22 +268,21 @@ impl Engine {
             }
             _ => {}
         }
-        let answer = ask_for(vec![change], &running.link);
-        self.hear_the_answer(answer, cx);
+        self.views_asked = self.views_asked.saturating_add(1);
+        let answer = self.ask_for(vec![change], &running.link);
+        Self::hear_the_answer(answer, cx);
     }
 
-    fn hear_the_answer(&mut self, answer: Pending<ViewState>, cx: &mut Context<Self>) {
-        self.changes_asked = self.changes_asked.saturating_add(1);
+    fn hear_the_answer(
+        answer: impl Future<Output = Result<ViewState, AskError>> + 'static,
+        cx: &mut Context<Self>,
+    ) {
         cx.notify();
         cx.spawn(async move |this, cx| {
             let answer = answer.await;
             drop(this.update(cx, |this, cx| {
-                this.changes_asked = this.changes_asked.saturating_sub(1);
                 if let Ok(state) = answer {
-                    if let Some(scene) = this.in_view.clone() {
-                        this.note_the_place(scene, &state);
-                    }
-                    this.hear_of_the_view(&state, cx);
+                    this.hear_of_the_view(this.in_view.clone(), &state, cx);
                 }
             }));
         })
@@ -385,18 +386,35 @@ impl Engine {
         }
         let shown = shown(looks.show).into_iter();
         changes.extend(shown.map(|(kind, shown)| ViewChange::Helper { kind, shown }));
-        ask_for(changes, link).let_go();
+        self.ask_for(changes, link).let_go();
+    }
+
+    fn ask_for(&self, changes: Vec<ViewChange>, link: &Link) -> Pending<ViewState> {
+        let number = self.views_asked;
+        link.ask(ChangeView { changes, number }, ANSWERS)
     }
 
     /// Notes how the view stands. While the camera moves this comes with every picture, and mostly nothing of it
-    /// is new here.
-    pub(super) fn hear_of_the_view(&mut self, state: &ViewState, cx: &mut Context<Self>) {
+    /// is new here. An answer and news can be here in another order than the engine sent them.
+    pub(super) fn hear_of_the_view(
+        &mut self,
+        scene: Option<PathInProject>,
+        state: &ViewState,
+        cx: &mut Context<Self>,
+    ) {
+        if state.after < self.views_heard {
+            return;
+        }
+        self.views_heard = state.after;
+        if let Some(scene) = scene {
+            self.note_the_place(scene, state);
+        }
         let mut now = Viewing {
             is_flat: state.is_flat,
             ..self.viewing
         };
         // What it said before it heard of the newest change is old.
-        if self.changes_asked == 0 {
+        if state.after == self.views_asked {
             (now.tool, now.space) = (state.tool, state.space);
             now.looks.shading = state.shading;
             now.sight = Sight {
@@ -674,6 +692,72 @@ pub(crate) fn steps_of(snap: Snap) -> SnapSteps {
     }
 }
 
-fn ask_for(changes: Vec<ViewChange>, link: &Link) -> Pending<ViewState> {
-    link.ask(ChangeView { changes }, ANSWERS)
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AppContext, TestAppContext};
+    use wrensmith_project::ProjectRoot;
+
+    use super::*;
+    use crate::project::Project;
+
+    /// The app is busy meanwhile, and hears of the newest question before it hears of the older ones.
+    #[gpui_kit::test]
+    fn only_the_newest_question_says_how_the_view_stands(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        cx.update(crate::start);
+        let root = ProjectRoot::open(folder.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let engine = project.read_with(cx, |project, _| project.engine().clone());
+        let told = |after, side, tool, shading| {
+            let mut state = ViewState::default();
+            (state.after, state.side) = (after, side);
+            (state.tool, state.shading) = (tool, shading);
+            state
+        };
+        let old = told(1, ViewSide::Back, HandleTool::Move, Shading::Unlit);
+        let new = told(2, ViewSide::Top, HandleTool::Scale, Shading::Wireframe);
+        let assert_new = |engine: &Entity<Engine>, cx: &TestAppContext, when| {
+            engine.read_with(cx, |engine, _| {
+                let Viewing {
+                    sight, tool, looks, ..
+                } = engine.viewing;
+                let now = (sight.side, tool, looks.shading);
+                assert_eq!(now, (new.side, new.tool, new.shading), "{when}");
+            });
+        };
+        let (tells_old, hears_old) = async_channel::bounded(1);
+        let (tells_new, hears_new) = async_channel::bounded(1);
+        engine.update(cx, |engine, cx| {
+            engine.views_asked = 2;
+            for hears in [hears_old, hears_new] {
+                let answer = async move { Ok(hears.recv().await.unwrap()) };
+                Engine::hear_the_answer(answer, cx);
+            }
+        });
+        cx.run_until_parked();
+        tells_new.try_send(new).unwrap();
+        tells_old.try_send(old).unwrap();
+        cx.run_until_parked();
+        assert_new(&engine, cx, "the older answer came last");
+        engine.update(cx, |engine, cx| engine.hear_of_the_view(None, &old, cx));
+        assert_new(&engine, cx, "old news came after the answer");
+    }
+
+    /// The newest choice counts at once, and news from before it does not take it back.
+    #[gpui_kit::test]
+    fn news_from_before_a_choice_leaves_the_choice_alone(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        cx.update(crate::start);
+        let root = ProjectRoot::open(folder.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let engine = project.read_with(cx, |project, _| project.engine().clone());
+        engine.update(cx, |engine, cx| {
+            (engine.views_asked, engine.viewing.tool) = (3, HandleTool::Select);
+            let mut state = ViewState::default();
+            (state.after, state.tool, state.is_flat) = (2, HandleTool::Move, true);
+            engine.hear_of_the_view(None, &state, cx);
+            assert_eq!(engine.viewing.tool, HandleTool::Select);
+            assert!(engine.viewing.is_flat, "the rest of it is news");
+        });
+    }
 }

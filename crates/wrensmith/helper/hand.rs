@@ -219,6 +219,7 @@ impl Hand {
     ) -> Result<Option<FromApp>, NotSent> {
         match message {
             FromApp::Asked(Asked::ChangeView(question, reply)) => {
+                self.state.after = question.number;
                 for change in &question.changes {
                     self.change_view(change);
                 }
@@ -226,6 +227,7 @@ impl Hand {
                 reply.give(self.state);
             }
             FromApp::Asked(Asked::MoveCamera(question, reply)) => {
+                self.state.after = question.number;
                 match question.to {
                     CameraMove::Side(side) => self.state.side = side,
                     CameraMove::Orbit { .. } => self.state.side = ViewSide::Free,

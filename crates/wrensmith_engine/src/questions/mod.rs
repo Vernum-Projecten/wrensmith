@@ -33,6 +33,7 @@ pub(crate) struct QuestionPlugin;
 impl Plugin for QuestionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Questions>()
+            .init_resource::<viewing::Newest>()
             .init_resource::<Following>()
             .init_resource::<Values>()
             .init_resource::<held::Selections>()
@@ -104,9 +105,11 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
         }),
         Asked::ReadView(_, reply) => answer(reply, || Ok(viewing::state(world))),
         Asked::ChangeView(question, reply) => {
+            world.insert_resource(viewing::Newest(question.number));
             answer(reply, || viewing::change(world, &question.changes));
         }
         Asked::MoveCamera(question, reply) => {
+            world.insert_resource(viewing::Newest(question.number));
             answer(reply, || viewing::move_camera(world, &question.to));
         }
         Asked::Select(question, reply) => answer(reply, || viewing::select(world, question)),

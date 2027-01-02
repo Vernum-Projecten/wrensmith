@@ -46,13 +46,13 @@ fn drags_of_many_things() -> Outcome {
     engine.input(view(2560, 1600, 2.0));
     app.wait_for_view()?;
     let changes = vec![ViewChange::Tool(HandleTool::Move)];
-    engine.ask(ChangeView { changes }, LONG).wait()?;
+    engine.ask(ChangeView { changes, number: 0 }, LONG).wait()?;
     let place = |x, y, z| Position::new(x, y, z).ok_or("a place");
     let to = CameraMove::Stand(CameraStand {
         at: place(0.0, 90.0, 90.0)?,
         target: place(0.0, 0.0, 0.0)?,
     });
-    engine.ask(MoveCamera { to }, LONG).wait()?;
+    engine.ask(MoveCamera { to, number: 0 }, LONG).wait()?;
     let select = |what| {
         let question = Select {
             scene: scene(SCENE),
@@ -70,7 +70,7 @@ fn drags_of_many_things() -> Outcome {
         let some = cubes[(THINGS - count).div_euclid(2)..][..count].to_vec();
         select(SelectWhat::Things(some))?;
         let to = CameraMove::Selection;
-        engine.ask(MoveCamera { to }, LONG).wait()?;
+        engine.ask(MoveCamera { to, number: 0 }, LONG).wait()?;
         for round in 1..=3 {
             let there = engine.input(pointer(HANDLE.0, HANDLE.1));
             drawing.wait_for_input(there)?;

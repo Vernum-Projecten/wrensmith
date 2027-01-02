@@ -225,10 +225,7 @@ impl Engine {
             // One can come late, and the folder is back since then. So it is not said here which it is.
             News::Event(Event::FolderMissing { .. }) => return self.lack_the_folder(cx),
             News::Event(Event::ViewChanged { scene, state }) => {
-                if let Some(scene) = scene {
-                    self.note_the_place(scene, &state);
-                }
-                return self.hear_of_the_view(&state, cx);
+                return self.hear_of_the_view(scene, &state, cx);
             }
             News::Event(Event::SelectionChanged { scene, selection }) => {
                 return self.hear_of_the_selection(scene, selection.things, cx);

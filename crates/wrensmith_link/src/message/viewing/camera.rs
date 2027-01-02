@@ -14,6 +14,8 @@ use crate::message::ThingNumber;
 pub struct MoveCamera {
     /// Where it goes.
     pub to: CameraMove,
+    /// The number that the app gives it, which goes up with each question for the view.
+    pub number: u64,
 }
 
 /// A way to move the camera of the view.

@@ -48,12 +48,12 @@ fn furnished() -> Outcome<String> {
 
 impl Running {
     pub(crate) fn change(&self, changes: Vec<ViewChange>) -> Outcome {
-        self.ask(ChangeView { changes })?;
+        self.ask(ChangeView { changes, number: 0 })?;
         Ok(())
     }
 
     pub(crate) fn look(&self, to: CameraMove) -> Outcome {
-        self.ask(MoveCamera { to })?;
+        self.ask(MoveCamera { to, number: 0 })?;
         Ok(())
     }
 

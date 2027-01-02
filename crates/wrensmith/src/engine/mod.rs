@@ -99,8 +99,9 @@ pub(crate) struct Engine {
     placed: BTreeSet<PathInProject>,
     /// How a key moved the camera last, in which gesture, and when.
     moved: Option<(u64, CameraMove, Instant)>,
-    /// How many changes of the view the engine did not answer yet.
-    changes_asked: u32,
+    /// The number of the last question that changes the view, and of the newest one that the engine told of.
+    views_asked: u64,
+    views_heard: u64,
     /// What is selected in each scene with a tab. It stays while the engine starts again.
     selected: BTreeMap<PathInProject, Vec<ThingNumber>>,
     /// The selections that a person lost with a click since the last edit of each scene.
@@ -191,7 +192,8 @@ impl Engine {
             places: BTreeMap::new(),
             placed: BTreeSet::new(),
             moved: None,
-            changes_asked: 0,
+            views_asked: 0,
+            views_heard: 0,
             selected: BTreeMap::new(),
             lost: BTreeMap::new(),
             own_selects: BTreeMap::new(),

@@ -17,6 +17,8 @@ pub struct ReadView {}
 pub struct ChangeView {
     /// The changes, in order.
     pub changes: Vec<ViewChange>,
+    /// The number that the app gives it, which goes up with each question for the view.
+    pub number: u64,
 }
 
 /// One change of the view.
@@ -130,6 +132,9 @@ pub struct ViewState {
     pub speed: Amount,
     /// Whether it looks down when the pointer goes up.
     pub up_is_down: bool,
+    /// The number of the last [`ChangeView`] or [`MoveCamera`](super::MoveCamera) that the engine had before this. What
+    /// comes from before the newest one is old.
+    pub after: u64,
 }
 
 impl Default for ViewState {
@@ -154,6 +159,7 @@ impl Default for ViewState {
             sky: true,
             speed: Amount::new(4.0).unwrap_or_default(),
             up_is_down: false,
+            after: 0,
         }
     }
 }
