@@ -21,7 +21,7 @@ const PROJECTS: &str = "project";
 /// The version of our library that the person does not want in a project.
 const REFUSED: &str = "refused_library";
 
-/// Whether the person made the project in the app.
+/// Whether it is the last project that the person made in the app.
 const MADE: &str = "made";
 
 /// This many projects are remembered. Menus show fewer.
@@ -38,7 +38,7 @@ pub struct RecentProject {
     pub package: Foreign<String>,
     /// When it was opened last, or nothing when the file does not say it.
     pub opened: Option<Timestamp>,
-    /// Whether the person made it in the app.
+    /// Whether it is the last one that the person made in the app.
     pub is_made_here: bool,
 }
 
@@ -149,6 +149,12 @@ impl RecentFile {
                 .filter(|table| folder_of(table).is_none_or(|other| !is_same(root, other)))
                 .cloned()
                 .collect();
+            if is_made {
+                // Only the last one says where the next one belongs, in whatever order they open.
+                for other in &mut kept {
+                    other.remove(MADE);
+                }
+            }
             let mut new = projects
                 .iter()
                 .find(|table| folder_of(table) == Some(&folder))

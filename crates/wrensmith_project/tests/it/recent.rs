@@ -153,6 +153,25 @@ fn a_project_that_was_made_here_stays_so_after_it_opens_again() -> Outcome {
 }
 
 #[test]
+fn only_the_last_made_project_counts_when_an_older_one_opens() -> Outcome {
+    let place = Place::new()?;
+    let (first, last) = (place.project("first")?, place.project("last")?);
+    let now = Timestamp::UNIX_EPOCH;
+    place.file.made(&first, "first", "first", now)?;
+    place.file.made(&last, "last", "last", now)?;
+    place.open("first", 1)?;
+    let made = place.file.read()?.into_iter();
+    let made: Vec<_> = made
+        .map(|it| (it.name.into_raw(), it.is_made_here))
+        .collect();
+    assert_eq!(
+        made,
+        [("first".to_owned(), false), ("last".to_owned(), true)]
+    );
+    Ok(())
+}
+
+#[test]
 fn an_entry_that_makes_no_sense_is_left_out() -> Outcome {
     let place = Place::new()?;
     let text =
