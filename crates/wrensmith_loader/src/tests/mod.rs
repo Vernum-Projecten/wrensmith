@@ -8,6 +8,7 @@
     reason = "a failed assertion ends the test"
 )]
 
+mod follow;
 mod limits;
 mod models;
 mod random;

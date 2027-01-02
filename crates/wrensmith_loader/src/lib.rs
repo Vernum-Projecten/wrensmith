@@ -64,6 +64,7 @@
 mod build;
 mod compile;
 mod flat;
+mod follow;
 #[doc(hidden)]
 pub mod host;
 mod left_out;
@@ -101,6 +102,9 @@ impl Plugin for BsnPlugin {
                 (reload::follow_files, reload::await_missing)
                     .after(SceneSpawnerSystems::SceneSpawn),
             );
+        if std::env::var_os(follow::VARIABLE).is_some() {
+            follow::start(app);
+        }
     }
 
     fn finish(&self, app: &mut App) {

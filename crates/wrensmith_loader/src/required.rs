@@ -371,7 +371,7 @@ pub(crate) fn insert_with(
 
 /// Returns what a thing gets only because this component needs it.
 fn brings(world: &mut World, component: &ReflectComponent, thing: Entity) -> Vec<ComponentId> {
-    if !world.resource::<AssetServer>().watching_for_changes() {
+    if !crate::follow::follows(world) {
         return Vec::new();
     }
     let id = component.register_component(world);
