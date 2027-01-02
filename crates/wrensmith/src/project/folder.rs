@@ -16,6 +16,7 @@ use super::build::{AtWork, Why as NotStarted};
 use super::ended::Why;
 use super::{Project, Stage, ended, library};
 use crate::engine::Engine;
+use crate::language::Text;
 use crate::scenes::open::{LeftWork, send_typed};
 use crate::tasks::{EVERY, Look};
 use crate::{projects, tools};
@@ -90,10 +91,13 @@ impl Project {
         self.follows.gone
     }
 
-    /// Whether a scene has a tab here and waits until the app may look into the folder again. A panel that has no scene says
-    /// so then, because "No scene is open" is not true.
-    pub(crate) fn has_scenes_to_come(&self, cx: &App) -> bool {
-        (self.gone().is_some() || self.trusted().is_none()) && self.engine.read(cx).has_tabs()
+    /// Returns what a panel without a scene says when one has a tab here. "No scene is open" is not true then.
+    pub(crate) fn why_no_scene(&self, cx: &App) -> Option<Text> {
+        let engine = self.engine.read(cx);
+        if (self.gone().is_some() || self.trusted().is_none()) && engine.has_tabs() {
+            return Some(Text::new("scene_tree.waits_for_folder"));
+        }
+        (engine.lacks_its_scene(cx)).then(|| Text::new("scene_tree.waits_for_file"))
     }
 
     /// Looks at the folder now, and from now on for the answer that the person gave last.

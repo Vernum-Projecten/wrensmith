@@ -113,8 +113,8 @@ struct Inspector {
     /// The parts that are folded, and those that show all their values.
     folded: BTreeSet<String>,
     unfolded: BTreeSet<String>,
-    /// Whether the scenes of the tabs wait for the folder.
-    waits: bool,
+    /// What stands here when a scene has a tab and the app does not have it.
+    why_no_scene: Option<Text>,
     _changes: [Subscription; 5],
 }
 
@@ -139,7 +139,7 @@ impl Inspector {
             _changes: [
                 cx.observe(&unseen, |_, _, cx| cx.notify()),
                 cx.observe_self(Self::tell_typed),
-                cx.observe(&project, |this, _, cx| this.look_at_the_folder(cx)),
+                cx.observe(&project, |this, _, cx| this.look_for_a_reason(cx)),
                 cx.observe_in(&engine, window, |this, _, window, cx| this.look(window, cx)),
                 cx.observe_in(&scenes, window, |this, _, window, cx| this.look(window, cx)),
             ],
@@ -160,7 +160,7 @@ impl Inspector {
             colour_look: None,
             folded: BTreeSet::new(),
             unfolded: BTreeSet::new(),
-            waits: false,
+            why_no_scene: None,
         };
         this.look(window, cx);
         this

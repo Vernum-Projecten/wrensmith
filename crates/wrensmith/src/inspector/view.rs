@@ -85,11 +85,9 @@ impl Render for Inspector {
             .text_normal();
         let panel = self.with_commands(panel, cx);
         match &self.shows {
-            Shows::NoScene if self.waits => panel.child(div().p_3().child(muted(
-                "waits-for-folder",
-                Text::new("scene_tree.waits_for_folder"),
-                cx,
-            ))),
+            Shows::NoScene if let Some(why) = self.why_no_scene => {
+                panel.child(div().p_3().child(muted("why-no-scene", why, cx)))
+            }
             Shows::NoScene => panel.child(empty(
                 Text::new("inspector.no_scene.title"),
                 Text::new("inspector.no_scene.text"),

@@ -425,6 +425,73 @@ fn a_message_waits_until_the_dialog_is_gone(cx: &mut TestAppContext) {
     assert_eq!(open_topics(cx).len(), 2, "nothing got lost");
 }
 
+/// A person who works in another window reads it there.
+#[gpui_kit::test]
+fn a_message_goes_to_a_window_without_a_dialog(cx: &mut TestAppContext) {
+    let first = open(cx);
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let all = cx.windows();
+    let second = *all.iter().find(|window| **window != first).unwrap();
+    cx.update(|cx| show(message(Topic::Settings, Text::new("menu.view.light")), cx));
+    let shown = |cx: &mut TestAppContext| {
+        settle(cx);
+        [first, second].map(|window| has("close-message", window, cx))
+    };
+    assert_eq!(shown(cx), [false, true], "the newest one");
+    let ask = |window: AnyWindowHandle, cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            ask_to_delete("Mine", window, cx, |_, _| {});
+        })
+        .unwrap();
+    };
+    ask(second, cx);
+    assert_eq!(shown(cx), [true, false]);
+    ask(first, cx);
+    assert_eq!(shown(cx), [false, false]);
+    cx.update_window(first, |_, window, cx| {
+        window.render_frame(cx);
+        window.press("escape", cx);
+    })
+    .unwrap();
+    assert_eq!(shown(cx), [true, false]);
+}
+
+/// Two files can go to the trash one after the other while a dialog is open.
+#[gpui_kit::test]
+fn good_news_takes_no_place_of_a_failure_that_nobody_saw(cx: &mut TestAppContext) {
+    let window = open(cx);
+    let say = |kind, title, cx: &mut TestAppContext| {
+        let message = Message {
+            kind,
+            ..message(Topic::SceneFile, title)
+        };
+        cx.update(|cx| show(message, cx));
+        settle(cx);
+    };
+    cx.update_window(window, |_, window, cx| {
+        ask_to_delete("Mine", window, cx, |_, _| {});
+    })
+    .unwrap();
+    settle(cx);
+    let (failed, good) = (Text::new("menu.view.dark"), Text::new("menu.view.light"));
+    say(NotificationType::Error, failed, cx);
+    say(NotificationType::Info, good, cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.press("escape", cx);
+    })
+    .unwrap();
+    settle(cx);
+    assert_eq!(words_of(window, cx)[0], "Dark");
+    say(NotificationType::Info, good, cx);
+    assert_eq!(
+        words_of(window, cx)[0],
+        "Light",
+        "a person saw the other one"
+    );
+}
+
 /// The next message comes at the moment when the one before it closes.
 #[gpui_kit::test]
 fn a_second_press_does_not_close_the_next_message_unread(cx: &mut TestAppContext) {

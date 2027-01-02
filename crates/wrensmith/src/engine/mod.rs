@@ -314,6 +314,13 @@ impl Engine {
         !self.tabs.is_empty()
     }
 
+    /// Whether the scene of the last tab in front could not be read.
+    pub(crate) fn lacks_its_scene(&self, cx: &App) -> bool {
+        let front = self.front.as_ref();
+        let opened = front.and_then(|front| self.scenes.read(cx).get(front));
+        matches!(opened, Some(Opened::Refused(_) | Opened::TookTooLong))
+    }
+
     /// Returns the way to the engine, for questions about what is in the view.
     pub(crate) fn link(&self) -> Option<Arc<Link>> {
         match &self.stage {

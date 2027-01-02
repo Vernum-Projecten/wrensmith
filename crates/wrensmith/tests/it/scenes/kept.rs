@@ -39,9 +39,30 @@ fn a_scene_that_cannot_be_read_says_so_while_the_engine_starts(cx: &mut TestAppC
     wait_words("gone.bsn", cx);
     choose("mistake.bsn", window, cx);
     wait_words("in line 3 of its file: The file ends too early", cx);
+    let waits = |cx: &mut TestAppContext| {
+        act_with(
+            window,
+            "panel::Open",
+            serde_json::json!({ "tab": "scene" }),
+            cx,
+        );
+        wait_so("the words of the tree and the inspector", cx, |cx| {
+            let words = words(window, cx);
+            let says = |it: &&String| it.contains("when its file can be read again");
+            words.iter().filter(says).count() == 2
+        });
+    };
+    waits(cx);
+    act_with(
+        window,
+        "panel::Open",
+        serde_json::json!({ "tab": "scenes" }),
+        cx,
+    );
     fs::remove_file(folder.join("assets/gone.bsn")).unwrap();
     go_to("gone.bsn", window, cx);
     wait_words("Its file is gone", cx);
+    waits(cx);
     assert!(starts(&desk).len() <= 1, "no engine had to end for this");
 }
 
