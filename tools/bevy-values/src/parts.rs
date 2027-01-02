@@ -143,6 +143,9 @@ pub struct Part {
     /// The values that hardly anybody needs: path, our name and what it does.
     #[serde(default)]
     pub seldom: Vec<[String; 3]>,
+    /// The ranges that have to go up from 0 to 1.
+    #[serde(default)]
+    pub shares: Vec<String>,
 }
 
 /// What a part belongs on.
@@ -281,6 +284,7 @@ impl Parts {
                 out.push(format!("`app` says nothing: {ty}"));
             }
             let mut paths: Vec<_> = part.seldom.iter().map(|[path, ..]| path).collect();
+            paths.extend(&part.shares);
             for field in &part.first {
                 let (2 | 3, Some(path)) = (field.len(), field.first()) else {
                     out.push(format!(

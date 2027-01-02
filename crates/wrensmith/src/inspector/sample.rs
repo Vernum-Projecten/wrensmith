@@ -21,6 +21,8 @@ pub(super) const AIR: &str = "bevy_asset::handle::Handle<bevy_light::atmosphere:
 pub(super) const GARDEN: &str = "village::Garden";
 /// A part that is a choice itself.
 pub(super) const WEATHER: &str = "village::Weather";
+/// The same, and its two values have no names.
+pub(super) const SOIL: &str = "village::Soil";
 pub(super) const SHOWN: &str = "bevy_camera::visibility::Visibility";
 
 fn one(text: &str) -> ValueNow {
@@ -125,7 +127,14 @@ fn rain() -> ValueNow {
     }
 }
 
-fn types_of_choices() -> [(String, TypeInfo); 8] {
+fn deep(first: &str) -> ValueNow {
+    ValueNow::Choice {
+        name: "Deep".into(),
+        values: vec![one(first), one("1.0")],
+    }
+}
+
+fn types_of_choices() -> [(String, TypeInfo); 9] {
     let fields = |fields| ValueKind::Fields { fields };
     let optional = |of: &str| ValueKind::Optional { of: of.into() };
     let choice = |name: &str, fields| ChoiceInfo {
@@ -151,6 +160,10 @@ fn types_of_choices() -> [(String, TypeInfo); 8] {
         name: None,
         ..field("", "f32")
     };
+    let soil = vec![
+        choice("Bare", Vec::new()),
+        choice("Deep", vec![alone.clone(), alone.clone()]),
+    ];
     let weather = vec![choice("Dry", Vec::new()), choice("Rain", vec![alone])];
     let range = ValueKind::Range {
         of: "f32".into(),
@@ -168,6 +181,11 @@ fn types_of_choices() -> [(String, TypeInfo); 8] {
         kind("core::time::Duration", ValueKind::Time, None),
         kind("core::ops::range::Range<f32>", range, None),
         kind(GARDEN, fields(of_garden), None),
+        kind(
+            SOIL,
+            ValueKind::Choices { choices: soil },
+            Some(deep("0.5")),
+        ),
         kind(
             WEATHER,
             ValueKind::Choices { choices: weather },
@@ -325,6 +343,7 @@ pub(super) fn garden(number: u64) -> (ThingContent, ThingValues) {
     let texts = [
         ("#Inn", "#Inn".to_owned()),
         (GARDEN, format!("{GARDEN} {{ {pond}, {gate} }}")),
+        (SOIL, format!("{SOIL}::Deep(2.0, 1.0)")),
         (WEATHER, format!("{WEATHER}::Rain(0.5)")),
     ];
     content.parts = texts
@@ -333,7 +352,11 @@ pub(super) fn garden(number: u64) -> (ThingContent, ThingValues) {
             text: text.into(),
         })
         .into();
-    let now = [(GARDEN, values_of_garden()), (WEATHER, rain())];
+    let now = [
+        (GARDEN, values_of_garden()),
+        (SOIL, deep("2.0")),
+        (WEATHER, rain()),
+    ];
     values.parts = now
         .map(|(name, value)| PartNow {
             name: name.into(),

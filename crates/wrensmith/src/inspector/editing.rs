@@ -299,10 +299,12 @@ impl Inspector {
         let Some(row) = self.row(key) else {
             return Ok(None);
         };
-        let for_file = |one: &OneNumber| {
-            let typed = texts::plain(&typed, row.unit.as_deref()).unwrap_or_default();
+        let read = |typed: &str, one: &OneNumber| {
+            let typed = texts::plain(typed, row.unit.as_deref()).unwrap_or_default();
             texts::number_for_file(&typed, one.number, of_one(row), &one.limits)
-                .map(|text| (is_live || text != one.text).then_some(text))
+        };
+        let for_file = |one: &OneNumber| {
+            read(&typed, one).map(|text| (is_live || text != one.text).then_some(text))
         };
         let (way, value) = match &row.field {
             Field::Number(one) => (key.way.clone(), for_file(one)?),
@@ -317,20 +319,21 @@ impl Inspector {
                 };
                 (inside, for_file(one)?)
             }
-            Field::Range(ends, with_end) => {
-                let Some(one) = ends.get(key.at) else {
-                    return Ok(None);
-                };
-                let value = for_file(one)?.map(|new| {
-                    let [from, to] = ends.each_ref().map(|end| end.text.as_str());
-                    let (from, to) = match key.at {
-                        0 => (new.as_str(), to),
-                        _ => (from, new.as_str()),
-                    };
-                    let sign = if *with_end { "..=" } else { ".." };
-                    format!("{from}{sign}{to}")
-                });
-                (key.way.clone(), value)
+            Field::Range(ends) => {
+                let mut new = Vec::new();
+                for (at, one) in ends.numbers.iter().enumerate() {
+                    let beside = Key { at, ..key.clone() };
+                    // The other end can be on its way, and then only its field has it.
+                    let shown = self.editors.get(&beside).and_then(|editor| editor.line(cx));
+                    let shown = shown.filter(|shown| *shown != number(one, row));
+                    new.push(shown.map_or_else(|| Ok(one.text.clone()), |it| read(&it, one))?);
+                }
+                if ends.is_share && !texts::is_share(&new) {
+                    return Err(NoValue::Share);
+                }
+                let is_new = is_live || new.iter().ne(ends.numbers.iter().map(|one| &one.text));
+                let sign = if ends.with_end { "..=" } else { ".." };
+                (key.way.clone(), is_new.then(|| new.join(sign)))
             }
             Field::Turn(before) => {
                 let mut degrees = self.exact_degrees(before);
@@ -467,6 +470,9 @@ impl Inspector {
             return self.choose(key, &start, window, cx);
         }
         let way = row.whole_way().to_owned();
+        if let Some(start) = row.start.clone() {
+            return self.set(&Key { way, ..key.clone() }, start, window, cx);
+        }
         let reset = |thing| SceneEdit::ResetValue {
             things: vec![thing],
             part: key.part.as_str().into(),
@@ -585,7 +591,7 @@ impl Inspector {
                 Now::Choice(names.collect(), now.clone())
             }
             Field::Colour(colour) => Now::Colour(*colour),
-            Field::Range(ends, _) => Now::Line(number(ends.get(key.at)?, row)),
+            Field::Range(ends) => Now::Line(number(ends.numbers.get(key.at)?, row)),
             Field::Heading | Field::NotSet | Field::Switch(_) | Field::Locked { .. } => {
                 return None;
             }

@@ -1395,6 +1395,7 @@ inspector:
     no_colour: "This has to be the code of a colour, such as #FF8800."
     no_number: "This has to be a number, such as 1.5."
     no_whole_number: "This has to be a whole number, such as 3."
+    no_share: "Both numbers have to be from 0 to 1, with the smaller one first."
   # Why a person can read a value and not change it.
   air_of_earth: "Of the earth"
   locked:

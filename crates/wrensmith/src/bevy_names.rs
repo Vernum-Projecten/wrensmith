@@ -101,6 +101,9 @@ pub(crate) struct PartName {
     /// The values that hardly anybody needs: the way to it, our name, and what it does.
     #[serde(default)]
     seldom: Vec<[String; 3]>,
+    /// The ranges that have to go up from 0 to 1.
+    #[serde(default)]
+    shares: Vec<String>,
 }
 
 /// What we say about one value.
@@ -228,6 +231,11 @@ impl PartName {
             _ => None,
         });
         found.take(1).next()
+    }
+
+    /// Whether Bevy stops when this range goes down or leaves 0 to 1.
+    pub(crate) fn is_share(&self, way: &str) -> bool {
+        self.shares.iter().any(|known| known == way)
     }
 
     /// Returns our name for a value that hardly anybody needs, and what it does.

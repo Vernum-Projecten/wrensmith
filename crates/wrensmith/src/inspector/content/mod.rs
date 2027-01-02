@@ -92,6 +92,9 @@ pub(super) struct Row {
     pub(super) file: Option<String>,
     /// The switch of a value that can be missing.
     pub(super) optional: Option<Optional>,
+    /// What it starts with, as a scene file writes it. Only where a file cannot leave the value out: one without a
+    /// name in a choice, or one of several without a name.
+    pub(super) start: Option<String>,
     /// Whether the file has another value than the one that it starts with.
     pub(super) is_changed: bool,
 }
@@ -112,8 +115,7 @@ pub(super) enum Field {
     /// An optional value that is missing.
     NotSet,
     Number(OneNumber),
-    /// From one number to another, and whether the last one belongs to it.
-    Range([OneNumber; 2], bool),
+    Range(Ends),
     /// Numbers beside each other, such as X, Y and Z.
     Numbers(Vec<(String, OneNumber)>),
     /// x, y, z and w of a rotation, as the file writes them.
@@ -144,6 +146,16 @@ impl Row {
     fn is_kind(&self) -> bool {
         self.way.is_empty() && matches!(self.field, Field::Choice { .. })
     }
+}
+
+/// From one number to another.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Ends {
+    pub(super) numbers: [OneNumber; 2],
+    /// Whether the last one belongs to it.
+    pub(super) with_end: bool,
+    /// Whether Bevy stops when it goes down or leaves 0 to 1.
+    pub(super) is_share: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -332,6 +344,7 @@ fn parts_of_file(thing: &ThingContent) -> Vec<Part> {
             depth: 0,
             file: None,
             optional: None,
+            start: None,
             field: Field::Locked {
                 shown: Shown::Words(text),
                 why: Why::NoEngine,
@@ -400,6 +413,9 @@ fn in_order(all: Vec<Row>, name: Option<&PartName>) -> (Vec<Row>, Vec<Row>) {
     // The values of a part that is a choice stand below it.
     let least = usize::from(all.first().is_some_and(Row::is_kind));
     for mut row in all {
+        if let Field::Range(ends) = &mut row.field {
+            ends.is_share = name.is_share(&row.known);
+        }
         if row.is_kind() {
             first.push((0, row));
         } else if let Some((at, known)) = name.value(&row.known) {

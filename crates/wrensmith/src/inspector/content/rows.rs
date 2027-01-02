@@ -8,8 +8,8 @@ use wrensmith_bsn::Fields;
 use wrensmith_link::message::{ChoiceInfo, FieldInfo, SceneText, ValueKind, ValueLimits, ValueNow};
 
 use super::{
-    AIR, COLOUR, DEEPEST, Field, OneNumber, Optional, Row, Shown, TURN, Types, Why,
-    beside_each_other, colour, is_written, locked, names, one_number, raw, starts, turn,
+    AIR, COLOUR, DEEPEST, Ends, Field, OneNumber, Optional, Row, Shown, TURN, Types, Why, Written,
+    beside_each_other, colour, is_written, locked, names, one_number, raw, starts, turn, written,
 };
 use crate::inspector::texts::{self, Number};
 use crate::language::Text;
@@ -67,6 +67,16 @@ impl Rows<'_> {
                 }
                 return;
             }
+            // Its values would be missing without a word.
+            (Some(ValueKind::Choices { choices }), ValueNow::Choice { values, .. })
+                if what.kind != COLOUR
+                    && !values.is_empty()
+                    && choices.iter().any(|choice| !choice.fields.is_empty()) =>
+            {
+                let row = self.row(place, what, locked(now, Why::NoField));
+                self.all.push(row);
+                return;
+            }
             _ => {}
         }
         if let (Some(ValueKind::Fields { fields }), ValueNow::Fields(values)) = (kind, now)
@@ -107,6 +117,17 @@ impl Rows<'_> {
         else {
             return false;
         };
+        // A file can also have the value without `Some` around it.
+        let written = self.written.and_then(|fields| written(fields, &place.way));
+        let has_some = written.is_none_or(|value| match &value.kind {
+            Written::Type { path, .. } => path.type_path().rsplit("::").next() == Some("Some"),
+            _ => false,
+        });
+        let way = if has_some {
+            inside(&place.way, "0")
+        } else {
+            place.way.clone()
+        };
         let at = self.all.len();
         let only = match start {
             Some(ValueNow::Choice { values, .. }) => values.first(),
@@ -116,7 +137,7 @@ impl Rows<'_> {
         match values {
             [value] => self.add(
                 &Place {
-                    way: inside(&place.way, "0"),
+                    way,
                     known: place.known.clone(),
                     label: place.label.clone(),
                     depth: place.depth,
@@ -210,7 +231,11 @@ impl Rows<'_> {
                 limits: &field.limits,
                 help: field.help.as_ref(),
             };
+            let row = self.all.len();
             self.add(&below, &of, value, starts.get(at));
+            if field.name.is_none() {
+                self.cannot_be_left_out(row, &below.way, of.kind, starts.get(at));
+            }
         }
     }
 
@@ -240,6 +265,7 @@ impl Rows<'_> {
             depth: place.depth,
             file: None,
             optional: None,
+            start: None,
             field,
             is_changed: false,
         }
@@ -279,7 +305,18 @@ impl Rows<'_> {
                 limits: &field.limits,
                 help: field.help.as_ref().or(what.help.filter(|_| is_wrapper)),
             };
+            let row = self.all.len();
             self.add(&inside, &of, value, starts.get(at));
+            if field.name.is_none() && fields.len() > 1 {
+                self.cannot_be_left_out(row, &inside.way, of.kind, starts.get(at));
+            }
+        }
+    }
+
+    /// Notes what a value starts with that the file cannot leave out, when it got a field of its own.
+    fn cannot_be_left_out(&mut self, row: usize, way: &str, kind: &str, start: Option<&ValueNow>) {
+        if let Some(row) = self.all.get_mut(row).filter(|row| row.whole_way() == way) {
+            row.start = start.and_then(|start| starts::as_written(self.types, kind, start));
         }
     }
 
@@ -333,7 +370,13 @@ impl Rows<'_> {
                     .map_or(&ValueKind::Fraction, |it| &it.kind);
                 let ends = texts::ends_of(text.as_str());
                 let ends = ends.map(|ends| ends.map(|text| one_number(&of, kind, &text.into())));
-                ends.map(|ends| Field::Range(ends, *with_end))
+                ends.map(|numbers| {
+                    Field::Range(Ends {
+                        numbers,
+                        with_end: *with_end,
+                        is_share: false,
+                    })
+                })
             }
             (ValueKind::Choices { choices }, ValueNow::Choice { name, .. }) => {
                 let name = name.as_str();

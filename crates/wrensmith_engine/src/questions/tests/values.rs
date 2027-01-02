@@ -3,6 +3,7 @@
 
 //! What the inspector asks about a thing in the view.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use bevy::app::Update;
@@ -19,8 +20,8 @@ use bevy::sprite::Sprite;
 use bevy::transform::components::Transform;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    CompleteValues, PartFrom, PartNow, ReadValues, Refusal, SceneText, ThingNumber, ThingValues,
-    ValueInside, ValueNow, WhyLeftOut,
+    CompleteValues, DescribeTypes, PartFrom, PartNow, ReadValues, Refusal, SceneText, ThingNumber,
+    ThingValues, TypeInfo, ValueInside, ValueKind, ValueNow, WhyLeftOut,
 };
 use wrensmith_scene::{Author, Command, Done, Edit, FoundValues, ThingId};
 
@@ -411,5 +412,105 @@ fn what_our_list_lets_a_choice_begin_with_fits() -> Outcome {
         tried += 1;
     }
     assert!(tried > 15);
+    Ok(())
+}
+
+/// Each value without a name in a choice that a part starts with: the way to it, and what it is.
+fn without_names(
+    types: &BTreeMap<String, TypeInfo>,
+    kind: &str,
+    start: &ValueNow,
+    way: &[String],
+) -> Vec<(String, String)> {
+    let below = |step: String, of: &str, value: &ValueNow| {
+        let way = [way, &[step]].concat();
+        match value {
+            ValueNow::One(text) => (way.join("."), text.as_str().to_owned(), Vec::new()),
+            _ => (
+                String::new(),
+                String::new(),
+                without_names(types, of, value, &way),
+            ),
+        }
+    };
+    let mut found = Vec::new();
+    match (types.get(kind).map(|info| &info.kind), start) {
+        (Some(ValueKind::Fields { fields }), ValueNow::Fields(values)) => {
+            for (at, (field, value)) in fields.iter().zip(values).enumerate() {
+                let name = field.name.as_ref().map(|name| name.as_str().to_owned());
+                let step = name.unwrap_or_else(|| at.to_string());
+                found.extend(below(step, field.of.as_str(), value).2);
+            }
+        }
+        (Some(ValueKind::Choices { choices }), ValueNow::Choice { name, values }) => {
+            let choice = choices.iter().find(|choice| choice.name == *name);
+            let fields = choice.map_or(&[][..], |choice| &choice.fields);
+            for (at, (field, value)) in fields.iter().zip(values).enumerate() {
+                let name = field.name.as_ref().map(|name| name.as_str().to_owned());
+                let has_name = name.is_some();
+                let step = name.unwrap_or_else(|| at.to_string());
+                let (way, text, inside) = below(step, field.of.as_str(), value);
+                found.extend(inside);
+                if !has_name && !text.is_empty() {
+                    found.push((way, text));
+                }
+            }
+        }
+        _ => {}
+    }
+    found
+}
+
+/// The button of the inspector writes the start value there, because a choice without it is none that Bevy reads.
+#[test]
+fn every_choice_of_our_list_goes_back_to_its_start() -> Outcome {
+    let list = include_str!("../../../../../data/bevy/parts.toml");
+    let parts = list.lines().filter_map(|line| {
+        let name = line.strip_prefix("[part.\"")?;
+        name.strip_suffix("\"]")
+    });
+    let parts: Vec<&str> = parts.collect();
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let types = parts.iter().map(|part| (*part).into()).collect();
+    let types = desk.ask(DescribeTypes { types })?.types;
+    let types: BTreeMap<String, TypeInfo> = types
+        .into_iter()
+        .map(|info| (info.name.as_str().to_owned(), info))
+        .collect();
+    let mut tried = Vec::new();
+    for part in parts {
+        let Some(start) = types.get(part).and_then(|info| info.start.as_ref()) else {
+            continue;
+        };
+        for (way, text) in without_names(&types, part, start, &[]) {
+            let other = match text.parse::<f64>() {
+                Ok(number) => format!("{:?}", number + 1.0),
+                Err(_) => text.clone(),
+            };
+            // A part that is a choice itself has to stand there with its values.
+            let base = match start {
+                ValueNow::Choice { name, .. } => format!("{part}::{}({text})", name.as_str()),
+                _ => part.to_owned(),
+            };
+            let mut held = Held::new(&format!("#Thing {base}\n"))?;
+            held.show(&mut desk)?;
+            for value in [&other, &text] {
+                let refused = edit(&mut desk, &mut held, set(part, &way, value))?;
+                assert_eq!(refused, None, "{part} {way} {value}");
+                let values = read(&mut desk, &held, 1)?;
+                assert_eq!(values.misfits, [], "{part} {way} {value}");
+                assert_eq!(values.left_out, [], "{part} {way} {value}");
+            }
+            tried.push(format!("{part} {way}"));
+        }
+    }
+    for known in [
+        "bevy_camera::components::Camera3d depth_load_op.0",
+        "bevy_text::text::TextFont font_size.0",
+        "bevy_text::text::LetterSpacing 0",
+    ] {
+        assert!(tried.iter().any(|it| it == known), "{known}: {tried:?}");
+    }
     Ok(())
 }

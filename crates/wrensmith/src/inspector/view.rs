@@ -379,7 +379,7 @@ impl Inspector {
         } else {
             row.part.as_str()
         };
-        let id = ElementId::from(SharedString::from(format!("value-{}{of}", row.way)));
+        let id = ElementId::from(SharedString::from(format!("value-{}{of}", row.whole_way())));
         // A part that is one value itself has no name of its own for that.
         let name = if row.label.is_empty() {
             foreign(&part.title)

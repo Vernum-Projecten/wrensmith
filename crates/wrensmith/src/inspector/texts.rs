@@ -54,6 +54,7 @@ pub(super) enum NoValue {
     Number,
     WholeNumber,
     Colour,
+    Share,
 }
 
 impl NoValue {
@@ -61,6 +62,7 @@ impl NoValue {
         match self {
             Self::Colour => Text::new("inspector.refused.no_colour"),
             Self::Number => Text::new("inspector.refused.no_number"),
+            Self::Share => Text::new("inspector.refused.no_share"),
             Self::WholeNumber => Text::new("inspector.refused.no_whole_number"),
         }
     }
@@ -153,6 +155,12 @@ pub(super) fn number_for_file(
     };
     let text = written(fraction, number).ok_or(NoValue::Number)?;
     Ok(text)
+}
+
+/// Whether the ends of a range go up, and stay from 0 to 1.
+pub(super) fn is_share(ends: &[String]) -> bool {
+    let all: Vec<f64> = ends.iter().filter_map(|end| read_number(end)).collect();
+    all.is_sorted() && all.iter().all(|end| (0. ..=1.).contains(end))
 }
 
 /// What is smaller than this is left over from arithmetic, such as the -4.371139e-8 of a rotation.

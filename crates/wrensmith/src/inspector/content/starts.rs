@@ -21,6 +21,11 @@ pub(super) fn of_type(types: &Types, kind: &str) -> Option<String> {
     type_at(types, kind, 0)
 }
 
+/// Writes the start value of a type as the engine told it.
+pub(super) fn as_written(types: &Types, kind: &str, start: &ValueNow) -> Option<String> {
+    text_of(types, kind, start, 0)
+}
+
 fn choice_at(types: &Types, kind: &str, choice: &ChoiceInfo, depth: usize) -> Option<String> {
     let name = format!("{kind}::{}", choice.name.as_str());
     if let Some(ours) = names::start_of(&name) {
