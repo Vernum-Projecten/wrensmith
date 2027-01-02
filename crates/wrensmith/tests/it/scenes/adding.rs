@@ -72,7 +72,8 @@ fn a_shape_comes_on_top_of_what_stands_there_and_a_lamp_does_not(cx: &mut TestAp
     }
 }
 
-/// Right-clicks in the view, and does what the item of the menu does. The menu belongs to the system on a Mac.
+/// Right-clicks in the view, and chooses "Add something…". On a Mac the menu belongs to the system, so there the test does
+/// what the item does.
 fn add_at(down: f32, window: AnyWindowHandle, cx: &mut TestAppContext) {
     let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
     let at = view.origin + point(px(300.), px(down));
@@ -82,11 +83,21 @@ fn add_at(down: f32, window: AnyWindowHandle, cx: &mut TestAppContext) {
     person.simulate_mouse_down(at, MouseButton::Right, none);
     person.simulate_mouse_up(at, MouseButton::Right, none);
     cx.run_until_parked();
-    cx.update_window(window, |_, window, cx| {
-        let add = cx.build_action("scene::AddHere", None).unwrap();
-        window.dispatch_action(add, cx);
-    })
-    .unwrap();
+    if cfg!(target_os = "macos") {
+        cx.update_window(window, |_, window, cx| {
+            let add = cx.build_action("scene::AddHere", None).unwrap();
+            window.dispatch_action(add, cx);
+        })
+        .unwrap();
+    } else {
+        let item = look(window, cx, |window| {
+            let items = window.find_all_by_role(Role::MenuItem);
+            let mut items = items.iter();
+            let add = items.find(|it| it.label() == Some("Add something…"));
+            add.map(|it| it.bounds().center())
+        });
+        click_at(window, item.flatten().unwrap(), cx);
+    }
     wait_id("add", cx);
 }
 

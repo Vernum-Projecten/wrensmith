@@ -48,7 +48,8 @@ fn in_menu(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<(String, boo
             let name = it.label().unwrap_or_default().to_owned();
             (name, it.disabled() != Some(true))
         });
-        items.collect()
+        // On Windows and Linux the bar at the top of the window has items too, and they come first.
+        items.skip_while(|(name, _)| name != "Remove").collect()
     });
     items.unwrap_or_default()
 }
