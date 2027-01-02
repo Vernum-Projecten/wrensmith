@@ -6,13 +6,14 @@
 use std::sync::Arc;
 
 use wrensmith_link::message::{
-    CopyThings, EditScene, GoToStep, GroupThings, ListSteps, ListThings, PlaceThings, ReadThing,
-    ReadTree, Reason, ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneCommand,
-    SceneEdit, Text, ThingHolder, ThingNumber, ThingPlace, Undo, UngroupThings,
+    CopyThings, EditScene, GoToStep, GroupThings, HandleSpace, ListSteps, ListThings, MoveThings,
+    PlaceThings, Position, ReadThing, ReadTree, Reason, ReasonCode, Redo, Refusal, SceneAuthor,
+    SceneChanges, SceneCommand, SceneEdit, SceneEdited, Text, ThingHolder, ThingMove, ThingNumber,
+    ThingPlace, Undo, UngroupThings,
 };
 
 use super::engine::{FakeEngine, Manner};
-use super::{App, Outcome, Place, scene};
+use super::{App, Outcome, Place, command, scene};
 use crate::DeskError;
 use crate::read::parse;
 
@@ -166,6 +167,116 @@ fn an_agent_edits_as_one_step_and_everybody_hears_of_it() -> Outcome {
         step,
     })?;
     assert!(app.text().contains("#Tree"));
+    Ok(())
+}
+
+/// Every kind of edit that there is, with the things of [`TEXT`].
+fn all_edits(house: ThingNumber, door: ThingNumber, sun: ThingNumber) -> Vec<SceneEdit> {
+    let size = || "village::Size".into();
+    vec![
+        SceneEdit::Add {
+            place: ThingPlace::After(door),
+            things: "#Tree".into(),
+        },
+        SceneEdit::Paste {
+            place: ThingPlace::LastIn(ThingHolder::Top),
+            things: "#Gate village::Size(2)".into(),
+        },
+        SceneEdit::Remove {
+            things: vec![house],
+        },
+        SceneEdit::Duplicate {
+            things: vec![house, sun],
+        },
+        SceneEdit::Rename {
+            thing: door,
+            name: Some("Gate".into()),
+        },
+        SceneEdit::Move {
+            things: vec![sun],
+            place: ThingPlace::Before(house),
+        },
+        SceneEdit::SetValue {
+            things: vec![door],
+            part: size(),
+            field: "0".into(),
+            value: "7".into(),
+        },
+        SceneEdit::ResetValue {
+            things: vec![door],
+            part: size(),
+            field: "0".into(),
+        },
+        SceneEdit::AddPart {
+            things: vec![door, sun],
+            part: "village::Colour(3)".into(),
+        },
+        SceneEdit::RemovePart {
+            things: vec![door],
+            part: size(),
+        },
+        SceneEdit::ReplacePart {
+            things: vec![door],
+            part: size(),
+            new: "village::Width(4)".into(),
+        },
+    ]
+}
+
+/// Whoever did it, and whoever takes it back, every byte of the scene is as it was.
+#[test]
+fn every_edit_of_a_person_and_an_agent_can_be_undone_and_done_again() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let [house, door, sun] = [0, 1, 3].map(|at| all[at].info.thing);
+    let person = (app.project.clone(), SceneAuthor::Person);
+    let agent = SceneAuthor::Agent {
+        tool: Text::new("claude")?,
+        task: Text::new("a garden")?,
+    };
+    let agent = (app.project.for_agent(), agent);
+    let check = |what: &str, edited: Result<SceneEdited, DeskError>| -> Outcome {
+        let edited = edited.map_err(|error| format!("{what}: {error:?}"))?;
+        let after = app.text();
+        assert!(edited.step.is_some() && after != TEXT, "{what}");
+        for (project, _) in [&person, &agent] {
+            project.ask(Undo { scene: scene() }).wait()?;
+            assert_eq!(app.text(), TEXT, "{what}");
+            project.ask(Redo { scene: scene() }).wait()?;
+            assert_eq!(app.text(), after, "{what}");
+        }
+        app.ask(Undo { scene: scene() })?;
+        assert_eq!(app.text(), TEXT, "{what}");
+        Ok(())
+    };
+    for (project, author) in [&person, &agent] {
+        for edit in all_edits(house, door, sun) {
+            let what = format!("{edit:?} by {author:?}");
+            let mut question = command(scene(), vec![edit]);
+            question.command.author = author.clone();
+            check(&what, project.ask(question).wait())?;
+        }
+        let moves = MoveThings {
+            scene: scene(),
+            things: vec![sun],
+            by: ThingMove::Move(Position::new(1.0, 0.0, 0.0).ok_or("a way")?),
+            space: HandleSpace::World,
+            author: author.clone(),
+            gesture: None,
+        };
+        check("a move in the view", project.ask(moves).wait())?;
+        let places = PlaceThings {
+            scene: scene(),
+            things: vec![sun],
+            place: ThingPlace::LastIn(children(house)),
+            author: author.clone(),
+        };
+        check("a move in the tree", project.ask(places).wait())?;
+    }
     Ok(())
 }
 

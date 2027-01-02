@@ -4,19 +4,21 @@
 //! Disks of other kinds, which the tests make. That needs the rights of an administrator on Linux and
 //! Windows, so only `cargo nextest run -p wrensmith_project --run-ignored only disks` runs them.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{ErrorKind, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
 use wrensmith_project::trust::FolderMark;
 use wrensmith_project::trust::{Trust, TrustEnded, TrustFile, TrustedProject};
 use wrensmith_project::{
-    Access, Build, Folders, ProjectRoot, move_folder, move_to_free_place, save, swap,
+    Access, Build, Folders, ProjectRoot, SaveError, move_folder, move_to_free_place,
+    save_in_project, swap,
 };
 use wrensmith_test_disks::{Disk, Kind, copy_whole};
 
+use crate::saving::names;
 use crate::trust::place::{GAME, question};
 use crate::{Outcome, write};
 
@@ -69,35 +71,50 @@ fn no_file_is_lost_on_any_kind_of_disk() -> Outcome {
     Ok(())
 }
 
-/// The scene of a person stays as it was, and saving works again when there is room.
+/// Writes until nothing more fits, in ever smaller pieces.
+fn fill(file: &Path) -> Outcome {
+    let mut file = File::create(file)?;
+    for size in [256 * 1024, 4096, 1] {
+        let piece = vec![7; size];
+        loop {
+            match file.write_all(&piece).and_then(|()| file.sync_all()) {
+                Ok(()) => {}
+                Err(error) if error.kind() == ErrorKind::StorageFull => break,
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Scenes are saved this way. The person makes room, and the same save works.
 #[test]
 #[ignore = "it makes disks"]
-fn a_full_disk_leaves_the_old_file_whole() -> Outcome {
+fn a_full_disk_leaves_the_old_file_whole_on_any_kind_of_disk() -> Outcome {
     for kind in all_kinds() {
         let (disk, _around) = make(kind)?;
-        let (scene, full) = (disk.at.join("island.bsn"), disk.at.join("full"));
-        let (old, new) = ("#Old\n".repeat(1_000), "#New\n".repeat(100_000));
-        save(&scene, old.as_bytes(), Access::LikeOtherFiles)?;
-        let mut file = fs::File::create(&full)?;
-        let error = loop {
-            if let Err(error) = file
-                .write_all(&[7; 8 * 1024])
-                .and_then(|()| file.sync_all())
-            {
-                break error;
-            }
+        let game = disk.at.join("game");
+        let old = "#Old\n".repeat(100_000);
+        write(&game.join("a.bsn"), &old)?;
+        let place = ProjectRoot::open(&game)?.resolve("a.bsn")?;
+        let new = "#New\n".repeat(200_000);
+        let save = || {
+            let look = || Ok::<_, SaveError>(true);
+            save_in_project(&place, new.as_bytes(), Access::LikeOtherFiles, look)
         };
-        assert_eq!(error.kind(), ErrorKind::StorageFull, "{kind:?}");
-        let saved = save(&scene, new.as_bytes(), Access::LikeOtherFiles);
-        assert!(saved.is_err(), "{kind:?}");
-        assert_eq!(fs::read_to_string(&scene)?, old, "{kind:?}");
-        let left = fs::read_dir(&disk.at)?.filter_map(Result::ok);
-        let left = left.filter(|it| it.file_name().to_string_lossy().contains("island"));
-        assert_eq!(left.count(), 1, "{kind:?}: no half file stays");
-        drop(file);
-        fs::remove_file(&full)?;
-        save(&scene, new.as_bytes(), Access::LikeOtherFiles)?;
-        assert_eq!(fs::read_to_string(&scene)?, new, "{kind:?}");
+        let filler = disk.at.join("filler");
+        fill(&filler)?;
+        let before = names(&game)?;
+        let refused = save();
+        let Err(SaveError::Write { source, .. }) = &refused else {
+            return Err(format!("{kind:?}: {refused:?}").into());
+        };
+        assert_eq!(source.kind(), ErrorKind::StorageFull, "{kind:?}");
+        assert_eq!(fs::read_to_string(game.join("a.bsn"))?, old, "{kind:?}");
+        assert_eq!(names(&game)?, before, "{kind:?}");
+        fs::remove_file(&filler)?;
+        save()?;
+        assert_eq!(fs::read_to_string(game.join("a.bsn"))?, new, "{kind:?}");
     }
     Ok(())
 }
