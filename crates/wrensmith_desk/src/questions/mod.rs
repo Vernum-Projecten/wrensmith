@@ -3,6 +3,7 @@
 
 //! What the app and agents ask, answered once and in the order of asking.
 
+mod circles;
 mod edits;
 mod inside;
 mod looks;
@@ -11,6 +12,7 @@ mod reading;
 mod sky;
 mod words;
 
+pub(crate) use circles::Circles;
 #[cfg(test)]
 pub(crate) use edits::travel;
 pub(crate) use words::refused;
@@ -453,7 +455,7 @@ impl Room {
             let (uses, into) = (Uses::new(project.clone(), &self.scenes), scene.clone());
             let check = move || {
                 sky::check(&project, &pictures)?;
-                uses.check(into, &new)
+                uses.check(&into, &new)
             };
             let reading = Reading::start((scene, command), reply, &self.bell, check);
             reading.map(|reading| Answering::BringScenes(Box::new(reading)))
@@ -506,6 +508,7 @@ impl Room {
             return false;
         };
         self.forget_changes(scene);
+        self.circles.closed(scene);
         self.disk.closed(&closed);
         self.view.close(scene);
         true
@@ -529,6 +532,7 @@ impl Room {
             return reply.refuse(Refusal::NoProject);
         };
         if self.scenes.put_in_front(&question.scene) {
+            self.circles.opened(&question.scene);
             self.view.show(&question.scene);
             return reply.give(self.loaded(&question.scene));
         }
@@ -576,6 +580,7 @@ impl Room {
             file: SceneFile::Known,
             saved_at: read.saved_at,
         });
+        self.circles.opened(path);
         self.view.show(path);
         self.tell_changes(path, SceneChanges::everything());
         for trouble in read.troubles {

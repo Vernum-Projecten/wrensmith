@@ -238,6 +238,7 @@ impl Engine {
             }
             News::Event(Event::OtherScenesRead { .. }) => {
                 self.other_scenes_read = self.other_scenes_read.saturating_add(1);
+                self.scenes.read(cx).other_scenes_changed();
             }
             News::Silent => running.is_silent = true,
             News::Answering => running.is_silent = false,

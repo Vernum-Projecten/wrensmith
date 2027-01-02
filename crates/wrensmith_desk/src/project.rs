@@ -180,6 +180,12 @@ impl Project {
         self.desk.send(Message::LetGo(self.number, press));
     }
 
+    /// Says that another program can have changed scenes that are not open. The desk then looks again whether an open one
+    /// is inside itself through them, and its news says so.
+    pub fn other_scenes_changed(&self) {
+        self.desk.send(Message::OtherScenesChanged(self.number));
+    }
+
     fn send(&self, wish: Wish) {
         self.desk.order(Some(self.number), self.asker, wish);
     }

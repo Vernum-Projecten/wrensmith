@@ -245,7 +245,7 @@ fn tell(change: Change, went: Result<(), SharedString>, cx: &mut App) {
     }
 }
 
-fn edit_of(scene: PathInProject, edit: SceneEdit) -> EditScene {
+pub(super) fn edit_of(scene: PathInProject, edit: SceneEdit) -> EditScene {
     EditScene {
         scene,
         command: SceneCommand {

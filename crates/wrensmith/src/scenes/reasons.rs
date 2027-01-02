@@ -11,13 +11,18 @@ use wrensmith_desk::DeskError;
 use wrensmith_link::message::{self, Reason, ReasonCode, Refusal};
 use wrensmith_project::Foreign;
 
+use super::circle;
 use crate::engine::Problem;
 use crate::language::Text;
 use crate::messages::{self, Message, Topic};
 
 /// Says a problem in plain words.
 pub(crate) fn told(problem: &Problem) -> SharedString {
-    words(problem.reason.as_ref(), &problem.text).into()
+    let reason = problem.reason.as_ref();
+    if let Some(reason) = reason.filter(|it| it.code == ReasonCode::ScenesInCircle) {
+        return circle::words(reason, problem.file.as_ref());
+    }
+    words(reason, &problem.text).into()
 }
 
 /// Returns the path of a file that has no place in the project, as the scene has it.

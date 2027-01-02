@@ -20,6 +20,7 @@
 
 pub(crate) mod add;
 mod card;
+mod circle;
 pub(crate) mod commands;
 mod gone;
 pub(crate) mod hidden;

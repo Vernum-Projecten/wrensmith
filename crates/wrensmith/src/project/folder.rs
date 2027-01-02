@@ -48,6 +48,8 @@ pub(crate) fn look_again_with<V: 'static>(
             look.at_once();
         }
         project.update(cx, Project::look_at_the_library);
+        let scenes = project.read(cx).engine().read(cx).scenes();
+        scenes.read(cx).other_scenes_changed();
         library::renew_menus(cx);
     })
 }

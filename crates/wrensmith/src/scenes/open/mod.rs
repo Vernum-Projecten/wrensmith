@@ -758,6 +758,13 @@ impl OpenScenes {
         .detach();
     }
 
+    /// Says that another program can have changed scenes that are not open.
+    pub(crate) fn other_scenes_changed(&self) {
+        if let Some(project) = self.held.as_ref().and_then(|held| held.project.as_ref()) {
+            project.other_scenes_changed();
+        }
+    }
+
     /// Returns the scenes whose unsaved edits the app knows of, and the one that a text in a field is for.
     pub(crate) fn unsaved_now(&self) -> impl Iterator<Item = &PathInProject> {
         let is_unsaved = |scene, state| has_work(state) || self.has_typed(scene);

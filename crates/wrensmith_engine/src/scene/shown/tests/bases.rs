@@ -682,6 +682,23 @@ fn a_base_cannot_put_its_thing_into_another_one() -> Outcome {
     both.check()
 }
 
+/// The desk names both for an open scene. This is for what only the files have.
+#[test]
+fn a_scene_that_is_inside_itself_is_named() -> Outcome {
+    let both = Both::new(&[
+        ("a.bsn", "#Top :\"b.bsn\""),
+        ("b.bsn", "#One :\"c.bsn\""),
+        ("c.bsn", "#Two :\"b.bsn\""),
+    ])?;
+    let reasons = both.reasons();
+    let told = reasons
+        .iter()
+        .find(|(code, _)| *code == ReasonCode::ScenesInCircle);
+    let (_, values) = told.ok_or_else(|| format!("{reasons:?}"))?;
+    assert_eq!(*values, ["assets/b.bsn"]);
+    Ok(())
+}
+
 /// Each file has few brackets, and together they would end the engine.
 #[test]
 fn a_scene_that_gets_too_deep_with_another_one_is_left_out() -> Outcome {

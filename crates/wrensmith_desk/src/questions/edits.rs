@@ -215,6 +215,7 @@ pub(crate) fn travel(
         Some(Ok(edited)) => Ok(edited),
         Some(Err(broken)) => {
             // Some steps can be done before the broken one, and nobody has a list of what they changed.
+            room.circles.look_again();
             room.view.show_again(path);
             room.tell_changes(path, SceneChanges::everything());
             let text = "The list of undo did not fit the scene, so it is empty now. The scene \

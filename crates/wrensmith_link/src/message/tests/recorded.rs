@@ -274,6 +274,7 @@ const REASONS: [ReasonCode; 82] = [
     ReasonCode::NotTheLast,
     ReasonCode::IntoItself,
     ReasonCode::SceneInItself,
+    ReasonCode::ScenesInCircle,
     ReasonCode::NothingNamed,
     ReasonCode::UndoLost,
     ReasonCode::WorkDamaged,
