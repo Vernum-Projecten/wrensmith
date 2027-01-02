@@ -36,6 +36,7 @@ If your game crashes, the app stays open.
 
 ## Read on
 
+- [Your first scene](guide/first-scene.md)
 - [How you will work with it](guide/how-you-work.md)
 - [Using your own AI tool](guide/your-ai-tool.md)
 - [Questions and answers](guide/questions.md)

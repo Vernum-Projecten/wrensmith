@@ -16,6 +16,8 @@ actions!(
         OpenWebsite,
         /// Opens the guide.
         OpenGuide,
+        /// Opens the page that leads from a new project to a saved scene.
+        OpenFirstScene,
         /// Opens the list of known problems.
         ReportProblem,
         /// Opens the source code.
@@ -29,6 +31,7 @@ actions!(
 
 const WEBSITE: &str = env!("CARGO_PKG_HOMEPAGE");
 const GUIDE: &str = concat!(env!("CARGO_PKG_HOMEPAGE"), "/docs/");
+const FIRST_SCENE: &str = concat!(env!("CARGO_PKG_HOMEPAGE"), "/docs/guide/first-scene.html");
 const SOURCE: &str = env!("CARGO_PKG_REPOSITORY");
 const LICENCE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "#licence");
 /// `scripts/site/build.sh` makes this page.
@@ -38,6 +41,7 @@ const ISSUES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
 pub(crate) fn connect(cx: &mut App) {
     cx.on_action(|_: &OpenWebsite, cx| open_page(WEBSITE, cx));
     cx.on_action(|_: &OpenGuide, cx| open_page(GUIDE, cx));
+    cx.on_action(|_: &OpenFirstScene, cx| open_page(FIRST_SCENE, cx));
     cx.on_action(|_: &ReportProblem, cx| open_page(ISSUES, cx));
     cx.on_action(|_: &OpenSource, cx| open_page(SOURCE, cx));
     cx.on_action(|_: &OpenLicence, cx| open_page(LICENCE, cx));
@@ -47,6 +51,11 @@ pub(crate) fn connect(cx: &mut App) {
 pub(crate) fn add_items(menus: &mut Menus) {
     let place = |group, order| Place(MenuName::Help, group, order);
     menus.item(place(10, 10), Text::new("menu.help.guide"), OpenGuide);
+    menus.item(
+        place(10, 12),
+        Text::new("menu.help.first_scene"),
+        OpenFirstScene,
+    );
     menus.item(
         place(10, 20),
         Text::new("menu.help.report_problem"),

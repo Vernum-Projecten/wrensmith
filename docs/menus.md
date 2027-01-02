@@ -267,7 +267,8 @@ Commit… leads to the place Git, here and in that menu. Planned for 0.4.0.
 
 | Item | For | Phase |
 | --- | --- | --- |
-| Guide | Q-17 | 1 |
+| Guide | Q-17 | 1, in the app |
+| Your first scene, the page from a new project to a saved scene | Q-17 | 1, in the app |
 | Search the help… | FST-5 | Later |
 | Tour with the example | FST-4 | Later |
 | Shortcuts, which opens that page of the settings | DSK-8 | 1, in the app |

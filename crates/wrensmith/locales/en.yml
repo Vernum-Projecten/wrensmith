@@ -83,6 +83,7 @@ menu:
   help:
     title: "Help"
     guide: "Guide"
+    first_scene: "Your first scene"
     report_problem: "Report a problem…"
     website: "Website"
   app:
