@@ -470,7 +470,17 @@ Earlier states, and going back. Requirements: CHK-1 to CHK-4.
 
 ### An icon for each kind
 
-Each kind of file, folder, code and thing has one icon, the same in every list. Kinds beside each other differ by their shape. There are three colours: orange for Rust, Cargo and what comes from your code, blue for scenes and what Bevy knows in code, yellow for lights. In strong contrast all have the colour of the text.
+Each kind of file, folder, code and thing has one icon, the same in every list. Kinds beside each other differ by their shape. Each family has its colour, and the shape says the rest:
+
+- Amber: folders. Yellow: lights.
+- Cyan: camera, sky, water, picture and film.
+- Green: terrain, plants, sound and tests.
+- Blue: scenes, models, and components, resources and systems of Bevy.
+- Orange: Rust, Cargo and your own code.
+- Violet: material, shader, particles, animation and skeleton.
+- Grey: shapes, empty things, texts, settings and unknown files.
+
+In strong contrast all have the colour of the text.
 
 A thing with nothing in it and nothing below it has the dashed square. One that only holds other things has the folder.
 
