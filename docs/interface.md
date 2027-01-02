@@ -554,6 +554,7 @@ asks it: the assets, the scene and its tab, the window "Add something", the comp
 | The folder `assets` | Folder with two signs, ours | Folders |
 | Any other folder, and a thing that only holds others | `folder` | Folders |
 | Empty thing | `square-dashed` | Others |
+| Thing with something else in it, such as a fog | `component` | Others |
 | Thing or component from your code | `code-xml` | Code |
 | Sun | `sun` | Lights |
 | Lamp | `lightbulb` | Lights |
