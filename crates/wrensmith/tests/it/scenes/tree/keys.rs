@@ -361,3 +361,23 @@ fn a_click_counts_after_a_choice_that_the_app_made(cx: &mut TestAppContext) {
     click("view", cx);
     wait_rows("island-hush.bsn *House Sun PointLight", cx);
 }
+
+/// The letters in the tree are commands, so a name that somebody types there goes nowhere.
+#[gpui_kit::test]
+fn letters_in_the_tree_go_to_no_name(cx: &mut TestAppContext) {
+    let (_desk, window) = open("#Sun\n--\n#chair\n--\n#lamp\n", cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    wait_rows("island.bsn *Sun chair lamp", cx);
+    for (word, after) in [
+        ("chair", "island.bsn *Sun, hidden chair lamp"),
+        ("lamp", "island.bsn *Sun, hidden and locked chair lamp"),
+    ] {
+        for letter in word.chars() {
+            press(window, &letter.to_string(), cx);
+        }
+        // H and L are for the Sun, and the other letters do nothing.
+        wait_rows(after, cx);
+    }
+    press(window, "h", cx);
+    wait_rows("island.bsn *Sun, locked chair lamp", cx);
+}

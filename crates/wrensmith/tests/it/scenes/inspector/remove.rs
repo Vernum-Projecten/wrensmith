@@ -38,7 +38,8 @@ pub(super) fn right_click(name: &str, window: AnyWindowHandle, cx: &mut TestAppC
 fn focused(window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
     let found = look(window, cx, |window| {
         let all = window.elements();
-        let found = all.iter().rfind(|it| it.focused() == Some(true));
+        // NOTE: gpui-base, `Tree`: the test tools do not see its focus, and `focused` ends the test for that.
+        let found = all.iter().rfind(|it| it.try_focused() == Ok(Some(true)));
         found.and_then(|it| it.label()).map(ToOwned::to_owned)
     });
     found.flatten().unwrap_or_default()

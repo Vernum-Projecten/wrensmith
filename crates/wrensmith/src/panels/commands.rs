@@ -52,6 +52,12 @@ actions!(
         ToggleRightSide,
         /// Shows or hides the bottom.
         ToggleBottom,
+        /// Puts the bottom below the left side and the middle.
+        BelowLeftAndMiddle,
+        /// Puts the bottom below the middle only.
+        BelowMiddle,
+        /// Puts the bottom below both sides and the middle.
+        BelowEverything,
     ]
 );
 
@@ -121,6 +127,13 @@ pub(super) fn add_items(menus: &mut Menus) {
     menus.item(side(20), text, ToggleRightSide);
     let text = Text::new("menu.view.bottom");
     menus.item(side(30), text, ToggleBottom);
+    let place = Text::new("menu.view.bottom_place");
+    let text = Text::new("menu.view.below_left_and_middle");
+    menus.item_in(place, side(31), text, BelowLeftAndMiddle);
+    let text = Text::new("menu.view.below_middle");
+    menus.item_in(place, side(32), text, BelowMiddle);
+    let text = Text::new("menu.view.below_everything");
+    menus.item_in(place, side(33), text, BelowEverything);
 
     bars::sides::add_items(menus, side(40));
 

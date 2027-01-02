@@ -11,9 +11,8 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::{IndexPath, Side};
 use gpui_kit::{
-    App, AppContext, Context, DismissEvent, Entity, FocusHandle, Focusable, ParentElement,
-    ScrollStrategy, SharedString, Styled, Subscription, UniformListScrollHandle, WeakEntity,
-    Window,
+    App, AppContext, Context, Entity, FocusHandle, Focusable, ParentElement, ScrollStrategy,
+    SharedString, Styled, Subscription, UniformListScrollHandle, WeakEntity, Window,
 };
 
 use super::Chosen;
@@ -65,6 +64,14 @@ pub(super) enum Hand {
     Groups,
 }
 
+/// What has the keys.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Keys {
+    Window,
+    /// The menu with the groups, which a small window has.
+    Menu,
+}
+
 /// Where a key goes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Way {
@@ -111,8 +118,7 @@ pub(super) struct Browser {
     pub(super) on_pictures: FocusHandle,
     pub(super) scroll: UniformListScrollHandle,
     pub(super) pictures: Pictures,
-    /// The groups, where a button has them.
-    pub(super) menu: Option<Entity<PopupMenu>>,
+    pub(super) keys: Keys,
     /// What a screen reader hears about the choice while the field has the focus.
     pub(super) news: SharedString,
     _hears: Vec<Subscription>,
@@ -202,7 +208,7 @@ impl Browser {
             on_pictures,
             scroll: UniformListScrollHandle::new(),
             pictures: Pictures::new(engine),
-            menu: None,
+            keys: Keys::Window,
             news: SharedString::default(),
             _hears: hears,
         };
@@ -395,8 +401,10 @@ impl Browser {
             return self.go_in_list(way, window, cx);
         }
         if self.is_on_button(window) {
+            // The pictures stand below it, and Enter opens the groups.
             if way == Way::Down {
-                self.open_menu(window, cx);
+                self.give_hand(Hand::Pictures, window, cx);
+                cx.notify();
             }
             return;
         }
@@ -535,43 +543,30 @@ impl Browser {
         (self.then)(chosen, window, cx);
     }
 
-    /// Opens the groups below their button.
-    pub(super) fn open_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (this, open, button) = (cx.weak_entity(), self.group, self.on_groups.clone());
-        let groups: Vec<_> = self.groups().collect();
-        let menu = PopupMenu::build(window, cx, move |menu, _, cx| {
-            // Without a choice, the button gets the focus back.
-            let menu = menu
-                .action_context(button)
-                .check_side(Side::Right)
-                .accessibility_label(Text::new("add.groups"));
-            let menu = groups.into_iter().fold(menu, |menu, group| {
-                let this = this.clone();
-                let item = PopupMenuItem::new(group.name())
-                    .icon(beside_words(group.icon(cx)))
-                    .checked(group == open);
-                menu.item(item.on_click(move |_, window, cx| {
-                    // Fails when the window closed in the meantime.
-                    drop(this.update(cx, |this, cx| {
-                        this.menu = None;
-                        this.open_group(group, window, cx);
-                    }));
-                }))
-            });
-            let empty =
-                PopupMenuItem::new(Chosen::Empty.name()).icon(beside_words(Chosen::Empty.icon(cx)));
-            menu.separator().item(empty.on_click(move |_, window, cx| {
-                drop(this.update(cx, |this, cx| this.take(Chosen::Empty, window, cx)));
+    /// Fills the menu below the button with the groups.
+    pub(super) fn group_items(this: &Entity<Self>, menu: PopupMenu, cx: &App) -> PopupMenu {
+        let browser = this.read(cx);
+        // Without a choice, the button gets the focus back.
+        let menu = menu
+            .action_context(browser.on_groups.clone())
+            .check_side(Side::Right)
+            .accessibility_label(Text::new("add.groups"));
+        let menu = browser.groups().fold(menu, |menu, group| {
+            let this = this.downgrade();
+            let item = PopupMenuItem::new(group.name())
+                .icon(beside_words(group.icon(cx)))
+                .checked(group == browser.group);
+            menu.item(item.on_click(move |_, window, cx| {
+                // Fails when the window closed in the meantime.
+                drop(this.update(cx, |this, cx| this.open_group(group, window, cx)));
             }))
         });
-        menu.focus_handle(cx).focus(window, cx);
-        cx.subscribe(&menu, |this, _, _: &DismissEvent, cx| {
-            this.menu = None;
-            cx.notify();
-        })
-        .detach();
-        self.menu = Some(menu);
-        cx.notify();
+        let this = this.downgrade();
+        let empty =
+            PopupMenuItem::new(Chosen::Empty.name()).icon(beside_words(Chosen::Empty.icon(cx)));
+        menu.separator().item(empty.on_click(move |_, window, cx| {
+            drop(this.update(cx, |this, cx| this.take(Chosen::Empty, window, cx)));
+        }))
     }
 
     /// Lets a letter search, wherever the focus is in the window.

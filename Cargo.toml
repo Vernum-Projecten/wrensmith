@@ -200,3 +200,12 @@ taffy.opt-level = 1
 overflow-checks = true
 lto = "thin"
 strip = "symbols"
+
+# The bottom panels can stand below the left side with this, and 1.2.0 does not have it yet (#166). It goes when the next
+# release of GPUI Kit is there. docs/engineering.md has the steps.
+[patch.crates-io]
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "89ce3fd8b34d4e28c655976bd19fabfa6492b4d0" }
+gpui-component = { git = "https://github.com/longbridge/gpui-kit", rev = "89ce3fd8b34d4e28c655976bd19fabfa6492b4d0" }
+gpui-base = { git = "https://github.com/longbridge/gpui-kit", rev = "89ce3fd8b34d4e28c655976bd19fabfa6492b4d0" }
+gpui-component-macros = { git = "https://github.com/longbridge/gpui-kit", rev = "89ce3fd8b34d4e28c655976bd19fabfa6492b4d0" }
+gpui-kit-assets = { git = "https://github.com/longbridge/gpui-kit", rev = "89ce3fd8b34d4e28c655976bd19fabfa6492b4d0" }

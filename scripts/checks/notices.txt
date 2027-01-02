@@ -134,3 +134,6 @@ github.com/aevyrie/bevy_editor_cam | page | bevy-editor-cam.txt
 github.com/apple-oss-distributions/xnu | link | an explanation
 AOSP's `SplineOverScroller` (Apache-2.0). | page | Android Open Source Project
 transcribed from AOSP (Apache-2.0). `SPLINE_TIME`, which AOSP uses for | page | Android Open Source Project
+Copyright (c) 2017 Tristan Hume, Keith | off | gpui-component syntect
+github.com/trishume/syntect | off | gpui-component syntect
+from https://example.org | link | a made-up address in a test

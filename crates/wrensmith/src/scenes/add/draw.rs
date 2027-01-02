@@ -13,7 +13,7 @@ use gpui_kit::component::input::{
     Input, MoveEnd, MoveHome, MoveLeft, MovePageDown, MovePageUp, MoveRight,
 };
 use gpui_kit::component::label::Label;
-use gpui_kit::component::popover::Popover;
+use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -23,7 +23,7 @@ use gpui_kit::{
     div, img, rems, rgb, uniform_list,
 };
 
-use super::browse::{Browser, COLUMNS, Hand, WIDTH, Way};
+use super::browse::{Browser, COLUMNS, Hand, Keys, WIDTH, Way};
 use super::pictures::of_shape;
 use super::things::Group;
 use super::{Chosen, about_files, nothing};
@@ -60,6 +60,10 @@ impl Render for Browser {
         // It keeps its height, so that nothing jumps from one group to another.
         let height = (size.height - palette::top(window, cx) * 2.).min(scaled(466., cx));
         let is_searching = self.is_searching(cx);
+        // The menu goes with its button.
+        if self.is_large || is_searching {
+            self.keys = Keys::Window;
+        }
         let body = if is_searching {
             // The list has its new rows only after they are drawn.
             cx.defer_in(window, |this, window, cx| this.tell_the_list(window, cx));
@@ -115,7 +119,7 @@ impl Browser {
                 }
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.menu.is_some() || this.field.focus_handle(cx).is_focused(window) {
+                if this.keys == Keys::Menu || this.field.focus_handle(cx).is_focused(window) {
                     return;
                 }
                 let key = &event.keystroke;
@@ -293,27 +297,17 @@ impl Browser {
             .dropdown_caret(true)
             .track_focus(&self.on_groups)
             .accessibility_label(Text::new("add.group").with(&[("name", &name)]));
-        let (this, menu) = (cx.weak_entity(), self.menu.clone());
-        let popover = Popover::new("add-group-menu")
-            .appearance(false)
-            .overlay_closable(false)
-            .open(menu.is_some())
-            .on_open_change(move |is_open, window, cx| {
+        let (this, opens) = (cx.weak_entity(), cx.weak_entity());
+        let opener = opener
+            .dropdown_menu(move |menu, _, cx| match this.upgrade() {
+                Some(this) => Self::group_items(&this, menu, cx),
+                None => menu,
+            })
+            .on_open_change(move |is_open, _, cx| {
                 // Fails when the window closed in the meantime.
-                drop(this.update(cx, |this, cx| {
-                    if *is_open && this.menu.is_none() {
-                        this.open_menu(window, cx);
-                    } else if !*is_open {
-                        this.menu = None;
-                        cx.notify();
-                    }
-                }));
-            })
-            .when_some(self.menu.as_ref(), |popover, menu| {
-                popover.track_focus(&menu.focus_handle(cx))
-            })
-            .trigger(opener)
-            .content(move |_, _, _| div().children(menu.clone()));
+                let keys = if *is_open { Keys::Menu } else { Keys::Window };
+                drop(opens.update(cx, |this, _| this.keys = keys));
+            });
         debug_assert!(!self.is_large, "{:?}", window.viewport_size());
         let below = v_flex()
             .flex_1()
@@ -326,7 +320,7 @@ impl Browser {
                     .flex_row_dir(cx)
                     .flex_shrink_0()
                     .gap_2()
-                    .child(popover)
+                    .child(opener)
                     .children(self.why_no_picture(cx).map(|why| {
                         // Two lines are as high as the button.
                         let why = reason(why, cx).line_height(scaled(14., cx));

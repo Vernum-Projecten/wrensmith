@@ -98,6 +98,28 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.draw_usual("assets-none", to)
 }
 
+/// Draws the panel with each place that the bottom can have.
+pub(crate) fn bottom(to: &Path) -> Made {
+    let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", SCENE)])?;
+    for (place, file) in FILES.iter().enumerate() {
+        desk::write(&folder.join("assets").join(file), &"x".repeat(place * 900))?;
+    }
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    press_on(&mut scene, "creatures, 9 files")?;
+    for (action, name) in [
+        ("panel::BelowMiddle", "bottom-assets-middle"),
+        ("panel::BelowEverything", "bottom-assets-everything"),
+        ("panel::BelowLeftAndMiddle", "bottom-assets-left"),
+    ] {
+        scene.run(action, None)?;
+        scene.settle()?;
+        scene.draw_usual(name, to)?;
+    }
+    Ok(())
+}
+
 /// Clicks a folder of the tree or a file.
 fn press_on(scene: &mut Scene, name: &str) -> Made {
     let is_it = |window: &Window| {

@@ -11,7 +11,7 @@ use super::Workspace;
 use crate::bars;
 use crate::layouts::fit::{Fitted, Room, Sides, fit};
 use crate::layouts::shape::pixels;
-use crate::panels::Side;
+use crate::panels::{BottomPlace, Side};
 use crate::theme::scaled;
 
 /// GPUI Kit counts a closed side at its size when another one is dragged, so it gets the
@@ -101,11 +101,12 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> Option<Size<Pixels>> {
         let (room, _) = self.room(window, cx);
-        extent(side, fit(&self.open_sides(cx), room), room.size)
+        let fitted = fit(&self.open_sides(cx), room);
+        extent(side, fitted, self.bottom_place, room.size)
     }
 
     pub(super) fn extent_with(&self, side: Side, applied: Option<Fitted>) -> Option<Size<Pixels>> {
-        extent(side, applied?, self.room?.size)
+        extent(side, applied?, self.bottom_place, self.room?.size)
     }
 
     /// Returns the sides that the person wants, without those that have nothing to show.
@@ -156,7 +157,9 @@ impl Workspace {
             }
         }
         let fitted = fit(&self.open_sides(cx), room);
+        let span = self.bottom_place.span();
         self.area.update(cx, |area, cx| {
+            area.set_bottom_dock_span(span, cx);
             area.set_center_min_size(room.middle(), cx);
             for side in Side::ALL {
                 apply(area, side, fitted.get(side), window, cx);
@@ -205,21 +208,34 @@ impl Workspace {
     }
 }
 
-fn extent(side: Side, applied: Fitted, room: Size<Pixels>) -> Option<Size<Pixels>> {
-    let beside = applied.left.unwrap_or_default() + applied.right.unwrap_or_default();
-    let middle = room.width - beside;
+fn extent(
+    side: Side,
+    applied: Fitted,
+    place: BottomPlace,
+    room: Size<Pixels>,
+) -> Option<Size<Pixels>> {
+    let width = |side| applied.get(side).unwrap_or_default();
+    let middle = room.width - width(Side::Left) - width(Side::Right);
+    let above = |side| {
+        let bottom = applied.bottom.filter(|_| place.is_below(side));
+        room.height - bottom.unwrap_or_default()
+    };
     Some(match side {
         Side::Left | Side::Right => Size {
             width: applied.get(side)?,
-            height: room.height,
+            height: above(side),
         },
-        Side::Bottom => Size {
-            width: middle,
-            height: applied.bottom?,
-        },
+        Side::Bottom => {
+            let sides = [Side::Left, Side::Right].into_iter();
+            let below = sides.filter(|side| place.is_below(*side)).map(width);
+            Size {
+                width: below.fold(middle, |all, side| all + side),
+                height: applied.bottom?,
+            }
+        }
         Side::Middle => Size {
             width: middle,
-            height: room.height - applied.bottom.unwrap_or_default(),
+            height: above(side),
         },
     })
 }

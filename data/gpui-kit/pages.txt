@@ -117,6 +117,7 @@
 /component/settings            use   docs/components.md
 /component/sheet               look  Details that slide in from the side. No design has it yet
 /component/shimmer             look  Text while something loads, with reduced motion (#91)
+/component/shortcut-input      look  In place of our key_field.rs in the editor settings
 /component/sidebar             use   docs/components.md
 /component/skeleton            look  The place of a list or picture while it loads (#96)
 /component/slider              use   docs/components.md

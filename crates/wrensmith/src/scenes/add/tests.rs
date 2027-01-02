@@ -321,7 +321,15 @@ fn one_button_has_the_groups_in_a_small_window(cx: &mut TestAppContext) {
     assert!(last.right() <= whole.right());
     keys("down up up", window, cx);
     assert!(focused("add-group", window, cx));
+    // The pictures stand below the button.
     keys("down", window, cx);
+    assert!(focused("add-pictures", window, cx));
+    assert_eq!(chosen(window, cx), ["Cube"]);
+    keys("up", window, cx);
+    assert!(focused("add-group", window, cx));
+    activate(window, cx);
+    settle(cx);
+    keys("enter", window, cx);
     keys("escape", window, cx);
     assert!(has("add", window, cx), "only the menu closes");
     assert!(focused("add-group", window, cx));

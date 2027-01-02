@@ -13,7 +13,7 @@ use gpui_kit::{Axis, Pixels, SharedString};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::panels::{PanelKind, Side, documents};
+use crate::panels::{BottomPlace, PanelKind, Side, documents};
 
 /// The version of the layouts in the words of GPUI Kit.
 pub(crate) const VERSION: usize = 1;
@@ -34,6 +34,9 @@ pub(crate) struct Arrangement {
     pub(crate) left_first: bool,
     /// A person opened the bottom although there was little room.
     pub(crate) bottom_first: bool,
+    /// What the bottom stands below.
+    #[serde(default)]
+    pub(crate) bottom_place: BottomPlace,
 }
 
 /// The size of a side in pixels at a text size of 100%.

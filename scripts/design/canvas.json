@@ -2335,6 +2335,16 @@
    "radius": 12,
    "page": "updated"
   },
+  "BottomPlaceV2.dc.html": {
+   "x": 57120,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.35 The place of the panels at the bottom",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
   "CameraNotesV2.dc.html": {
    "x": 43680,
    "y": 2880,
@@ -2599,6 +2609,7 @@
   "AssetViewsV2.dc.html",
   "AssetViewSizesV2.dc.html",
   "CodeKindsV2.dc.html",
+  "BottomPlaceV2.dc.html",
   "CameraNotesV2.dc.html",
   "CompareMoreV2.dc.html",
   "PointAtV2.dc.html"
@@ -2617,7 +2628,7 @@
    "y": 1180,
    "text": "Build the game",
    "kind": "title1",
-   "maxW": 57040,
+   "maxW": 58720,
    "page": "updated"
   },
   "t2u": {

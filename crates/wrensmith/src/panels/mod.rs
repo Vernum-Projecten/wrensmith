@@ -16,11 +16,12 @@ pub(crate) mod tests;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::dock::DockPlacement;
+use gpui_kit::component::dock::{BottomDockSpan, DockPlacement};
 use gpui_kit::{
     Action, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable, Global, Render,
     Window,
 };
+use serde::{Deserialize, Serialize};
 
 use crate::language::Text;
 use crate::layouts;
@@ -30,9 +31,9 @@ use crate::projects;
 
 pub(crate) use commands::why_not;
 pub(crate) use commands::{
-    CloseTab, FillWindow, FocusNext, FocusPrevious, Hide, MoveDown, MoveLeft, MoveRight,
-    MoveToMiddle, Narrower, NextTab, PreviousTab, Shorter, Taller, Toggle, ToggleBottom,
-    ToggleLeftSide, ToggleRightSide, Wider,
+    BelowEverything, BelowLeftAndMiddle, BelowMiddle, CloseTab, FillWindow, FocusNext,
+    FocusPrevious, Hide, MoveDown, MoveLeft, MoveRight, MoveToMiddle, Narrower, NextTab,
+    PreviousTab, Shorter, Taller, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide, Wider,
 };
 
 /// The group of the View menu that holds the panels.
@@ -49,7 +50,7 @@ pub enum Side {
     Left,
     /// Between the others, for what a person works on.
     Middle,
-    /// Below the middle.
+    /// Below the middle, and below the sides that `BottomPlace` says.
     Bottom,
     /// Where the line ends.
     Right,
@@ -75,6 +76,50 @@ impl Side {
             Self::Middle => DockPlacement::Center,
             Self::Bottom => DockPlacement::Bottom,
             Self::Right => DockPlacement::Right,
+        }
+    }
+}
+
+/// What the bottom stands below. A side that is not above it has the full height.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum BottomPlace {
+    Middle,
+    Everything,
+    /// The files get the width, and the inspector the height. A file with a place that we do not know gets this one, and
+    /// keeps its panels where they are.
+    #[default]
+    #[serde(other)]
+    LeftAndMiddle,
+}
+
+impl BottomPlace {
+    pub(crate) const ALL: [Self; 3] = [Self::LeftAndMiddle, Self::Middle, Self::Everything];
+
+    /// Returns the action that puts the bottom there.
+    pub(crate) fn action(self) -> Box<dyn Action> {
+        match self {
+            Self::LeftAndMiddle => Box::new(BelowLeftAndMiddle),
+            Self::Middle => Box::new(BelowMiddle),
+            Self::Everything => Box::new(BelowEverything),
+        }
+    }
+
+    pub(crate) fn span(self) -> BottomDockSpan {
+        match self {
+            Self::LeftAndMiddle => BottomDockSpan::LeftAndCenter,
+            Self::Middle => BottomDockSpan::Center,
+            Self::Everything => BottomDockSpan::Full,
+        }
+    }
+
+    /// Whether the bottom goes on below this side.
+    pub(crate) fn is_below(self, side: Side) -> bool {
+        match side {
+            Side::Left => self != Self::Middle,
+            Side::Middle => true,
+            Side::Right => self == Self::Everything,
+            Side::Bottom => false,
         }
     }
 }

@@ -22,8 +22,8 @@ use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{self, Off, State};
 use crate::panels::documents::{self, Close, Open, Replace};
 use crate::panels::{
-    FillWindow, FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide,
-    ToggleRightSide,
+    BelowEverything, BelowLeftAndMiddle, BelowMiddle, BottomPlace, FillWindow, FocusNext,
+    FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide,
 };
 use crate::theme::scaled;
 
@@ -246,6 +246,15 @@ impl Workspace {
         } else {
             self.open(side);
         }
+        self.area
+            .update(cx, |area, cx| area.set_zoomed_out(window, cx));
+        self.changed(window, cx);
+    }
+
+    fn put_bottom(&mut self, place: BottomPlace, window: &mut Window, cx: &mut Context<Self>) {
+        self.learn(cx);
+        self.bottom_place = place;
+        // One panel over the whole window would hide what changed.
         self.area
             .update(cx, |area, cx| area.set_zoomed_out(window, cx));
         self.changed(window, cx);
@@ -519,6 +528,10 @@ impl Workspace {
             let state = self.side_state(side, cx);
             marks.extend(side.toggle().map(|action| (action, state)));
         }
+        for place in BottomPlace::ALL {
+            let checked = place == self.bottom_place;
+            marks.push((place.action(), State { checked, off: None }));
+        }
         let without_name = State {
             checked: false,
             off: self.name.is_none().then_some(Off::LeftOut),
@@ -555,6 +568,11 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
     let bottom = on(|this, window, cx| this.toggle_side(Side::Bottom, window, cx));
     let next = on(|this, window, cx| this.go(true, window, cx));
     let previous = on(|this, window, cx| this.go(false, window, cx));
+    let below_left = on(|this, window, cx| {
+        this.put_bottom(BottomPlace::LeftAndMiddle, window, cx);
+    });
+    let below_middle = on(|this, window, cx| this.put_bottom(BottomPlace::Middle, window, cx));
+    let below_all = on(|this, window, cx| this.put_bottom(BottomPlace::Everything, window, cx));
     let reset = on(Workspace::reset);
     let element = element
         .on_action({
@@ -590,6 +608,9 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         .when(has(Side::Bottom), |this| {
             this.on_action(move |_: &ToggleBottom, window, cx| bottom(window, cx))
         })
+        .on_action(move |_: &BelowLeftAndMiddle, window, cx| below_left(window, cx))
+        .on_action(move |_: &BelowMiddle, window, cx| below_middle(window, cx))
+        .on_action(move |_: &BelowEverything, window, cx| below_all(window, cx))
         .on_action(move |_: &FocusNext, window, cx| next(window, cx))
         .on_action(move |_: &FocusPrevious, window, cx| previous(window, cx))
         .on_action(move |_: &Reset, window, cx| reset(window, cx))

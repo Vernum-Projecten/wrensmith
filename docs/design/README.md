@@ -116,6 +116,10 @@ With a click on the open panel in the bar it goes away, and the view gets the ro
 
 ![The same window with the bottom hidden: the 3D view is larger](view-large.jpg)
 
+The bottom goes on below the left side, because the files need the width, and the inspector has the full height. "Place of the bottom" in the menu View has two other ways. The choice belongs to the layout. Requirements: DSK-7.
+
+![The place of the bottom, in the dark and the light: the open menu View with its three entries, the window with the bottom below the left side and the middle, below the middle only and below everything, and the smallest window with the tree, the 3D view and the problems](bottom-place.jpg)
+
 ### The places with their names
 
 The names are hidden at first. This is the light look on Linux, with the names shown. Requirements: DSK-7.
