@@ -195,7 +195,7 @@ pub(crate) fn open_new(
 ) {
     // It is there from now on, whatever the person answers.
     let root = created.root().clone();
-    projects::the(cx).update(cx, |projects, cx| projects.opened(root, package, title, cx));
+    projects::the(cx).update(cx, |projects, cx| projects.made(root, package, title, cx));
     let request = Request {
         created: Some(created.clone()),
         wants_git,

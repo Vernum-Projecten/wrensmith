@@ -903,7 +903,7 @@ impl OpenScenes {
     /// way to that work, when a scene can have some.
     pub(crate) fn let_go(&mut self, cx: &mut Context<Self>) -> Option<LeftWork> {
         let folder = self.held.as_ref().map(|held| held.folder.path().to_owned());
-        let left = self.close_the_desk(cx).map(LeftWork);
+        let left = self.close_the_desk(cx).map(LeftWork::new);
         self.scenes.clear();
         self.saving.clear();
         self.left.clear();

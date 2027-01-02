@@ -223,6 +223,8 @@ pub(super) fn show(
                 Some(left) => left.update(cx, |left, cx| left.focus_next(window, cx)),
                 None => focus.focus(window, cx),
             }
+        } else if let Some(left) = &left {
+            left.update(cx, |left, cx| left.work_came(window, cx));
         }
         let work = left.as_ref().map(|left| left.read(cx));
         let has_work = work.is_some_and(Left::has_work);
@@ -264,6 +266,7 @@ pub(super) fn show(
             });
         let stays = left.clone();
         let (work, place) = (left.clone(), scroll.clone());
+        let reads = left.as_ref().map(|left| left.read(cx).words().clone());
         let words = move |cx: &App| {
             let what = what.iter().enumerate();
             let words = v_flex()
@@ -275,7 +278,8 @@ pub(super) fn show(
                     text("folder", folder.clone()).font_family(cx.theme().mono_font_family.clone()),
                 )
                 .children(work.clone());
-            words_of_a_question("folder-question", &place, words.into_any_element(), cx)
+            let words = words.into_any_element();
+            words_of_a_question("folder-question", &place, reads.as_ref(), words, cx)
         };
         dialog
             .title(SharedString::from(title))
@@ -313,15 +317,78 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use gpui_kit::component::WindowExt as _;
+    use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{AnyWindowHandle, AppContext as _, Entity, SharedString, TestAppContext};
     use wrensmith_project::ProjectRoot;
+    use wrensmith_project::trust::TrustEnded;
 
-    use super::{COMES, Why, ask, follow, moved};
+    use super::{COMES, Why, ask, follow, moved, show};
     use crate::MainWindow;
+    use crate::messages::tests::{has, settle};
     use crate::project::Project;
     use crate::scenes::open::tests::{game, load, work};
     use crate::scenes::open::{LeftWork, OpenScenes};
+    use crate::scenes::unsaved::tests::{begin, work_in};
     use crate::scenes::unsaved::{self, Closes};
+    use crate::window::questions::READABLE;
+    use crate::window::questions::tests::activate;
+
+    fn press_enter(window: AnyWindowHandle, cx: &mut TestAppContext) {
+        cx.executor().advance_clock(READABLE);
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.press("enter", cx);
+        })
+        .unwrap();
+        settle(cx);
+    }
+
+    /// Brings the question before its work, lets the work come, and presses Enter.
+    fn press_enter_on_late_work(why: Why, cx: &mut TestAppContext) {
+        let folder = game(&["a.bsn"]);
+        let (window, project, scenes) = begin(&folder, cx);
+        activate(window, cx);
+        load(&scenes, &folder, "a.bsn", cx).unwrap();
+        work_in("a.bsn", &scenes, cx);
+        let work = scenes.update(cx, OpenScenes::let_go).unwrap();
+        let (work, until_then) = work.that_is_late();
+        cx.update_window(window, |_, window, cx| match why {
+            Why::Ended { .. } | Why::Wanted => ask(&project, why, Some(work), window, cx),
+            Why::Moved => {
+                let focus = cx.focus_handle();
+                let left = follow(&project, work, focus.clone(), cx).0;
+                show(&project, why, Some(left), focus, window, cx);
+            }
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.executor().advance_clock(COMES);
+        settle(cx);
+        assert!(has("close-project", window, cx) && !has("save-copy", window, cx));
+        press_enter(window, cx);
+        assert!(has("close-project", window, cx), "nobody knows the work");
+        drop(until_then);
+        let start = Instant::now();
+        while !has("save-copy", window, cx) {
+            assert!(start.elapsed().as_secs() < 60, "the work never came");
+            settle(cx);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        press_enter(window, cx);
+        assert!(has("close-project", window, cx), "the question stays");
+        assert!(cx.did_prompt_for_new_path(), "Enter saves a copy");
+    }
+
+    #[gpui_kit::test]
+    fn enter_saves_the_work_of_a_replaced_folder_that_comes_late(cx: &mut TestAppContext) {
+        let why = TrustEnded::AnotherFolder;
+        press_enter_on_late_work(Why::Ended { why, ran: false }, cx);
+    }
+
+    #[gpui_kit::test]
+    fn enter_saves_the_work_of_a_moved_project_that_comes_late(cx: &mut TestAppContext) {
+        press_enter_on_late_work(Why::Moved, cx);
+    }
 
     /// The disk takes its time, and the person wants to end the app meanwhile. Then it turns out that nothing is lost.
     #[gpui_kit::test]
@@ -476,6 +543,8 @@ mod tests {
         let closed = close(&project, window, cx);
         pass(COMES * 2, cx);
         assert!(asks(window, cx) && !closed.get());
+        press_enter(window, cx);
+        assert!(asks(window, cx) && !closed.get(), "nobody knows the work");
         drop(until_then);
         let left = |cx: &mut TestAppContext| {
             let left = project.read_with(cx, |project, _| project.left_work());

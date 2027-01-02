@@ -25,7 +25,7 @@ use super::rows::{About, draw, folder_of, list};
 use crate::language::Text;
 use crate::pieces::{WithTip, at_start, button, text};
 use crate::scenes::open::LeftWork;
-use crate::window::reading;
+use crate::window::{questions, reading};
 
 /// One scene that no file has as it is.
 struct Row {
@@ -35,6 +35,15 @@ struct Row {
     /// Each place that a copy went to. On a disk that gives no answer it can still come there much later.
     places: Vec<PathBuf>,
     save: FocusHandle,
+}
+
+/// How the question with this work stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Question {
+    NotShown,
+    IsShown,
+    /// The app gave the focus to the words, and it goes on from there by itself when the work comes.
+    WaitsForWork,
 }
 
 /// The scenes with unsaved work, each with a button that saves it elsewhere.
@@ -47,12 +56,13 @@ pub(crate) struct Left {
     not_kept: Option<Vec<PathInProject>>,
     /// Closes when it is known what becomes of the work.
     ends: Receiver<()>,
-    /// Whether the question with this work is in front of the person.
-    is_shown: bool,
+    question: Question,
     /// The person wants to leave, and waits for that.
     leaves: bool,
     /// Gets the focus when there is nothing more to save.
     goes_on: FocusHandle,
+    /// The words of the question. They have the focus while nobody knows yet what there is to save.
+    words: FocusHandle,
     /// The row for which the person chooses a place, in a dialog of the system.
     chooses: Option<usize>,
     chosen: Option<Task<()>>,
@@ -106,9 +116,10 @@ impl Left {
             work,
             not_kept: None,
             ends,
-            is_shown: false,
+            question: Question::NotShown,
             leaves: false,
             goes_on,
+            words: cx.focus_handle(),
             chooses: None,
             chosen: None,
             writes: Vec::new(),
@@ -138,12 +149,12 @@ impl Left {
         &self.goes_on
     }
 
-    pub(crate) const fn is_shown(&self) -> bool {
-        self.is_shown
+    pub(crate) fn is_shown(&self) -> bool {
+        self.question != Question::NotShown
     }
 
     pub(crate) const fn stands_in_a_question(&mut self) {
-        self.is_shown = true;
+        self.question = Question::IsShown;
     }
 
     /// Notes that the person wants to leave, or that this is over. Returns whether that is new.
@@ -199,13 +210,38 @@ impl Left {
         cx.notify();
     }
 
-    /// Gives the focus to what the person most likely needs next: the first scene without a copy, or the way on.
-    pub(crate) fn focus_next(&self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Gives the focus to what the person most likely needs next: the first scene without a copy, or the way on. That way can
+    /// cost the work, so nothing has the focus that a key could press before the work is known.
+    pub(crate) fn focus_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let row = self.next().and_then(|place| self.rows.get(place));
-        let next = row.map_or(&self.goes_on, |row| &row.save);
+        let (question, otherwise) = if row.is_none() && self.can_be_lost() {
+            (Question::WaitsForWork, &self.words)
+        } else {
+            (Question::IsShown, &self.goes_on)
+        };
+        let next = row.map_or(otherwise, |row| &row.save);
         next.focus(window, cx);
+        self.question = question;
         self.shows_next();
         cx.notify();
+    }
+
+    /// Goes on with the focus when the work comes only after the question, unless the person moved it meanwhile.
+    pub(crate) fn work_came(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_known = !self.rows.is_empty() || self.is_known();
+        if self.question != Question::WaitsForWork || !is_known {
+            return;
+        }
+        self.question = Question::IsShown;
+        if self.words.is_focused(window) {
+            self.focus_next(window, cx);
+            // A key can be on its way that was not for this button.
+            questions::has_changed(window, cx);
+        }
+    }
+
+    pub(crate) const fn words(&self) -> &FocusHandle {
+        &self.words
     }
 
     fn next(&self) -> Option<usize> {

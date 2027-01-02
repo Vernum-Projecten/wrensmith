@@ -9,8 +9,8 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, InteractiveElement, IntoElement, ParentElement, Pixels, ScrollHandle,
-    SharedString, Styled, div, px,
+    AnyElement, App, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels,
+    ScrollHandle, SharedString, Styled, div, px,
 };
 use wrensmith_link::message::PathInProject;
 use wrensmith_project::Foreign;
@@ -34,11 +34,13 @@ const EDGE: Pixels = px(12.);
 pub(crate) fn words_of_a_question(
     id: &'static str,
     scroll: &ScrollHandle,
+    focus: Option<&FocusHandle>,
     words: AnyElement,
     cx: &App,
 ) -> impl IntoElement + use<> {
     reading::scrolls_with_keys(v_flex(), scroll)
         .id(id)
+        .when_some(focus, InteractiveElement::track_focus)
         .test_support()
         .text_normal()
         .w_full()

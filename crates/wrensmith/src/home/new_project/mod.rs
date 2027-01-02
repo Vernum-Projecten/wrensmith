@@ -53,8 +53,6 @@ const CONTEXT: &str = "NewProject";
 
 /// The name that is there before the person chose one.
 const NAME: &str = "My Game";
-/// The folder in the home folder that new projects go into.
-const FOLDER: &str = "games";
 /// So many numbers are tried behind that name.
 const TRIES: u32 = 100;
 
@@ -114,7 +112,7 @@ impl NewProjectPage {
         let home = projects.home().map(Path::to_owned);
         let parent = last_place(projects.recent())
             .map(Path::to_owned)
-            .or_else(|| Some(home.as_ref()?.join(FOLDER)));
+            .or_else(|| Some(home.as_ref()?.join(words::OWN_FOLDER)));
         let place = parent
             .as_deref()
             .map(|parent| words::folder(parent, home.as_deref()));

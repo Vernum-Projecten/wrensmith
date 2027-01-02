@@ -66,6 +66,40 @@ fn a_new_project_is_built_after_two_decisions(cx: &mut TestAppContext) {
     assert!(file_menu(cx).contains(&"My Game".to_owned()));
 }
 
+/// A project from somewhere else says nothing about where a person wants new ones.
+#[gpui_kit::test]
+fn a_new_project_goes_beside_the_last_one_that_was_made_here(cx: &mut TestAppContext) {
+    for made_one in [false, true] {
+        let mut cx = cx.new_app();
+        let cx = &mut cx;
+        let desk = new_desk();
+        let (from, mine) = (desk.path("downloads/island"), desk.path("mine/herd"));
+        for folder in [&from, &mine] {
+            write(&folder.join("Cargo.toml"), "").unwrap();
+        }
+        if made_one {
+            let root = ProjectRoot::open(&mine).unwrap();
+            RecentFile::new(&desk.folders().unwrap())
+                .made(&root, "herd", "herd", jiff::Timestamp::now())
+                .unwrap();
+        }
+        remember(&desk, &[from]);
+        start(&desk, cx);
+        let home = wait_words("island", cx);
+        act(home, "wrensmith::NewProject", cx);
+        wait_words("The folder is my-game", cx);
+        click("create", cx);
+        wait_id("project", cx);
+        let wanted = if made_one {
+            desk.path("mine")
+        } else {
+            desk.games()
+        };
+        assert!(wanted.join("my-game/Cargo.toml").is_file(), "{made_one}");
+        cx.quit();
+    }
+}
+
 #[gpui_kit::test]
 fn nothing_of_a_project_runs_before_it_is_trusted(cx: &mut TestAppContext) {
     let desk = new_desk();

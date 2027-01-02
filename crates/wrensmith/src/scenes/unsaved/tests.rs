@@ -55,7 +55,7 @@ fn work(scenes: &Entity<OpenScenes>, cx: &mut TestAppContext) {
     work_in("a.bsn", scenes, cx);
 }
 
-fn work_in(scene: &str, scenes: &Entity<OpenScenes>, cx: &mut TestAppContext) {
+pub(crate) fn work_in(scene: &str, scenes: &Entity<OpenScenes>, cx: &mut TestAppContext) {
     let edit = adds(scene, "#New", SceneAuthor::Person);
     let edited = scenes.read_with(cx, |scenes, _| scenes.ask(edit)).unwrap();
     edited.wait().unwrap();
@@ -94,7 +94,7 @@ fn says(words: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
     live_words(window, cx).iter().any(|one| one.contains(words))
 }
 
-fn begin(
+pub(crate) fn begin(
     folder: &TempDir,
     cx: &mut TestAppContext,
 ) -> (AnyWindowHandle, Entity<Project>, Entity<OpenScenes>) {
