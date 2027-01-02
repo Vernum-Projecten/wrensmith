@@ -5,7 +5,6 @@
 
 use std::time::Duration;
 
-use bevy::camera_controller::pan_orbit_camera::controller::motion::CurrentMotion;
 use bevy::curve::{Curve as _, EaseFunction, EasingCurve};
 use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::query::With;
@@ -13,6 +12,7 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
 use bevy::time::{Real, Time};
+use bevy_camera_controller::pan_orbit_camera::controller::motion::CurrentMotion;
 use wrensmith_link::message::ViewSide;
 
 use super::look::{Eye, Look};

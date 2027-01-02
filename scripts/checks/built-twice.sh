@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Finds what our engine makes a game build twice (ADR 0046). The app builds a game with the engine in it, and a person
+# who types `cargo run` builds it without. Cargo takes a crate from the first build for the second one only when both ask
+# for the same features of it, and nearly all of a game stands on a few crates.
+#   built-twice.sh              ask for a new game, on the three systems
+#   built-twice.sh --self-test  prove that a crate with another feature is found
+# It builds nothing: https://doc.rust-lang.org/cargo/reference/unstable.html#unit-graph
+# Needs cargo and jq.
+set -euo pipefail
+
+# Each of these is known, and ADR 0046 has the price: `cap-std` and the pipes of Windows need features that Bevy does
+# not ask for. `libc` and `errno` only follow `rustix`. The loader gets the components that the view shows.
+KNOWN='["errno", "libc", "rustix", "windows-sys", "wrensmith_loader", "a-game"]'
+
+# Reads two graphs and prints each crate that the second one asks for with other features, apart from those we know.
+# What is only in the second graph is new, and not built twice.
+twice() {
+  jq -n -r --slurpfile game "$1" --slurpfile view "$2" --argjson known "$KNOWN" '
+    def wanted: [.units[] | {
+        crate: (.pkg_id | split("#")[-1] | split("@")[0]), whole: .pkg_id,
+        for: (if .platform then "the game" else "this computer" end), features: (.features | sort)
+      } | .crate = (if (.crate | test("^[0-9]")) then (.whole | split("#")[0] | split("/")[-1]) else .crate end)]
+      | group_by([.whole, .for]);
+    ($game[0] | wanted | map({key: (.[0] | "\(.whole) \(.for)"), value: map(.features)}) | from_entries) as $first
+    | $view[0] | wanted[][] | . as $it
+    | $first["\(.whole) \(.for)"] | select(. != null and (any(. == $it.features) | not))
+    | select($known | any(. == $it.crate) | not)
+    | "\($it.whole | split("/")[-1]) is built twice for \($it.for), because of \($it.features - .[0] | join(", "))"
+  ' | sort -u
+}
+
+if [[ "${1:-}" = "--self-test" ]]; then
+  folder="$(mktemp -d)"
+  unit() { printf '{"pkg_id":"registry+https://crates.io#%s@1.0.0","platform":"x","features":%s}' "$1" "$2"; }
+  printf '{"units":[%s,%s]}' "$(unit alike '["std"]')" "$(unit rustix '[]')" > "$folder/game"
+  printf '{"units":[%s,%s,%s]}' "$(unit alike '["std"]')" "$(unit rustix '["termios"]')" "$(unit new '[]')" > "$folder/view"
+  [[ -z "$(twice "$folder/game" "$folder/view")" ]] || { echo "self-test: nothing here is built twice" >&2; exit 1; }
+  printf '{"units":[%s]}' "$(unit alike '["debug","std"]')" > "$folder/view"
+  found="$(twice "$folder/game" "$folder/view")"
+  [[ "$found" = *"alike@1.0.0 is built twice for the game, because of debug" ]] || { echo "self-test: $found" >&2; exit 1; }
+  find "$folder" -delete
+  echo "built-twice: self-test passed"
+  exit 0
+fi
+
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+folder="$(mktemp -d)"
+trap 'find "$folder" -delete' EXIT
+mkdir -p "$folder/game/src"
+echo 'fn main() {}' > "$folder/game/src/main.rs"
+touch "$folder/game/src/lib.rs"
+cp "$here/rust-toolchain.toml" "$here/Cargo.lock" "$folder/game/"
+bevy="$(sed -n 's/^bevy = { version = "=\([0-9.]*\)".*/\1/p' "$here/Cargo.toml")"
+engine="wrensmith_engine = { path = \"$here/crates/wrensmith_engine\", default-features = false, optional = true }"
+# A new game as the app makes it, with the engine behind a feature.
+sed -e 's/{{name}}/a-game/; s/{{crate}}/a_game/; s/{{title in TOML}}/"A game"/' -e "s/{{bevy}}/$bevy/" \
+  -e '/^rust-version/d' -e "s#{{loader}}#{ path = \"$here/crates/wrensmith_loader\" }\\
+$engine#" -e 's/^\[features\]$/[features]\
+wrensmith = ["dep:wrensmith_engine"]/' \
+  "$here/crates/wrensmith_project/templates/every/Cargo.toml.template" > "$folder/game/Cargo.toml"
+
+graph() {
+  (cd "$folder/game" && RUSTC_BOOTSTRAP=1 cargo build --unit-graph -Z unstable-options --target "$1" --features "$2")
+}
+
+failed=0
+for target in x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc; do
+  graph "$target" dev > "$folder/one"
+  graph "$target" dev,wrensmith > "$folder/two"
+  found="$(twice "$folder/one" "$folder/two")"
+  if [[ -n "$found" ]]; then
+    printf '%s:\n%s\n' "$target" "$found" >&2
+    failed=1
+  fi
+done
+if [[ $failed = 1 ]]; then
+  echo "built-twice: the engine asks for more than a game has. Put it behind its feature \`own\`, or ask for less" >&2
+  exit 1
+fi
+echo "built-twice: a game with our engine builds nothing twice that we do not know"

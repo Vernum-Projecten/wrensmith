@@ -28,7 +28,19 @@ use wrensmith_link::message::{
 use wrensmith_loader::values::{Files, default_of, inner_of_option};
 
 use super::Teller;
-use crate::scene;
+use crate::{scene, start};
+
+/// Takes what stands above something in the code. Bevy keeps it only with a feature that a game does not have to have, and
+/// without it there is not even a function for it.
+macro_rules! help {
+    ($of:expr) => {{
+        #[cfg(feature = "own")]
+        let help = $of.docs().map(without_first_space);
+        #[cfg(not(feature = "own"))]
+        let help = None;
+        help
+    }};
+}
 
 /// The most types that one question may name.
 const MOST_ASKED: usize = 1000;
@@ -67,14 +79,15 @@ fn describe_one(
     kind: &TypeRegistration,
     inside: &mut Vec<TypeId>,
 ) -> message::TypeInfo {
-    let start = default_of(kind);
+    // A type of a game makes its start value with its own code.
+    let start = start::survive(|| default_of(kind)).flatten();
     let nobody = |_| None;
     let mut teller = Teller::new(registry, files, &nobody);
     message::TypeInfo {
         name: kind.type_info().type_path().into(),
         kind: kind_of(registry, kind, inside),
         start: start.map(|start| teller.tell(start.as_partial_reflect())),
-        help: help(kind.type_info().docs()),
+        help: help!(kind.type_info()),
     }
 }
 
@@ -117,7 +130,7 @@ fn kind_of(
         TypeInfo::Enum(info) => {
             let choices = info.iter().map(|choice| ChoiceInfo {
                 name: choice.name().into(),
-                help: help(choice.docs()),
+                help: help!(choice),
                 fields: match choice {
                     VariantInfo::Struct(choice) => named(choice.iter(), inside),
                     VariantInfo::Tuple(choice) => unnamed(choice.iter(), inside),
@@ -153,7 +166,7 @@ fn named<'f>(
             name: Some(field.name().into()),
             of: field.type_path().into(),
             limits: limits(field.custom_attributes()),
-            help: help(field.docs()),
+            help: help!(field),
         }
     });
     fields.collect()
@@ -169,7 +182,7 @@ fn unnamed<'f>(
             name: None,
             of: field.type_path().into(),
             limits: limits(field.custom_attributes()),
-            help: help(field.docs()),
+            help: help!(field),
         }
     });
     fields.collect()
@@ -294,13 +307,14 @@ fn in_order<T: PartialOrd + Debug>(least: &T, end: &T, is_below: bool) -> ValueL
     }
 }
 
-/// Takes what stands above something in the code. Each line of it begins with the space behind `///`.
-fn help(words: Option<&str>) -> Option<SceneText> {
-    let lines = words?.trim().lines();
+/// Each line of a comment in the code begins with the space behind `///`.
+#[cfg(feature = "own")]
+fn without_first_space(words: &str) -> SceneText {
+    let lines = words.trim().lines();
     let lines: Vec<&str> = lines
         .map(|line| line.strip_prefix(' ').unwrap_or(line))
         .collect();
-    Some(lines.join("\n").into())
+    lines.join("\n").into()
 }
 
 fn text(number: impl ToString) -> SceneText {

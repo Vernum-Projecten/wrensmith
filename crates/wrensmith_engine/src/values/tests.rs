@@ -62,6 +62,19 @@ enum Shape {
     Both(f32, u8),
 }
 
+/// A part of a game whose start value fails. Only the test that wants it gets it, because another one tries all parts.
+#[derive(Component, Reflect)]
+#[reflect(Component, Default, no_auto_register)]
+struct Fussy {
+    size: u8,
+}
+
+impl Default for Fussy {
+    fn default() -> Self {
+        panic!("this part needs something of the game");
+    }
+}
+
 /// Bevy knows nothing of its inside.
 #[derive(Clone, Debug, Default, Reflect)]
 #[reflect(opaque, Debug)]
@@ -91,7 +104,18 @@ fn limits(least: Option<&str>, most: Option<&str>, below: Option<&str>) -> Value
 }
 
 const LAMP: &str = "wrensmith_engine::values::tests::Lamp";
+const FUSSY: &str = "wrensmith_engine::values::tests::Fussy";
 const SHAPE: &str = "wrensmith_engine::values::tests::Shape";
+
+#[test]
+fn a_start_value_that_fails_leaves_the_rest() {
+    let mut app = with_lamp();
+    app.register_type::<Fussy>();
+    let types = described(&app, &[FUSSY, LAMP]);
+    assert!(types[FUSSY].start.is_none());
+    assert!(matches!(types[FUSSY].kind, ValueKind::Fields { .. }));
+    assert!(types[LAMP].start.is_some());
+}
 
 #[test]
 fn a_part_of_a_game_says_what_it_is_made_of() {

@@ -31,6 +31,7 @@ use wrensmith_link::message::{Event, Leaving, PathInProject, ReasonCode};
 use crate::pace::{self, Ended};
 use crate::picture;
 use crate::scene::{Files, Problems, Signal};
+pub(crate) use crash::survive;
 use crash::{LISTENS, Panics};
 use graphics::Graphics;
 pub(crate) use graphics::{CardWatch, explain};

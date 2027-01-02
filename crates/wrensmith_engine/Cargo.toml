@@ -12,10 +12,32 @@ repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "wrensmith_engine"
+required-features = ["own"]
+
+[features]
+default = ["own"]
+# What our own program has and a game does not have to have. In a game the engine asks Bevy for nothing that the game
+# lacks, or Cargo builds nearly all of Bevy twice (ADR 0046).
+own = [
+  # The log names the system that failed. Without this it only says that one did.
+  "bevy/debug",
+  # A glTF model may hold JPEG pictures.
+  "bevy/jpeg",
+  # The help of the inspector.
+  "bevy/reflect_documentation",
+  "image/hdr",
+  "image/jpeg",
+  "image/png",
+  # A mistake in one shader is not mixed up with those of other threads.
+  "wgpu/std",
+]
+
 [dependencies]
 # These four are the ones that Bevy reads models and pictures with.
 base64.workspace = true
-image = { workspace = true, features = ["hdr", "jpeg", "png"] }
+image.workspace = true
 ktx2.workspace = true
 percent-encoding.workspace = true
 sysinfo.workspace = true
@@ -48,28 +70,24 @@ features = [
   "std",
   "async_executor",
   "multi_threaded",
-  # The log names the system that failed. Without this it only says that one did.
-  "debug",
   "2d_bevy_render",
   "3d_bevy_render",
   # The game draws its texts with this font when it names none.
   "default_font",
-  # A glTF model may hold JPEG pictures.
-  "jpeg",
   # The parts of scenes are found by their name.
   "reflect_auto_register",
-  # The help of the inspector.
-  "reflect_documentation",
   # Models are scenes of Bevy.
   "scene",
   # What stands under the pointer.
   "bevy_picking",
   "mesh_picking",
-  # The cameras of the view.
-  "free_camera",
-  "pan_orbit_camera",
-  "pan_orbit_gizmo",
 ]
+
+# The cameras of the view. Through `bevy` they would be features of it, and Cargo would build it again beside a game.
+[dependencies.bevy_camera_controller]
+version = "0.20.1"
+default-features = false
+features = ["bevy_reflect", "extension_anchor_indicator", "free_camera", "pan_orbit_camera"]
 
 # `sysinfo` leaves out what macOS has packed or moved to the disk.
 [target.'cfg(target_os = "macos")'.dependencies]

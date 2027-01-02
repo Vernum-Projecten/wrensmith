@@ -1525,7 +1525,6 @@ dependencies = [
  "bevy_asset",
  "bevy_audio",
  "bevy_camera",
- "bevy_camera_controller",
  "bevy_color",
  "bevy_core_pipeline",
  "bevy_curve",
@@ -12903,6 +12902,7 @@ version = "0.2.0-alpha.1"
 dependencies = [
  "base64 0.23.1",
  "bevy",
+ "bevy_camera_controller",
  "embed-resource",
  "image",
  "ktx2",

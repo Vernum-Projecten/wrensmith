@@ -6,11 +6,11 @@
 use bevy::camera::{
     Camera, Camera2d, OrthographicProjection, PerspectiveProjection, Projection, ScalingMode,
 };
-use bevy::camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
 use bevy::ecs::component::Component;
 use bevy::ecs::query::{Has, QueryData};
 use bevy::math::{Quat, Vec3, ops};
 use bevy::transform::components::Transform;
+use bevy_camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
 use wrensmith_link::message::ViewSide;
 
 /// How far a camera without depth stands from what it looks at, and sees behind it. More makes the

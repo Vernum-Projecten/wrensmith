@@ -202,17 +202,28 @@ protocol at a border that has to be safe. That is too much for a second build th
 
 It asks which crates are built again when somebody builds the game with the feature and then without it, as with `cargo run` in a terminal.
 
-- **One job on Linux,** for each template and each of the three systems, runs `cargo build --unit-graph
-  -Z unstable-options --target <system>` with and without the feature. That prints what Cargo would build, and builds nothing.
-  `units.py` in issue 238 compares the two.
-- **Only the game itself may be there twice.** The message names the crate, the feature that is too much, and who asks for it:
-  `windows-sys 0.61.2 is built twice on Windows: Win32_System_Pipes, asked for by interprocess`.
-- **On Windows the 51 crates above stand on a list of exceptions.** A crate that is not on it fails the check.
-- **It runs when the engine, the link, the templates or `Cargo.lock` change,** with a fixed `Cargo.lock` for each project. A weekly run takes the newest versions.
+- **`scripts/checks/built-twice.sh`** makes a new game from our template and runs `cargo build --unit-graph
+  -Z unstable-options --target <system>` for each of the three systems, with and without the feature. That prints what Cargo would
+  build, and builds nothing.
+- **It names each crate that the engine asks for with other features,** and which ones they are. Such a crate is the cause, and everything that
+  stands on it is built again with it.
+- **Two causes are known and pass.** `windows-sys` has the pipes of Windows, above. `rustix` on macOS and Linux, and `windows-sys` too, get more
+  features from `cap-std`. That crate opens files only inside the folder that a person trusted, and we write no such code of our own.
+  The engine also has parts of `wrensmith_loader` that the game may not have. Any other crate fails the check.
 - **The option is [unstable](https://doc.rust-lang.org/cargo/reference/unstable.html#unit-graph),** so the job needs `RUSTC_BOOTSTRAP=1`. It first
   proves itself with a crate that is built twice on purpose.
 
-The search of point 8 runs in the same job, with the loader in the template. One build that draws on each system stays necessary.
+**Counted on 2 January 2027,** with the feature `dev`, for somebody who builds once from the app and once with `cargo run`:
+
+| | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| Crates built twice, with the engine as it was | 101 | 108 | 101 |
+| After the engine asks for nothing that the game lacks, apart from the two causes | 44 | 53 | 66 |
+
+An estimate before the change, with a stand-in that had only the dependencies, gave 38 on macOS and 66 on Windows. The app itself always builds with
+the feature, so nobody who works in Wrensmith waits for this.
+
+The search of point 8 comes with the library itself. One build that draws on each system stays necessary.
 
 ## The wait after a change
 

@@ -736,6 +736,11 @@ jobs:
           set -euo pipefail
           scripts/checks/crate-borders.sh --self-test
           scripts/checks/crate-borders.sh
+      - name: What our engine makes a game build twice
+        run: |
+          set -euo pipefail
+          scripts/checks/built-twice.sh --self-test
+          scripts/checks/built-twice.sh
       - name: The notices of others inside our libraries
         run: |
           set -euo pipefail
