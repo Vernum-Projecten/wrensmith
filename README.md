@@ -14,6 +14,7 @@
 [![CodeQL](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/github-code-scanning/codeql/badge.svg?branch=main)](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/github-code-scanning/codeql)
 [![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=Vernum-Projecten_wrensmith&metric=alert_status)](https://sonarcloud.io/summary/overall?id=Vernum-Projecten_wrensmith)
 [![Security rating](https://sonarcloud.io/api/project_badges/measure?project=Vernum-Projecten_wrensmith&metric=security_rating)](https://sonarcloud.io/summary/overall?id=Vernum-Projecten_wrensmith)
+[![SLSA Build Level 3, from 0.2.0 on](https://slsa.dev/images/gh-badge-level3.svg "From 0.2.0 on")](docs/guide/install.md#check-a-file)
 [![Platforms: Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2a6076)](docs/adr/0027-three-systems.md)
 [![Bevy 0.20](https://img.shields.io/badge/Bevy-0.20-2a6076)](https://bevy.org)
 [![Licence: MIT or Apache-2.0](https://img.shields.io/badge/licence-MIT%20or%20Apache--2.0-2a6076)](#licence)
