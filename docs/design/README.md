@@ -138,6 +138,10 @@ A new scene, another name and deleting ask only what they have to. A scene that 
 
 ![A new scene, a name that is taken, a new name for a scene that others use, and the questions and messages for deleting one, with the Trash of a Mac and the Recycle Bin of Windows](scene-files.jpg)
 
+When your unsaved work is in a copy elsewhere, the question says so, and only Cancel and Delete are left. When the file is gone and the system did not say that the trash has it, the message tells you to look there. "Deleted for good" comes only when Windows itself said so.
+
+![Deleting a scene when the work is in a copy, also in the smallest window with text at 200%, and the messages for a file that is not in its place any more and for one that Windows deleted for good](scene-delete.jpg)
+
 ### The menu of the project
 
 Change to another game, or open and make one. The badge has the same letters and colour as on the start screen. Requirements: PRJ-2, DSK-5.

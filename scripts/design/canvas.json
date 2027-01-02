@@ -2104,6 +2104,16 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "SceneDeleteStatesV2.dc.html": {
+   "x": 47040,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.29 Delete a scene when the work is in a copy, or the file is gone",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2315,7 +2325,8 @@
   "LargeTextStatesV2.dc.html",
   "CircleStatesV2.dc.html",
   "AddSmallV2.dc.html",
-  "FolderReplacedStatesV2.dc.html"
+  "FolderReplacedStatesV2.dc.html",
+  "SceneDeleteStatesV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2331,7 +2342,7 @@
    "y": 1180,
    "text": "Build the game",
    "kind": "title1",
-   "maxW": 46960,
+   "maxW": 48640,
    "page": "updated"
   },
   "t2u": {
