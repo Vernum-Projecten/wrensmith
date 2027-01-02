@@ -1681,6 +1681,8 @@ assets:
   pictures: "Pictures"
   list: "List"
   compact: "Compact"
+  # The heading over the three sizes.
+  sizes: "Size of the pictures"
   small: "Small"
   medium: "Medium"
   large: "Large"

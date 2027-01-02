@@ -4,6 +4,7 @@
 //! A long name in the room that there is.
 
 use gpui_kit::{Pixels, SharedString, Window, rems};
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::TEXT_SM;
 
@@ -23,10 +24,7 @@ pub(crate) fn in_two_lines(name: &str, fits: &dyn Fn(&str) -> bool) -> Lines {
         }
     }
     // A longer piece is never narrower, so a few looks find the end of the first line and the start of the second.
-    let halves = name
-        .char_indices()
-        .filter_map(|(at, _)| name.split_at_checked(at));
-    let halves: Vec<_> = halves.collect();
+    let halves = halves_of(name);
     let end = halves.partition_point(|(before, _)| fits(before));
     let first = halves.get(end.saturating_sub(1)).map_or("", |it| it.0);
     let start = halves.partition_point(|(_, after)| !fits(&format!("…{after}")));
@@ -39,28 +37,31 @@ pub(crate) fn in_two_lines(name: &str, fits: &dyn Fn(&str) -> bool) -> Lines {
 
 /// Shortens a name that is too long in its middle, so that its ending stays.
 pub(crate) fn in_one_line(name: &str, fits: &dyn Fn(&str) -> bool) -> Lines {
-    /// So many signs stay at the end, which has room for most endings and a number before them.
+    /// So many letters stay at the end, which has room for most endings and a number before them. Fewer stay when the
+    /// letters are wide, such as Japanese ones.
     const END: usize = 8;
     if fits(name) {
         return Lines::whole(name.to_owned());
     }
-    let (start, _) = name
-        .char_indices()
-        .rev()
-        .take(END)
-        .last()
-        .unwrap_or_default();
-    let (before, after) = name.split_at(start);
-    let starts: Vec<_> = before
-        .char_indices()
-        .filter_map(|(at, _)| before.get(..at))
-        .collect();
-    let some = starts.partition_point(|start| fits(&format!("{start}…{after}")));
-    let before = starts.get(some.saturating_sub(1)).unwrap_or(&"");
+    let halves = halves_of(name);
+    let first = halves.get(1).map_or("", |it| it.0);
+    let ends = halves.iter().rev().take(END).rev().map(|it| it.1);
+    let after = ends.into_iter().find(|end| fits(&format!("{first}…{end}")));
+    let after = after.unwrap_or_default();
+    let starts = halves.partition_point(|(start, _)| fits(&format!("{start}…{after}")));
+    let before = halves.get(starts.saturating_sub(1)).map_or("", |it| it.0);
     Lines {
         text: format!("{before}…{after}").into(),
         is_cut: true,
     }
+}
+
+/// Returns what is before and after each letter. What a person sees as one can have several signs.
+fn halves_of(name: &str) -> Vec<(&str, &str)> {
+    let letters = name.grapheme_indices(true);
+    letters
+        .filter_map(|(at, _)| name.split_at_checked(at))
+        .collect()
 }
 
 /// A name in at most two lines.
@@ -119,5 +120,13 @@ mod tests {
         let long = line("fast_creature_02.glb");
         assert_eq!(long, ("fast_…e_02.glb".to_owned(), true));
         assert_eq!(line(&"é".repeat(20)).0.chars().count(), 14);
+        // Wide letters leave room for fewer at the end.
+        let wide = in_one_line("あいうえおかきくけこさしす", &|part| {
+            part.chars().count() <= 6
+        });
+        assert_eq!(&*wide.text, "あ…こさしす");
+        let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+        let cut = in_one_line(&family.repeat(9), &|part| part.chars().count() <= 21);
+        assert_eq!(&*cut.text, format!("{family}…{}", family.repeat(3)));
     }
 }

@@ -7,13 +7,14 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use gpui_kit::test::{TestQueryExt, TestWindowExt};
+use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, Modifiers, MouseButton, NavigationDirection, Pixels, Point, Role,
     TestAppContext, VisualTestContext, Window, px, size,
 };
 
 use crate::desk::{Desk, write};
+use crate::focus::focused;
 use crate::person::{
     act, click, click_at, keys, look, open_folder, press, size_text, start, step, wait_for,
     wait_id, wait_words, words,
@@ -54,6 +55,10 @@ fn shown(window: &Window) -> String {
 
 fn wait_shown(wanted: &str, cx: &mut TestAppContext) {
     wait_for(wanted, cx, |window| shown(window) == wanted);
+}
+
+fn wait_shown_part(part: &str, cx: &mut TestAppContext) {
+    wait_for(part, cx, |window| shown(window).contains(part));
 }
 
 fn rows(window: &Window) -> Vec<String> {
@@ -287,6 +292,9 @@ fn names_stand_beside_each_other_and_pictures_have_three_sizes(cx: &mut TestAppC
         size(window, cx)
     };
     click_on("rock_10.glb", Role::ListBoxOption, window, cx);
+    // Large pictures need room.
+    act(window, "panel::FillWindow", cx);
+    step(cx);
     let medium = size(window, cx);
     let [small, large] = ["Small", "Large"].map(|name| show(name, cx));
     assert!(small.height < medium.height && medium.height < large.height);
@@ -302,6 +310,9 @@ fn names_stand_beside_each_other_and_pictures_have_three_sizes(cx: &mut TestAppC
     press(window, "escape", cx);
     assert_eq!(show("Pictures", cx), large);
     show("Compact", cx);
+    act(window, "panel::FillWindow", cx);
+    step(cx);
+    let name = size(window, cx);
     act(window, "wrensmith::CloseProject", cx);
     wait_id("projects", cx);
     open_folder(&folder, cx);
@@ -309,7 +320,175 @@ fn names_stand_beside_each_other_and_pictures_have_three_sizes(cx: &mut TestAppC
     // It can be another window.
     let window = wait_words("rock_10.glb", cx);
     assert_eq!(size(window, cx), name);
+    click_on("rock_10.glb", Role::ListBoxOption, window, cx);
+    act(window, "panel::FillWindow", cx);
     assert_eq!(show("Pictures", cx), large);
+}
+
+/// The chosen file stays in sight, also far down.
+#[gpui_kit::test]
+fn a_file_far_down_stays_in_sight_in_each_order_and_look(cx: &mut TestAppContext) {
+    let files: Vec<_> = (100..400).map(|at| format!("rock_{at}.glb")).collect();
+    let files: Vec<_> = files.iter().map(String::as_str).collect();
+    let (_desk, _folder, window) = open(&files, cx);
+    wait_words("rock_100.glb", cx);
+    let is_there = |what: &str, cx: &mut TestAppContext| {
+        wait_for(what, cx, |window| {
+            let list = window.find("assets").bounds();
+            let all = window.find_all_by_role(Role::ListBoxOption);
+            let mut all = all.iter().filter(|one| one.selected() == Some(true));
+            all.any(|one| {
+                let at = one.bounds();
+                one.label() == Some("rock_250.glb")
+                    && at.top() >= list.top()
+                    && at.bottom() <= list.bottom()
+            })
+        });
+    };
+    click_on("rock_100.glb", Role::ListBoxOption, window, cx);
+    for _ in 0..150 {
+        press(window, "right", cx);
+    }
+    is_there("after the keys", cx);
+    for name in ["Small", "Large", "List", "Compact", "Pictures", "Medium"] {
+        click("asset-look", cx);
+        click_on(name, Role::MenuItem, window, cx);
+        is_there(name, cx);
+    }
+    for order in ["Changed", "Name"] {
+        click("asset-look", cx);
+        click_on("Sort by", Role::MenuItem, window, cx);
+        wait_words(order, cx);
+        click_on(order, Role::MenuItem, window, cx);
+        is_there(order, cx);
+    }
+    for kind in ["Models", "All types"] {
+        click("asset-kind", cx);
+        click_on(kind, Role::MenuItem, window, cx);
+        is_there(kind, cx);
+    }
+    for letter in ["2", "5"] {
+        press(window, letter, cx);
+    }
+    is_there("found", cx);
+    press(window, "down", cx);
+    press(window, "up", cx);
+    press(window, "escape", cx);
+    wait_shown_part("rock_2", cx);
+    is_there("after the search", cx);
+}
+
+/// A page is what is in sight, and a look can be chosen without a mouse.
+#[gpui_kit::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
+fn the_keys_choose_a_look_and_go_by_pages(cx: &mut TestAppContext) {
+    let files: Vec<_> = (100..400).map(|at| format!("rock_{at}.glb")).collect();
+    let files: Vec<_> = files.iter().map(String::as_str).collect();
+    let (_desk, _folder, window) = open(&files, cx);
+    wait_words("rock_100.glb", cx);
+    click_on("rock_100.glb", Role::ListBoxOption, window, cx);
+    for _ in 0..10 {
+        press(window, "shift-tab", cx);
+        if focused(window, cx).contains("\"View\"") {
+            break;
+        }
+    }
+    press(window, "enter", cx);
+    wait_words("Compact", cx);
+    // Pictures, List, Compact.
+    for key in ["home", "down", "down", "enter"] {
+        press(window, key, cx);
+    }
+    let in_list = |window: &Window| {
+        let list = window.find("assets").bounds();
+        let all = window.find_all_by_role(Role::ListBoxOption);
+        let whole = all.iter().filter(|one| {
+            one.bounds().top() >= list.top() && one.bounds().bottom() <= list.bottom()
+        });
+        let chosen = all.iter().position(|one| one.selected() == Some(true));
+        (
+            whole.count(),
+            chosen,
+            all.first().map(|it| it.bounds().size),
+        )
+    };
+    wait_for("the names", cx, |window| {
+        in_list(window).2.is_some_and(|size| size.height < px(30.))
+    });
+    for look_at in ["Compact", "List", "Small"] {
+        if look_at != "Compact" {
+            click("asset-look", cx);
+            if look_at == "Small" {
+                click_on("Pictures", Role::MenuItem, window, cx);
+                click("asset-look", cx);
+            }
+            click_on(look_at, Role::MenuItem, window, cx);
+        }
+        click_on("rock_100.glb", Role::ListBoxOption, window, cx);
+        let (whole, ..) = look(window, cx, in_list).unwrap();
+        press(window, "pagedown", cx);
+        let next = format!("*rock_{}.glb", 100 + whole);
+        wait_for(&next, cx, |window| shown(window).contains(&next));
+        press(window, "pageup", cx);
+        wait_for("the first one", cx, |window| {
+            shown(window).starts_with("*rock_100.glb")
+        });
+    }
+}
+
+/// The number in a folder stays below its name and inside its place.
+#[gpui_kit::test]
+fn a_long_japanese_name_of_a_folder_takes_one_line(cx: &mut TestAppContext) {
+    let name = "\u{68ee}\u{306e}\u{4e2d}\u{306e}\u{5927}\u{304d}\u{306a}\u{6728}".repeat(3);
+    let (_desk, _folder, window) = open(&[&format!("{name}/a.glb")], cx);
+    wait_id("count", cx);
+    for size in ["Medium", "Small"] {
+        click("asset-look", cx);
+        click_on(size, Role::MenuItem, window, cx);
+        step(cx);
+        let (place, count) = look(window, cx, |window| {
+            let all = window.find_all_by_role(Role::ListBoxOption);
+            let place = all.first().map(ElementSnapshot::bounds);
+            (place.unwrap(), window.find("count").bounds())
+        })
+        .unwrap();
+        assert!(
+            count.bottom() <= place.bottom(),
+            "{size}: {count:?} {place:?}"
+        );
+    }
+}
+
+/// The choice stays Large, and a panel without room for it shows a smaller one.
+#[gpui_kit::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
+fn a_low_panel_shows_whole_pictures(cx: &mut TestAppContext) {
+    let (_desk, _folder, window) = open(&["rock.glb"], cx);
+    wait_words("rock.glb", cx);
+    click_on("rock.glb", Role::ListBoxOption, window, cx);
+    act(window, "panel::FillWindow", cx);
+    click("asset-look", cx);
+    click_on("Large", Role::MenuItem, window, cx);
+    let height = |window: &Window| {
+        let all = window.find_all_by_role(Role::ListBoxOption);
+        all.first().map(|one| one.bounds().size.height)
+    };
+    wait_for("a large one", cx, |window| height(window) > Some(px(180.)));
+    act(window, "panel::FillWindow", cx);
+    wait_for("one that fits", cx, |window| {
+        let list = window.find("assets").bounds().size.height;
+        height(window).is_some_and(|it| it <= list && it < px(180.))
+    });
+    act(window, "panel::FillWindow", cx);
+    wait_for("a large one again", cx, |window| {
+        height(window) > Some(px(180.))
+    });
 }
 
 #[gpui_kit::test]

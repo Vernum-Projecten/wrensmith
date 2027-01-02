@@ -17,7 +17,7 @@ use gpui_kit::{
     KeyDownEvent, MouseButton, ParentElement, Pixels, Role, ScrollStrategy, SharedString, Stateful,
     StatefulInteractiveElement, Styled, WeakEntity, Window, div, uniform_list,
 };
-use wrensmith_project::scenes::{ASSETS, AssetsLook};
+use wrensmith_project::scenes::{ASSETS, AssetsLook, PictureSize};
 
 use super::AssetsPanel;
 use super::draw::Tile;
@@ -40,17 +40,14 @@ pub(super) const KIND: f32 = 120.;
 pub(super) const SIZE: f32 = 60.;
 pub(super) const CHANGED: f32 = 112.;
 
-/// The rows that a page key goes on.
-const PAGE: usize = 5;
-
 impl AssetsPanel {
     fn columns(&self, cx: &App) -> usize {
         let least = match self.looks_now(cx) {
             AssetsLook::List => return 1,
             AssetsLook::Compact => NAME,
-            _ => Tile::of(self.view.size).width,
+            _ => self.tile(cx).width,
         };
-        let fit = (self.width_of_files / scaled(least, cx)).floor();
+        let fit = (self.room.width / scaled(least, cx)).floor();
         // A window is never so wide that the number does not fit.
         (1..100_u16)
             .take_while(|columns| f32::from(*columns) <= fit)
@@ -61,14 +58,39 @@ impl AssetsPanel {
     /// Returns how wide a name is among the others, which share the whole room.
     pub(super) fn width_of_a_place(&self, cx: &App) -> Pixels {
         let columns = u16::try_from(self.columns(cx)).unwrap_or(1);
-        self.width_of_files / f32::from(columns)
+        self.room.width / f32::from(columns)
+    }
+
+    /// Returns the size of the pictures that fits whole. A low panel has no room for the large ones.
+    pub(super) fn tile(&self, cx: &App) -> Tile {
+        let wanted = Tile::of(self.view.size);
+        // Before the first picture nobody knows the room.
+        if self.room.height == Pixels::ZERO {
+            return wanted;
+        }
+        let smaller = [PictureSize::Medium, PictureSize::Small].map(Tile::of);
+        let fits = |tile: &Tile| scaled(tile.height(), cx) <= self.room.height;
+        let or_less = smaller
+            .into_iter()
+            .filter(|tile| tile.height() < wanted.height());
+        let mut all = std::iter::once(wanted).chain(or_less);
+        let smallest = Tile::of(PictureSize::Small);
+        all.find(fits).unwrap_or(smallest)
+    }
+
+    /// Returns how many rows are in sight as a whole, which is how far a page key goes.
+    fn rows_in_sight(&self, cx: &App) -> usize {
+        let fit = (self.room.height / self.height_of_a_row(cx)).floor();
+        // Rows are never so low that the number does not fit.
+        let rows = (1..1000_u16).take_while(|rows| f32::from(*rows) <= fit);
+        rows.last().map_or(1, usize::from)
     }
 
     fn height_of_a_row(&self, cx: &App) -> Pixels {
         let height = match self.looks_now(cx) {
             AssetsLook::List => ROW,
             AssetsLook::Compact => ROW_OF_NAMES,
-            _ => Tile::of(self.view.size).height(),
+            _ => self.tile(cx).height(),
         };
         scaled(height, cx)
     }
@@ -76,14 +98,18 @@ impl AssetsPanel {
     pub(super) fn files(&self, stock: &Stock, window: &Window, cx: &Context<Self>) -> AnyElement {
         let own = cx.weak_entity();
         let measure = move |bounds: gpui_kit::Bounds<Pixels>, window: &mut Window, cx: &mut App| {
-            let width = bounds.size.width;
+            let room = bounds.size;
             // Fails when the panel is gone.
-            let is_new = own.read_with(cx, |this, _| this.width_of_files != width);
+            let is_new = own.read_with(cx, |this, _| this.room != room);
             if is_new.unwrap_or(false) {
                 let own = own.clone();
                 window.defer(cx, move |_, cx| {
                     drop(own.update(cx, |this, cx| {
-                        this.width_of_files = width;
+                        let before = (this.columns(cx), this.height_of_a_row(cx));
+                        this.room = room;
+                        if before != (this.columns(cx), this.height_of_a_row(cx)) {
+                            this.keep_the_choice_in_sight(cx);
+                        }
                         cx.notify();
                     }));
                 });
@@ -225,7 +251,7 @@ impl AssetsPanel {
     pub(super) fn put_in_order(&mut self, order: Order, is_turned: bool, cx: &mut Context<Self>) {
         (self.wish.order, self.wish.is_turned) = (order, is_turned);
         self.fill(cx);
-        self.scroll_to_the_start();
+        self.scroll_to_the_choice(cx);
     }
 
     fn row_of_files(&self, row: usize, window: &Window, cx: &Context<Self>) -> Div {
@@ -334,8 +360,22 @@ impl AssetsPanel {
         self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
     }
 
-    pub(super) fn scroll_to_the_start(&self) {
+    fn scroll_to_the_start(&self) {
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+    }
+
+    pub(super) fn keep_the_choice_in_sight(&self, cx: &App) {
+        if let Some((_, place)) = self.chosen {
+            self.scroll_to(place, cx);
+        }
+    }
+
+    /// Shows what is chosen after the files got another order or look, or else the first ones.
+    pub(super) fn scroll_to_the_choice(&self, cx: &App) {
+        match self.chosen {
+            Some((_, place)) => self.scroll_to(place, cx),
+            None => self.scroll_to_the_start(),
+        }
     }
 
     /// Leaves the search field for what it found.
@@ -358,7 +398,9 @@ impl AssetsPanel {
             LayoutDirection::global(cx).is_rtl(),
         );
         if let Some(way) = way {
-            if let Some(place) = way.from(now, self.shown.len(), self.columns(cx)) {
+            let columns = self.columns(cx);
+            let page = columns.saturating_mul(self.rows_in_sight(cx));
+            if let Some(place) = way.from(now, self.shown.len(), columns, page) {
                 self.choose(place, cx);
             }
             return cx.stop_propagation();
@@ -373,6 +415,7 @@ impl AssetsPanel {
             "escape" if !self.wish.words.is_empty() => {
                 self.end_the_search(window, cx);
                 self.fill(cx);
+                self.scroll_to_the_choice(cx);
                 cx.stop_propagation();
             }
             _ => self.type_on(event, window, cx),
@@ -513,13 +556,13 @@ fn way_of(key: &str, is_list: bool, turns: bool) -> Option<Way> {
 }
 
 impl Way {
-    /// Returns the next place, or nothing when there are no files. The first key chooses the first one.
-    fn from(self, now: Option<usize>, count: usize, columns: usize) -> Option<usize> {
+    /// Returns the next place, or nothing when there are no files. The first key chooses the first one. `page` is how many
+    /// files are in sight.
+    fn from(self, now: Option<usize>, count: usize, columns: usize, page: usize) -> Option<usize> {
         let last = count.checked_sub(1)?;
         let Some(now) = now else {
             return Some(if self == Self::Last { last } else { 0 });
         };
-        let page = columns.saturating_mul(PAGE);
         // Below the last whole row there can be a shorter one.
         let row = |place: usize| place.checked_div(columns);
         let below = if row(now) == row(last) { now } else { last };
@@ -556,14 +599,15 @@ mod tests {
     #[test]
     fn the_keys_go_through_rows_of_pictures() {
         // Three rows of four, and two in the last one.
-        let from = |way: Way, now| way.from(Some(now), 14, 4).unwrap();
+        let from = |way: Way, now| way.from(Some(now), 14, 4, 8).unwrap();
         assert_eq!([from(Way::Down, 1), from(Way::Up, 5)], [5, 1]);
         assert_eq!([from(Way::Down, 11), from(Way::Down, 12)], [13, 12]);
         assert_eq!([from(Way::Up, 2), from(Way::Back, 0)], [2, 0]);
-        assert_eq!([from(Way::On, 13), from(Way::PageDown, 3)], [13, 13]);
-        assert_eq!(Way::Down.from(None, 14, 4), Some(0));
-        assert_eq!(Way::Last.from(None, 14, 4), Some(13));
-        assert_eq!(Way::Down.from(None, 0, 4), None);
+        assert_eq!([from(Way::On, 13), from(Way::PageDown, 7)], [13, 13]);
+        assert_eq!([from(Way::PageDown, 1), from(Way::PageUp, 10)], [9, 2]);
+        assert_eq!(Way::Down.from(None, 14, 4, 8), Some(0));
+        assert_eq!(Way::Last.from(None, 14, 4, 8), Some(13));
+        assert_eq!(Way::Down.from(None, 0, 4, 8), None);
         assert_eq!(way_of("left", false, true), Some(Way::On));
         assert_eq!(way_of("left", true, false), None);
     }

@@ -6,12 +6,12 @@
 use std::time::SystemTime;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::base::LogicalStyledExt;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::{ActiveTheme, Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, Div, ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled, Window,
-    div,
+    App, Div, InteractiveElement, ParentElement, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Window, div,
 };
 use wrensmith_project::scenes::PictureSize;
 
@@ -59,7 +59,7 @@ impl AssetsPanel {
         window: &Window,
         cx: &App,
     ) -> Stateful<Div> {
-        let tile = Tile::of(self.view.size);
+        let tile = self.tile(cx);
         let name = stock.name(item).cloned().unwrap_or_default();
         // The room beside the name, with the edge of the choice.
         let room = scaled(tile.width - 12., cx);
@@ -102,6 +102,8 @@ impl AssetsPanel {
             )
             .children(count.map(|count| {
                 div()
+                    .id("count")
+                    .test_support()
                     .text_small()
                     .line_height(scaled(16., cx))
                     .mt(scaled(-4., cx))

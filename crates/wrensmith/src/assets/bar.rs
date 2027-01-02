@@ -147,6 +147,7 @@ impl AssetsPanel {
                 let menu = looks_in(menu, look, &this).separator();
                 // Only pictures have a size.
                 let has_size = look == AssetsLook::Pictures;
+                let menu = menu.item(PopupMenuItem::label(Text::new("assets.sizes")));
                 let menu = sizes_in(menu, size, has_size, &this).separator();
                 let (wish, this) = (wish.clone(), this.clone());
                 let name = Text::new("assets.view_order");
@@ -161,12 +162,6 @@ impl AssetsPanel {
         self.has_field = true;
         self.search.focus_handle(cx).focus(window, cx);
         cx.notify();
-    }
-
-    fn keep_the_choice_in_sight(&self, cx: &App) {
-        if let Some((_, place)) = self.chosen {
-            self.scroll_to(place, cx);
-        }
     }
 }
 
@@ -187,7 +182,7 @@ fn kinds_in(menu: PopupMenu, now: Option<AssetKind>, this: &WeakEntity<AssetsPan
             drop(this.update(cx, |this, cx| {
                 this.wish.kind = kind;
                 this.fill(cx);
-                this.scroll_to_the_start();
+                this.scroll_to_the_choice(cx);
                 this.say_how_many();
             }));
         }))
@@ -226,7 +221,7 @@ fn shows(
         drop(this.update(cx, |this, cx| {
             change(&mut this.view);
             this.keep(cx);
-            this.keep_the_choice_in_sight(cx);
+            this.scroll_to_the_choice(cx);
             cx.notify();
         }));
     })
