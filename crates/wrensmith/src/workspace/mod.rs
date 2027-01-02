@@ -25,7 +25,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::Theme;
-use gpui_kit::component::dock::{DockArea, DockEvent, DockSkin, NodeId, PanelId, PanelStyle};
+use gpui_kit::component::dock::{BottomDockSpan, DockArea, DockEvent, DockSkin, NodeId, PanelId, PanelStyle};
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, Pixels, SharedString, Subscription, Task, Window,
 };
@@ -124,6 +124,10 @@ impl Workspace {
                 slots: slots.clone(),
             };
             DockArea::new("panels", Some(shape::VERSION), window, cx).with_renderer(Rc::new(skin))
+        });
+        // The files need the width, and the inspector the height.
+        area.update(cx, |area, cx| {
+            area.set_bottom_dock_span(BottomDockSpan::LeftAndCenter, cx);
         });
         if let Some(kit) = look {
             // The menu, the palette and the bars open and close a side, and the

@@ -200,3 +200,10 @@ taffy.opt-level = 1
 overflow-checks = true
 lto = "thin"
 strip = "symbols"
+
+[patch.crates-io]
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "89ce3fd8b" }
+gpui-component = { git = "https://github.com/longbridge/gpui-kit", rev = "89ce3fd8b" }
+gpui-base = { git = "https://github.com/longbridge/gpui-kit", rev = "89ce3fd8b" }
+gpui-component-macros = { git = "https://github.com/longbridge/gpui-kit", rev = "89ce3fd8b" }
+gpui-kit-assets = { git = "https://github.com/longbridge/gpui-kit", rev = "89ce3fd8b" }
