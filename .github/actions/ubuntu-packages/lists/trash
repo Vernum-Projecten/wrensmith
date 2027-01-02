@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Moves a file to the trash in the test of wrensmith_desktop.
+dbus
+xdg-desktop-portal
