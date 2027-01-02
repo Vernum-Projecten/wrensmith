@@ -44,7 +44,7 @@ pub(super) struct Handles {
     pub(super) part: FocusHandle,
     /// The place in the title where its menu opens.
     pub(super) menu: FocusHandle,
-    _names_the_command: [Subscription; 2],
+    _hears: [Subscription; 3],
 }
 
 /// Names the command after the component with the focus.
@@ -68,12 +68,14 @@ impl Inspector {
                 continue;
             }
             let (part, menu) = (cx.focus_handle(), cx.focus_handle());
-            let (of_part, own) = (kind.clone(), part.clone());
-            let comes = cx.on_focus_in(&part, window, move |this, window, cx| {
-                // Only now is the title behind it on the screen, without a list of commands over it.
-                if std::mem::take(&mut this.goes_to_title) && own.is_focused(window) {
+            // Only then is the title behind it on the screen, without a list of commands over it.
+            let passes_on = cx.on_focus(&part, window, |this, window, cx| {
+                if std::mem::take(&mut this.goes_to_title) {
                     window.focus_next(cx);
                 }
+            });
+            let of_part = kind.clone();
+            let comes = cx.on_focus_in(&part, window, move |this, _, cx| {
                 let title = this.part_of(&of_part).map(|part| foreign(&part.title));
                 if let Some(title) = title {
                     let words = Text::new("inspector.remove.command_named");
@@ -86,7 +88,7 @@ impl Inspector {
             let handles = Handles {
                 part,
                 menu,
-                _names_the_command: [comes, goes],
+                _hears: [passes_on, comes, goes],
             };
             self.titles.insert(kind, handles);
         }
@@ -185,7 +187,10 @@ impl Inspector {
                 });
             });
         // Every change here is for the last one of several.
-        let only_one = (shown.selected > 1 && !shown.content.name.is_empty()).then(|| {
+        let only_one = (shown.selected > 1).then(|| {
+            if shown.content.name.is_empty() {
+                return Text::new("inspector.remove.only_last").into();
+            }
             let name = foreign(&shown.content.name);
             Text::new("inspector.remove.only_one").with(&[("name", &name)])
         });
@@ -238,7 +243,8 @@ impl Inspector {
         cx.notify();
     }
 
-    /// Gives the focus to the title behind this one, or to the one before it when it is the last.
+    /// Gives the focus to the title behind this one, or to the one before it when it is the last. What the file does not
+    /// have can go along with this one.
     fn go_past(&mut self, kind: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Shows::Thing(shown) = &self.shows else {
             return;
@@ -246,8 +252,10 @@ impl Inspector {
         let parts = &shown.content.parts;
         let at = parts.iter().position(|part| part.kind == kind);
         let beside = at.and_then(|at| {
-            let before = at.checked_sub(1).and_then(|at| parts.get(at));
-            parts.get(at + 1).or(before)
+            let (before, behind) = parts.split_at_checked(at)?;
+            let stays = |part: &&Part| !part.keys.is_empty();
+            let next = behind.iter().skip(1).find(stays);
+            next.or_else(|| before.iter().rfind(stays))
         });
         match beside.and_then(|part| self.titles.get(&part.kind)) {
             Some(handles) => {

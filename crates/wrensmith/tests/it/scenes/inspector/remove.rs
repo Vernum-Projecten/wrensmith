@@ -83,16 +83,43 @@ fn the_menu_of_a_title_takes_the_component_off_in_one_step(cx: &mut TestAppConte
     click("bar-undo", cx);
     wait_words(NOT_SAVED, cx);
     assert_eq!(save(&file, window, cx), INN);
+    click("bar-redo", cx);
+    wait_words(NOT_SAVED, cx);
+    assert_eq!(save(&file, window, cx), text, "redo");
+}
+
+/// Every change in the inspector is for the last one.
+#[gpui_kit::test]
+fn with_several_things_the_menu_says_which_one_loses_it(cx: &mut TestAppContext) {
+    let (_desk, _file, window) = open("several.bsn", cx);
+    wait_id("several", cx);
+    right_click("House", window, cx);
+    let only = |words: &str| vec![("Remove".to_owned(), true), (words.to_owned(), false)];
+    assert_eq!(in_menu(window, cx), only("Only from Inn"));
+}
+
+#[gpui_kit::test]
+fn with_several_things_the_menu_also_speaks_of_one_without_a_name(cx: &mut TestAppContext) {
+    let text = INN.replace("#Inn\n", "");
+    let (_desk, _file, window) = open_with("several.bsn", &text, cx);
+    wait_id("several", cx);
+    right_click("House", window, cx);
+    let only = |words: &str| vec![("Remove".to_owned(), true), (words.to_owned(), false)];
+    assert_eq!(in_menu(window, cx), only("Only from the last one selected"));
 }
 
 /// The material stands below its mesh, under one title.
 #[gpui_kit::test]
 fn a_mesh_goes_with_its_material(cx: &mut TestAppContext) {
     let (_desk, file, window) = open("valued.bsn", cx);
+    // The focus can be in the component that gets it.
+    click_field("Rooms", window, cx);
     right_click("Mesh and material", window, cx);
     press(window, "down", cx);
     press(window, "enter", cx);
     wait_words(NOT_SAVED, cx);
+    // The file has nothing of what comes behind it, so that can go along.
+    assert_eq!(focused(window, cx), "House");
     let text = save(&file, window, cx);
     assert!(
         !text.contains("Mesh3d") && !text.contains("MeshMaterial3d"),

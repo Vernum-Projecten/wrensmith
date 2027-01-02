@@ -1463,6 +1463,8 @@ inspector:
     locked_named: "%{name} is locked"
     # With several things chosen.
     only_one: "Only from %{name}"
+    # The same when that one has no name.
+    only_last: "Only from the last one selected"
   # What a part says that shows no values.
   note:
     # %{thing} is "a lamp" or "a shape", from data/bevy/parts.toml.
