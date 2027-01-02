@@ -227,7 +227,8 @@ It asks which crates are built again when somebody builds the game with the feat
   build, and builds nothing.
 - **It names each crate that the engine asks for with other features,** and which ones they are. Such a crate is the cause, and everything that
   stands on it is built again with it.
-- **One cause is known and passes.** On Windows, `cap-std` and our pipes get more features of `windows-sys` than Bevy asks for. `cap-std` opens files
+- **One cause is known and passes.** On Windows, `cap-std`, our pipes and `winapi-util`, with which we tell files apart, get more features
+  of `windows-sys` than Bevy asks for. `cap-std` opens files
   only inside the folder that a person trusted, and we write no such code of our own. The engine also has parts of `wrensmith_loader` that the
   game may not have. Any other crate fails the check.
 - **On macOS and Linux nothing of Bevy is built twice.** There `cap-std` asks for a feature of `rustix`, and `libproc` for one of `errno`. Nearly all of Bevy

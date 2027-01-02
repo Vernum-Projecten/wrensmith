@@ -12,7 +12,8 @@
 # Needs cargo and jq.
 set -euo pipefail
 
-# These features are known, and ADR 0046 has the price: on Windows, `cap-std` and the pipes need what Bevy does not ask for.
+# These features are known, and ADR 0046 has the price: on Windows, `cap-std`, the pipes and `winapi-util`, with which
+# `wrensmith_place` tells files apart, need what Bevy does not ask for.
 # `libc` is for the script that builds `libproc`, and no part of Bevy stands on it there. The loader gets the components
 # that the view shows. Any other feature of the same crates is a new cause.
 KNOWN='{
@@ -23,7 +24,7 @@ KNOWN='{
     "Win32_Networking", "Win32_Networking_WinSock", "Win32_Security_Authorization", "Win32_Storage",
     "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Kernel",
     "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Performance", "Win32_System_Pipes",
-    "Win32_System_SystemServices", "Win32_System_WindowsProgramming"
+    "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_WindowsProgramming"
   ],
   "wrensmith_loader": [
     "bevy_camera", "bevy_camera_controller", "bevy_core_pipeline", "bevy_light", "bevy_pbr", "bevy_post_process",
