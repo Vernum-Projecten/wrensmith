@@ -200,7 +200,7 @@ pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Doc
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
-        let files = Loader::of(world).now();
+        let files = Loader::of(world).now().only_names();
         let things = document.all_things();
         look(world, |world, shown: &ShownScene| {
             let mut builder = Builder::new(&registry, &files, document);

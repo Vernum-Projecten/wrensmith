@@ -77,7 +77,11 @@ impl Files {
         let mut now = self.shared().read.now();
         // One that is known already stays, because other scenes in the view can still have what was read then.
         let seen = Seen { read, last: read };
-        now.files.entry(path.to_owned()).or_insert(seen);
+        let known = now.files.entry(path.to_owned()).or_insert(seen);
+        // Nobody could read it this time, so it counts as changed when the disk answers again.
+        if read == State::Unknown {
+            known.read = read;
+        }
         if !now.is_watched {
             let files = self.downgrade();
             let started = thread::Builder::new()
