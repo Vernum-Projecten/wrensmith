@@ -18,7 +18,7 @@ rmp-serde.workspace = true
 semver.workspace = true
 serde.workspace = true
 thiserror.workspace = true
-wrensmith_project.workspace = true
+wrensmith_place.workspace = true
 
 # The standard library has the sockets, and this sets how much one of them can hold.
 [target.'cfg(unix)'.dependencies]
@@ -33,6 +33,7 @@ widestring.workspace = true
 dhat.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
+wrensmith_project.workspace = true
 
 [lints]
 workspace = true

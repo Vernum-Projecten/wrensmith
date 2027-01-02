@@ -5,6 +5,8 @@ A game in Rust, made with [Bevy](https://bevy.org) {{bevy}}.
 ## Commands
 
 - `cargo run` builds and starts the game. The first build takes minutes.
+- `WRENSMITH_FOLLOW=1 cargo run` also shows a saved scene, model or picture in the running game at once. In PowerShell it is
+  `$env:WRENSMITH_FOLLOW = 1; cargo run`. Wrensmith sets this by itself. It changes nothing in the build.
 - `cargo run --features dev` builds faster after a change. Never use it for a game that others get.
 - `cargo check` finds mistakes in the code without building the game.
 - `cargo test` runs the tests.

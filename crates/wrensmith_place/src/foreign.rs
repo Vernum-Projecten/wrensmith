@@ -16,7 +16,7 @@ use crate::readable;
 /// name cannot look like another one. What a program needs is in [`Foreign::raw`].
 ///
 /// ```
-/// use wrensmith_project::Foreign;
+/// use wrensmith_place::Foreign;
 ///
 /// let name: Foreign<String> = "harmless\u{202e}exe.lmot".into();
 /// assert_eq!(name.to_string(), r"harmless\u{202e}exe.lmot");

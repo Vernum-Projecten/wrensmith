@@ -111,5 +111,14 @@ impl Read for Timed<'_> {
 
 /// Makes a name that nobody can guess, so nobody can wait at it before us.
 fn random_name() -> io::Result<String> {
-    Ok(format!("{:016x}", getrandom::u64()?))
+    Ok(format!("{:016x}", getrandom::u64().map_err(no_random)?))
+}
+
+/// Says in the words of the standard library that the system gave no random number.
+pub(crate) fn no_random(error: getrandom::Error) -> io::Error {
+    let number = error.raw_os_error();
+    number.map_or_else(
+        || io::Error::other(error.to_string()),
+        io::Error::from_raw_os_error,
+    )
 }

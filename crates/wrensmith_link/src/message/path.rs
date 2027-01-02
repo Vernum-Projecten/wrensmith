@@ -5,7 +5,7 @@ use std::fmt;
 use std::path::Component;
 
 use serde::{Deserialize, Serialize};
-use wrensmith_project::{PathError, ProjectPath, ProjectRoot};
+use wrensmith_place::{PathError, ProjectPath, ProjectRoot};
 
 /// The most bytes in a path.
 const LONGEST: usize = 4096;

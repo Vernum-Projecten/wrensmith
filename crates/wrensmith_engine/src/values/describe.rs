@@ -21,14 +21,28 @@ use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::World;
 use bevy::reflect::attributes::CustomAttributes;
 use bevy::reflect::enums::VariantInfo;
-use bevy::reflect::{NamedField, TypeInfo, TypeRegistration, TypeRegistry, UnnamedField};
+use bevy::reflect::{
+    GenericInfo, NamedField, TypeInfo, TypeRegistration, TypeRegistry, UnnamedField,
+};
 use wrensmith_link::message::{
     self, ChoiceInfo, DescribeTypes, DescribedTypes, FieldInfo, SceneText, ValueKind, ValueLimits,
 };
 use wrensmith_loader::values::{Files, default_of, inner_of_option};
 
 use super::Teller;
-use crate::scene;
+use crate::{scene, start};
+
+/// Takes what stands above something in the code. Bevy keeps it only with a feature that a game does not have to have, and
+/// without it there is not even a function for it.
+macro_rules! help {
+    ($of:expr) => {{
+        #[cfg(feature = "own")]
+        let help = $of.docs().map(without_first_space);
+        #[cfg(not(feature = "own"))]
+        let help = None;
+        help
+    }};
+}
 
 /// The most types that one question may name.
 const MOST_ASKED: usize = 1000;
@@ -67,14 +81,19 @@ fn describe_one(
     kind: &TypeRegistration,
     inside: &mut Vec<TypeId>,
 ) -> message::TypeInfo {
-    let start = default_of(kind);
-    let nobody = |_| None;
-    let mut teller = Teller::new(registry, files, &nobody);
+    // A type of a game has code of its own for making, telling and dropping its start value.
+    let start = start::survive(|| {
+        let start = default_of(kind)?;
+        let nobody = |_| None;
+        let told = Teller::new(registry, files, &nobody).tell(start.as_partial_reflect());
+        drop(start);
+        Some(told)
+    });
     message::TypeInfo {
         name: kind.type_info().type_path().into(),
         kind: kind_of(registry, kind, inside),
-        start: start.map(|start| teller.tell(start.as_partial_reflect())),
-        help: help(kind.type_info().docs()),
+        start: start.flatten(),
+        help: help!(kind.type_info()),
     }
 }
 
@@ -84,10 +103,15 @@ fn kind_of(
     kind: &TypeRegistration,
     inside: &mut Vec<TypeId>,
 ) -> ValueKind {
-    if let Some(handle) = kind.data::<ReflectHandle>() {
-        let of = registry.get_type_info(handle.asset_type_id());
+    if kind.data::<ReflectHandle>().is_some() {
+        // Most kinds of files are not in the list of types, and the type of the handle names them all the same.
+        let inside = kind.type_info().generics().iter();
+        let of = inside.filter_map(|one| match one {
+            GenericInfo::Type(of) => Some(of.type_path().into()),
+            GenericInfo::Const(_) => None,
+        });
         return ValueKind::File {
-            of: of.map(|of| of.type_path().into()),
+            of: of.take(1).next(),
         };
     }
     if let Some(found) = one_value(kind.type_id()) {
@@ -117,7 +141,7 @@ fn kind_of(
         TypeInfo::Enum(info) => {
             let choices = info.iter().map(|choice| ChoiceInfo {
                 name: choice.name().into(),
-                help: help(choice.docs()),
+                help: help!(choice),
                 fields: match choice {
                     VariantInfo::Struct(choice) => named(choice.iter(), inside),
                     VariantInfo::Tuple(choice) => unnamed(choice.iter(), inside),
@@ -153,7 +177,7 @@ fn named<'f>(
             name: Some(field.name().into()),
             of: field.type_path().into(),
             limits: limits(field.custom_attributes()),
-            help: help(field.docs()),
+            help: help!(field),
         }
     });
     fields.collect()
@@ -169,7 +193,7 @@ fn unnamed<'f>(
             name: None,
             of: field.type_path().into(),
             limits: limits(field.custom_attributes()),
-            help: help(field.docs()),
+            help: help!(field),
         }
     });
     fields.collect()
@@ -294,13 +318,14 @@ fn in_order<T: PartialOrd + Debug>(least: &T, end: &T, is_below: bool) -> ValueL
     }
 }
 
-/// Takes what stands above something in the code. Each line of it begins with the space behind `///`.
-fn help(words: Option<&str>) -> Option<SceneText> {
-    let lines = words?.trim().lines();
+/// Each line of a comment in the code begins with the space behind `///`.
+#[cfg(feature = "own")]
+fn without_first_space(words: &str) -> SceneText {
+    let lines = words.trim().lines();
     let lines: Vec<&str> = lines
         .map(|line| line.strip_prefix(' ').unwrap_or(line))
         .collect();
-    Some(lines.join("\n").into())
+    lines.join("\n").into()
 }
 
 fn text(number: impl ToString) -> SceneText {

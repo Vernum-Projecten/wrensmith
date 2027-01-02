@@ -19,7 +19,7 @@ build = "build.rs"
 cap-std.workspace = true
 # Writes the name of a game with the letters that the name of a package can have.
 deunicode.workspace = true
-getrandom.workspace = true
+getrandom = { workspace = true, features = ["std"] }
 gix-config = { workspace = true, features = ["sha1"] }
 glob.workspace = true
 icu_locale_core = { workspace = true, features = ["alloc"] }
@@ -56,6 +56,7 @@ winapi-util.workspace = true
 winsafe.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 proptest.workspace = true
 wrensmith_test_disks.workspace = true
 

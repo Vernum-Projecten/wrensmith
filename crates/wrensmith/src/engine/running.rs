@@ -236,6 +236,7 @@ impl Engine {
             News::Event(Event::Unseen { scene, thing, why }) => {
                 self.unseen = why.map(|why| (scene, thing, why));
             }
+            News::Event(Event::AimsChanged { scene, aims }) => self.aims = Some((scene, aims)),
             News::Event(Event::OtherScenesRead { .. }) => {
                 self.other_scenes_read = self.other_scenes_read.saturating_add(1);
                 self.scenes.read(cx).other_scenes_changed();

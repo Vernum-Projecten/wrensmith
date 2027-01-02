@@ -100,6 +100,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     colour(to)?;
     unseen(to)?;
     choices(to)?;
+    files(to)?;
     add_component(to)?;
     others(to)
 }
@@ -450,6 +451,55 @@ village::Weather::Rain(0.5)
         scene.draw(&format!("inspector-{}", file.trim_end_matches(".bsn")), to)?;
         if file == "lens.bsn" {
             open_menu(&mut scene, to)?;
+        }
+    }
+    Ok(())
+}
+
+/// A thing that names a file that is there and one that is not, and the list of files.
+fn files(to: &Path) -> Made {
+    const SIGN: &str = "#Inn
+village::Sign { picture: Some(\"gone.png\"), sound: \"step.ogg\" }
+";
+    let (desk, folder) = game("wrensmith_stand_in", &[("sign.bsn", SIGN)])?;
+    let assets = folder.join("assets");
+    std::fs::create_dir_all(assets.join("walls"))?;
+    for (name, size) in [
+        ("step.ogg", 42_000),
+        ("logo.png", 9_000),
+        ("walls/old_wood.png", 2_400_000),
+        ("walls/rock.webp", 610_000),
+    ] {
+        std::fs::write(assets.join(name), vec![0; size])?;
+    }
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "sign.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    scene.settle()?;
+    scene.draw("inspector-files", to)?;
+    let window = scene.window().ok_or("no window")?;
+    for is_small in [false, true] {
+        if is_small {
+            scene.make_smallest_at_200()?;
+        }
+        scene.cx.update_window(window, |_, window, cx| {
+            let field = window.find_by_label("Picture. This file is not there.");
+            let place = field.bounds().center();
+            window.pointer_down(place, MouseButton::Left, cx);
+            window.pointer_up(place, MouseButton::Left, cx);
+        })?;
+        scene.settle()?;
+        if is_small {
+            scene.draw_now("inspector-files-open-light-smallest-200", to)?;
+        } else {
+            scene.draw_usual("inspector-files-open", to)?;
+            type_keys(&mut scene.cx, window, "r o c k enter");
+            scene.wait_for("add-component-question")?;
+            scene.draw("inspector-files-question", to)?;
+            type_keys(&mut scene.cx, window, "escape");
         }
     }
     Ok(())

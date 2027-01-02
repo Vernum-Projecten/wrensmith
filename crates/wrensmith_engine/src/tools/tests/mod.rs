@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+mod aims;
 mod drags;
 mod games;
 mod preview;

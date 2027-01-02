@@ -83,7 +83,7 @@ pub(crate) enum Wish {
     WhoUses(PathInProject, Reply<SceneUses>),
     CopyScene {
         from: PathInProject,
-        to: PathInProject,
+        to: Vec<PathInProject>,
         reply: Reply<()>,
     },
     RenameScene {

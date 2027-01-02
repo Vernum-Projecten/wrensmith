@@ -29,23 +29,66 @@ pub(super) enum Put {
     OlderLibrary(Version),
 }
 
-fn has(text: &str, of: &str, feature: &str) -> Result<bool, FileProblemKind> {
-    let document = parse(text)?;
-    let entry = entry_of(&document, of).map(|(_, entry)| entry);
-    let features = entry.and_then(features_of);
-    Ok(features.is_some_and(|all| all.iter().any(|known| known.as_str() == Some(feature))))
+/// The features of Bevy 0.20.1 for files that come with others, and what brings them. Nearly every game has `default`.
+pub(super) const BROUGHT: [(&str, &[&str]); 9] = [
+    ("bevy_gltf", &["3d", "3d_bevy_render", "default"]),
+    ("bevy_text", &WITH_EVERYTHING),
+    ("flac", &["audio-all-formats"]),
+    ("hdr", &WITH_EVERYTHING),
+    ("ktx2", &["3d", "3d_api", "3d_bevy_render", "default"]),
+    ("mp3", &["audio-all-formats"]),
+    ("png", &WITH_EVERYTHING),
+    ("vorbis", &["audio", "audio-all-formats", "default"]),
+    ("wav", &["audio-all-formats"]),
+];
+
+const WITH_EVERYTHING: [&str; 11] = [
+    "2d",
+    "2d_api",
+    "2d_bevy_render",
+    "3d",
+    "3d_api",
+    "3d_bevy_render",
+    "common_api",
+    "default",
+    "ui",
+    "ui_api",
+    "ui_bevy_render",
+];
+
+/// Whether a game has a feature. With `workspace = true`, the line of the workspace counts too.
+fn has(text: &str, workspace: &str, of: &str, feature: &str) -> Result<bool, FileProblemKind> {
+    let (document, workspace) = (parse(text)?, parse(workspace)?);
+    let Some((key, entry)) = entry_of(&document, of) else {
+        return Ok(false);
+    };
+    let value = |entry: &Item, name: &str| entry.as_table_like()?.get(name)?.as_bool();
+    let shared = workspace.get("workspace");
+    let shared = shared.and_then(|it| it.as_table_like()?.get("dependencies"));
+    let shared = shared.and_then(|it| it.as_table_like()?.get(&key));
+    let shared = shared.filter(|_| value(entry, "workspace") == Some(true));
+    let brought = BROUGHT.iter();
+    let mut brought = brought.filter(|(known, _)| of == "bevy" && *known == feature);
+    let brought = brought.next().map_or(&[][..], |(_, by)| by);
+    let is_it = |known: &str| known == feature || brought.contains(&known);
+    let named = [Some(entry), shared].into_iter().flatten();
+    let mut named = named.filter_map(features_of).flatten();
+    let is_named = named.any(|known| known.as_str().is_some_and(is_it));
+    let has_default = value(shared.unwrap_or(entry), "default-features") != Some(false);
+    Ok(is_named || (has_default && is_it("default")))
 }
 
 /// Puts features behind the others.
 pub(super) fn put_in(
     text: &str,
+    workspace: &str,
     of: &str,
     features: &[&str],
     source: &LoaderSource,
 ) -> Result<Put, FileProblemKind> {
     let mut missing = Vec::new();
     for feature in features {
-        if !has(text, of, feature)? && !missing.contains(feature) {
+        if !has(text, workspace, of, feature)? && !missing.contains(feature) {
             missing.push(feature);
         }
     }

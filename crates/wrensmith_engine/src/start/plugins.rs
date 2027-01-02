@@ -5,13 +5,11 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::sync::mpsc::Sender;
 
-use bevy::DefaultPlugins;
-use bevy::app::{App, AppExit, PluginGroup as _, TerminalCtrlCHandlerPlugin};
+use bevy::app::{App, AppExit, PluginGroup, PluginGroupBuilder};
 use bevy::ecs::error::{BevyError, ErrorContext, FallbackErrorHandler};
 use bevy::ecs::world::World;
 use bevy::render::RenderPlugin;
 use bevy::render::error_handler::{RenderError, RenderErrorHandler, RenderErrorPolicy};
-use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::settings::RenderCreation;
 use bevy::tasks::{IoTaskPool, TaskPoolBuilder};
 use bevy::utils::default;
@@ -48,6 +46,49 @@ fn start_file_threads() {
     });
 }
 
+/// The plugins of Bevy that the view needs, in the order of `DefaultPlugins`.
+///
+/// A game can have more of Bevy than the engine, and `DefaultPlugins` holds all of it. So the engine names its own, and
+/// none that opens a window, plays a sound, or listens to a controller comes along (ADR 0046). Two others are left out:
+/// - `TerminalCtrlCHandlerPlugin` waits for the next picture to end the process, and a still view has none.
+/// - `PipelinedRenderingPlugin` draws each picture beside the work for the next one, so an input shows later.
+struct OfBevy;
+
+impl PluginGroup for OfBevy {
+    fn build(self) -> PluginGroupBuilder {
+        PluginGroupBuilder::start::<Self>()
+            .add(bevy::app::PanicHandlerPlugin)
+            .add(bevy::app::TaskPoolPlugin::default())
+            .add(bevy::diagnostic::FrameCountPlugin)
+            .add(bevy::time::TimePlugin)
+            .add(bevy::transform::TransformPlugin)
+            .add(bevy::diagnostic::DiagnosticsPlugin)
+            .add(bevy::input::InputPlugin)
+            .add(WindowPlugin::default())
+            .add(bevy::a11y::AccessibilityPlugin)
+            .add(bevy::asset::AssetPlugin::default())
+            .add(bevy::world_serialization::WorldSerializationPlugin)
+            .add(bevy::scene::ScenePlugin)
+            .add(RenderPlugin::default())
+            .add(bevy::image::ImagePlugin::default())
+            .add(bevy::mesh::MeshPlugin)
+            .add(bevy::camera::CameraPlugin)
+            .add(bevy::light::LightPlugin)
+            .add(bevy::core_pipeline::CorePipelinePlugin)
+            .add(bevy::post_process::PostProcessPlugin)
+            .add(bevy::anti_alias::AntiAliasPlugin)
+            .add(bevy::sprite::SpritePlugin)
+            .add(bevy::sprite_render::SpriteRenderPlugin)
+            .add(bevy::text::TextPlugin)
+            .add(bevy::gltf::GltfPlugin::default())
+            .add(bevy::pbr::PbrPlugin::default())
+            .add(bevy::animation::AnimationPlugin)
+            .add(bevy::gizmos::GizmoPlugin)
+            .add(bevy::gizmos_render::GizmoRenderPlugin)
+            .add_group(bevy::picking::DefaultPickingPlugins)
+    }
+}
+
 /// Builds the Bevy app of the engine.
 pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Files) -> App {
     start_file_threads();
@@ -55,7 +96,7 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
     // Before the plugins, because the asset server asks for its sources when it is made.
     app.add_plugins(ScenePlugin::sources(files));
     app.add_plugins(
-        DefaultPlugins
+        OfBevy
             .build()
             .set(RenderPlugin {
                 render_creation: graphics,
@@ -69,11 +110,7 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
                 close_when_requested: false,
                 ..default()
             })
-            .set(ScenePlugin::assets())
-            // It waits for the next picture to end the process, and a still view has none.
-            .disable::<TerminalCtrlCHandlerPlugin>()
-            // It draws each picture beside the work for the next one, so an input shows later.
-            .disable::<PipelinedRenderingPlugin>(),
+            .set(ScenePlugin::assets()),
     );
     app.add_plugins((
         LampPlugin,

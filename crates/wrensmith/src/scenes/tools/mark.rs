@@ -14,7 +14,7 @@ use wrensmith_link::message::{CameraMove, ViewSide};
 use super::sides;
 use crate::engine::Eye;
 use crate::pieces::tip;
-use crate::scenes::view::{KEY_CONTEXT, SceneView};
+use crate::scenes::view::{KEY_NAME, SceneView};
 use crate::theme::{TextSizes, scaled};
 
 /// How large the mark is, in the pixels of the designs.
@@ -217,7 +217,7 @@ fn show(ball: &Ball, cx: &Context<SceneView>) -> impl IntoElement + use<> {
         .tooltip(move |window, cx| {
             let tip = tip(tip_of.clone());
             let tip = match &action {
-                Some(action) => tip.action(action.as_ref(), Some(KEY_CONTEXT)),
+                Some(action) => tip.action(action.as_ref(), Some(KEY_NAME)),
                 None => tip,
             };
             tip.build(window, cx)

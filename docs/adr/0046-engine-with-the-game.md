@@ -115,18 +115,20 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
 16. **Our library turns on nothing in Bevy that the engine does not need to draw.** Otherwise something works in the editor and fails in the finished
     game. The engine names the plugins of Bevy that it uses, and does not take `DefaultPlugins` with exceptions. So a loop for windows,
     sound, gamepads, or the inspector of 0.21 never comes into the view by accident.
+17. **What a plugin of the game counts on is there.** `DefaultPlugins` holds more when the game has more of Bevy, and a plugin can fail without it. See
+    "What `DefaultPlugins` has beyond our list".
 
 ### Safety
 
-17. **The scene is safe from the game.** The document and its undo list live in the app, outside of any
+18. **The scene is safe from the game.** The document and its undo list live in the app, outside of any
     process with code of a game ([ADR 0042](0042-scene-document.md)). What a system changes in the world never reaches
     the file. The engine names a part of a scene that changes while nobody edits.
-18. **Time stands still in the view.** The engine pauses `Time<Virtual>`. No step of the physics runs then,
+19. **Time stands still in the view.** The engine pauses `Time<Virtual>`. No step of the physics runs then,
     and an animation gets no time.
-19. **Descriptions are kept.** After each good start the view writes down its parts, their
+20. **Descriptions are kept.** After each good start the view writes down its parts, their
     values and their defaults. While it cannot run, the inspector shows the fields from there, and says from
     when they are.
-20. **Values go over the connection when somebody looks at them, and then only what changed.**
+21. **Values go over the connection when somebody looks at them, and then only what changed.**
 
 ## What you see
 
@@ -142,6 +144,21 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
 | A plugin changes the scene | What the plugin does | "Something in the game moves *Guard* while you edit". The file stays as it is |
 | The feature is not there | Our engine | The offer from point 7 |
 | Our two libraries have different versions | Our engine | The change that gives both the same version |
+
+## What `DefaultPlugins` has beyond our list
+
+Read in Bevy 0.20.1 on 2 January 2027, from `default_plugins.rs`. These stand there only when the game has the feature. The library cannot ask which features of
+Bevy the game has, so it brings a small crate itself, and the app writes the name of a large one behind our feature.
+
+| Plugin | Without it | In the view |
+| --- | --- | --- |
+| `StatesPlugin` | `init_state` panics, and so do the others like it: "The `StateTransition` schedule is missing". Nearly every game has states | Always there, from the small crate `bevy_state` |
+| `AudioPlugin` | Loading a sound panics, because nobody knows its type | The type and its reader, and nothing plays. Behind the feature `bevy_audio` of our library, because it needs ALSA on Linux |
+| `UiPlugin`, `UiRenderPlugin`, `UiWidgetsPlugins`, `InputFocusPlugin`, `InputDispatchPlugin` | A `Node` is not drawn. A system that asks for `UiScale` or the focus does not run, and the log names it | Left out, as in our own engine |
+| `ClipboardPlugin` | A system that asks for the clipboard does not run | Left out. Only the app uses the clipboard |
+| `WebAssetPlugin` | A file from the web does not load | Left out. A view asks nobody on the web |
+| `WinitPlugin`, `GilrsPlugin` | Nothing that a plugin for drawing needs | Left out |
+| `DlssInitPlugin`, `CiTestingPlugin`, `RenderDebugOverlayPlugin`, `HotPatchPlugin` | They change how a game runs or is tested | Left out |
 
 ## Where the library comes from
 
@@ -202,17 +219,30 @@ protocol at a border that has to be safe. That is too much for a second build th
 
 It asks which crates are built again when somebody builds the game with the feature and then without it, as with `cargo run` in a terminal.
 
-- **One job on Linux,** for each template and each of the three systems, runs `cargo build --unit-graph
-  -Z unstable-options --target <system>` with and without the feature. That prints what Cargo would build, and builds nothing.
-  `units.py` in issue 238 compares the two.
-- **Only the game itself may be there twice.** The message names the crate, the feature that is too much, and who asks for it:
-  `windows-sys 0.61.2 is built twice on Windows: Win32_System_Pipes, asked for by interprocess`.
-- **On Windows the 51 crates above stand on a list of exceptions.** A crate that is not on it fails the check.
-- **It runs when the engine, the link, the templates or `Cargo.lock` change,** with a fixed `Cargo.lock` for each project. A weekly run takes the newest versions.
+- **`scripts/checks/built-twice.sh`** makes a new game from our template and runs `cargo build --unit-graph
+  -Z unstable-options --target <system>` for each of the three systems, with and without the feature. That prints what Cargo would
+  build, and builds nothing.
+- **It names each crate that the engine asks for with other features,** and which ones they are. Such a crate is the cause, and everything that
+  stands on it is built again with it.
+- **Two causes are known and pass.** `windows-sys` has the pipes of Windows, above. `rustix` on macOS and Linux, and `windows-sys` too, get more
+  features from `cap-std`. That crate opens files only inside the folder that a person trusted, and we write no such code of our own.
+  The engine also has parts of `wrensmith_loader` that the game may not have. Any other crate fails the check.
+- **Its versions are fixed,** in `built-twice.lock` beside it, so nothing turns red by chance. Every night it also runs with the newest ones, which a new
+  game gets. Clippy reads the engine as a game gets it in each pull request that changes it.
 - **The option is [unstable](https://doc.rust-lang.org/cargo/reference/unstable.html#unit-graph),** so the job needs `RUSTC_BOOTSTRAP=1`. It first
   proves itself with a crate that is built twice on purpose.
 
-The search of point 8 runs in the same job, with the loader in the template. One build that draws on each system stays necessary.
+**Counted on 2 January 2027,** with the feature `dev`, for somebody who builds once from the app and once with `cargo run`:
+
+| | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| Crates built twice, with the engine as it was | 101 | 108 | 101 |
+| After the engine asks for nothing that the game lacks, apart from the two causes | 44 | 53 | 66 |
+
+An estimate before the change, with a stand-in that had only the dependencies, gave 38 on macOS and 66 on Windows. The app itself always builds with
+the feature, so nobody who works in Wrensmith waits for this.
+
+The search of point 8 comes with the library itself. One build that draws on each system stays necessary.
 
 ## The wait after a change
 

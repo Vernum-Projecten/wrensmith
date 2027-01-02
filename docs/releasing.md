@@ -24,25 +24,37 @@
    cargo metadata --format-version 1 --manifest-path tools/bevy-values/Cargo.toml > /dev/null
    ```
 
-2. When `packaging`, a workflow for releases or the updates of the app changed since the last release, try that on `main`.
-   The first one makes signed packages and publishes nothing. In the second the real app updates itself on each system:
+2. When the updates of the app, `packaging` or a workflow for releases changed since the last release, let the real app update itself on each
+   system. This publishes nothing:
 
    ```sh
-   gh workflow run release.yml --ref main
    gh workflow run update-trial.yml --ref main
    ```
 
-   Without such a change there is no trial, and a release is the tag and one approval.
-
-3. Make the tag. The script looks at the commit and its checks, shows the text and asks once. **A tag stays for good:**
-   nobody can move or remove it, and its number is used up.
+3. Build the packages. The run waits for an approval before it signs them, and plays a game with each. It publishes nothing, and
+   GitHub keeps the packages for a week:
 
    ```sh
+   gh workflow run release.yml --ref main
+   ```
+
+4. When that run is green, make the tag on its commit, also when `main` has more by now. The script looks for the run and at the checks, shows
+   the text and asks once. **A tag stays for good:** nobody can move or remove it, and its number is used up.
+
+   ```sh
+   git switch --detach <the commit of the run>
    packaging/release.sh tag
    ```
 
-4. The workflow [Release](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/release.yml) builds and tries
-   the packages. Then it waits for one approval, signs them, plays a game with each and publishes. The apps hear of it within a day.
+   The workflow [Release](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/release.yml) takes the packages of that run, checks where
+   they come from, waits for one approval, signs them for installed apps and publishes. It builds nothing. The apps hear of it within a day.
+
+   After a week the packages are gone, and the script stops before it makes a tag. This builds the same commit again, for
+   [30 days after the first run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs):
+
+   ```sh
+   gh run rerun <the run on main>
+   ```
 
 5. Within the hour after the release is public, close its last issues and then its milestone. A test version closes none:
 

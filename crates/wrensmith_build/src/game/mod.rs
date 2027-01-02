@@ -195,6 +195,8 @@ fn run(
         .set("CARGO_TERM_VERBOSE", Word::fixed("false"))
         .set("CARGO_TERM_PROGRESS_WHEN", Word::fixed("never"))
         .set("RUSTUP_AUTO_INSTALL", Word::fixed("0"))
+        // `wrensmith_loader` in the game shows a saved scene at once then.
+        .set("WRENSMITH_FOLLOW", Word::fixed("1"))
         .output(Output::Direct)
         .errors(Output::Direct);
     let mut running = match programs.start_while(start, &|| !shared.lock().must_stop) {

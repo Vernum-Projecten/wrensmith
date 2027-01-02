@@ -88,7 +88,7 @@ Six things to know for every component:
 | Position, rotation and scale | Three `NumberInput` with a coloured letter. We add changing a value by dragging, which GPUI Kit does not have |
 | Asset grid with pictures | `VirtualList` with our own tile |
 | A field that takes an asset | `Select` with a small picture, and dropping onto it |
-| Add window | `Tabs` of Base upright for the groups, a grid of our own tiles, and `Command` for the matches while you type. No component has groups, pictures and search together |
+| Add window | `Input` above our own rows and tiles, with `uniform_list` for the tiles in sight, and `Command` for the matches while you type. In a small window a `PopupMenu` has the groups. No component has groups, pictures and search together. `Tabs` and `Sidebar` need the focus for their arrow keys, and here the field keeps it |
 | Undo list | `List`, filled by our own commands (ADR 0020). `UndoHistory` does not let anyone read its steps |
 | Comparing two pictures | Two `Image` and one `Slider` |
 

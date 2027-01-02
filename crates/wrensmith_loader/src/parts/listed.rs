@@ -58,13 +58,13 @@ pub(super) fn add_to(app: &mut App) {
     }
     #[cfg(feature = "pan_orbit_camera")]
     {
-        use bevy::camera_controller::pan_orbit_camera as camera;
+        use bevy_camera_controller::pan_orbit_camera as camera;
         with_start::<camera::controller::component::PanOrbitCamera>(app);
         with_start::<camera::extensions::independent_skybox::IndependentSkybox>(app);
     }
     #[cfg(feature = "pan_orbit_gizmo")]
     with_start::<
-        bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator,
+        bevy_camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator,
     >(app);
 }
 

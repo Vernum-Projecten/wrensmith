@@ -26,6 +26,7 @@ path = [
     "docs/design/brand/*.ico",
     "docs/design/brand/*.jpg",
     "packaging/windows/compiler/release.md",
+    "scripts/checks/built-twice.lock",
     "scripts/checks/file-length-allow.txt",
     "scripts/design/*.html",
     "scripts/design/*.json",

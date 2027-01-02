@@ -11,10 +11,11 @@ use wrensmith_link::Trouble;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     FindPlaces, FindPlacesIn, FoundPlaces, GroupThings, MoveThings, PathInProject, PlaceThings,
-    Reason, ReasonCode, Refusal, SceneAuthor, SceneEdited, Text, UngroupThings,
+    Reason, ReasonCode, Refusal, SceneAuthor, SceneEdited, Text, ThingNumber, UngroupThings,
 };
 use wrensmith_scene::{
-    Command, CommandError, CommandName, Document, Edit, Gesture, Holder, Place, ThingId,
+    Command, CommandError, CommandName, Document, Edit, Gesture, Holder, Place, ThingId, ThingView,
+    brought_by,
 };
 
 use super::edits::answer;
@@ -25,6 +26,8 @@ use crate::room::Room;
 use crate::view::Places;
 
 const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
+/// What each thing of a menu has. Bevy's own list also calls it `Node`.
+const NODE: &str = "bevy_ui::ui_node::Node";
 
 /// How often the engine is asked. The first time its copy can be old, or the scene changes meanwhile.
 const TRIES: u8 = 2;
@@ -320,7 +323,12 @@ fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneE
     let opened = room.scenes.get(scene).ok_or(Refusal::SceneNotOpen)?;
     let goes = question.goes(opened.scene.document(), found)?;
     let (first, last) = goes.map_or((None, Vec::new()), |goes| (Some(goes.first), goes.last));
-    let mut edits: Vec<Edit> = first.into_iter().collect();
+    let (holders, got) = without_transform(opened.scene.document(), found);
+    let gives = got.is_some().then(|| Edit::AddPartAround {
+        things: holders.clone(),
+        part: drag::TRANSFORM.to_owned(),
+    });
+    let mut edits: Vec<Edit> = gives.into_iter().chain(first).collect();
     let gesture = question.gesture();
     let done = room.edit(scene, |opened| {
         edits.extend(drag::edits(opened.scene.document(), &found.places));
@@ -336,12 +344,68 @@ fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneE
             None => command,
         };
         let done = opened.scene.run(&command)?;
-        Ok::<_, CommandError>((answer(&opened.scene, &done), done))
+        let mut edited = answer(&opened.scene, &done);
+        let others = has_others(opened.scene.document(), &holders, &edited.things);
+        edited.notes = got.into_iter().chain(others).collect();
+        Ok::<_, CommandError>((edited, done))
     });
     let done = done.ok_or(Refusal::SceneNotOpen)?;
     let mut edited = done.map_err(|error| words::refused(&error))?;
-    edited.note = (!found.slanted.is_empty()).then(|| Reason::new(ReasonCode::ShapeChanged));
+    let slanted = (!found.slanted.is_empty()).then(|| Reason::new(ReasonCode::ShapeChanged));
+    edited.notes.extend(slanted);
     Ok(edited)
+}
+
+/// Returns what gets a `Transform` so that the things keep their place, and what to say about that.
+fn without_transform(document: &Document, found: &FoundPlaces) -> (Vec<ThingId>, Option<Reason>) {
+    let is_menu = |thing: &ThingId| {
+        let thing = document.thing(*thing);
+        let is_node = |part: &str| {
+            part == NODE || brought_by(part).iter().any(|it| it == NODE || it == "Node")
+        };
+        thing.is_some_and(|thing| thing.parts().any(|part| is_node(part.key().raw())))
+    };
+    let first = found.without_transform.first();
+    let first = first.map(|thing| ThingId::from_number(thing.0));
+    let around = |thing: &ThingId| Some(document.thing(*thing)?.owner()?.0);
+    // A thing of a menu has no place in the world, and a `Transform` would not give it one.
+    if std::iter::successors(first, around).any(|thing| is_menu(&thing)) {
+        return (Vec::new(), None);
+    }
+    let all = found.without_transform.iter();
+    let all = all.filter_map(|thing| document.thing(ThingId::from_number(thing.0)));
+    let has_none = |thing: &ThingView<'_>| {
+        let mut parts = thing.parts();
+        !parts.any(|part| part.key().raw() == drag::TRANSFORM)
+    };
+    let all: Vec<_> = all.filter(has_none).collect();
+    let text = "What is around it has a Transform now, so that it keeps its place.";
+    let got = all
+        .iter()
+        .fold(Trouble::new(ReasonCode::GotTransform, text), |got, it| {
+            got.with(it.name().as_ref().map_or("", |name| name.raw()))
+        });
+    let got = (!all.is_empty()).then(|| got.into_reason());
+    (all.iter().map(ThingView::id).collect(), got)
+}
+
+/// Says when what got a `Transform` holds other things than the ones that moved. Without it they stood elsewhere than the
+/// file says.
+fn has_others(document: &Document, holders: &[ThingId], moved: &[ThingNumber]) -> Option<Reason> {
+    let mut all = holders.iter().filter_map(|holder| document.thing(*holder));
+    let is_other = |thing: ThingView<'_>| {
+        let thing = thing.id();
+        !holders.contains(&thing) && !moved.contains(&words::number(thing))
+    };
+    let has_others = all.any(|holder| {
+        let mut inside = holder.lists().flat_map(|list| list.things());
+        // What another scene brings is not in this file.
+        holder.parts().any(|part| part.is_other_scene()) || inside.any(is_other)
+    });
+    has_others.then(|| {
+        let text = "Other things in it can stand elsewhere now.";
+        Trouble::new(ReasonCode::OthersCanMove, text).into_reason()
+    })
 }
 
 /// Says that the same edit works when an engine runs.

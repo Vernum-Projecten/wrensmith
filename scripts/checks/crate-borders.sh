@@ -7,7 +7,9 @@
 #   - nothing uses the shell or the engine
 #   - only wrensmith_process uses a crate that starts programs. A clippy lint watches the code
 #   - wrensmith_place and wrensmith_bsn use none of our crates, wrensmith_project only the first of the
-#     two, wrensmith_link only wrensmith_project, and wrensmith_scene only wrensmith_project and wrensmith_bsn
+#     two, wrensmith_link only wrensmith_place, and wrensmith_scene only wrensmith_place, wrensmith_bsn and, for
+#     saving, wrensmith_project
+#   - the engine becomes a part of a game (ADR 0046), so it never uses wrensmith_project outside of its tests
 #   - the engine never uses wrensmith_desk, because the app holds the scenes (ADR 0048)
 #   - wrensmith_loader goes into the games of other people, so it uses only wrensmith_bsn
 #   - only wrensmith_windows calls Windows itself and may have unsafe code. It uses none of our
@@ -43,13 +45,16 @@ broken() {
         "\($crate) uses \($uses). It stands below all our crates"
       elif ($crate == "wrensmith_project") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_place") then
         "\($crate) uses \($uses). It may only use wrensmith_place"
-      elif ($crate == "wrensmith_link") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_project") then
-        "\($crate) uses \($uses). The app and the engine both need it, so it may only use wrensmith_project"
+      elif ($crate | IN("wrensmith_link", "wrensmith_engine")) and ($uses == "wrensmith_project") and ($kind == "dev") then empty
+      elif ($crate == "wrensmith_link") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_place") then
+        "\($crate) uses \($uses). The app and the engine both need it, so it may only use wrensmith_place"
+      elif ($crate == "wrensmith_engine") and ($uses == "wrensmith_project") then
+        "\($crate) uses \($uses). It becomes a part of a game (ADR 0046). wrensmith_place has the paths"
       elif ($crate == "wrensmith_bsn") and ($uses | test("^wrensmith_")) then
         "\($crate) uses \($uses). A game loads its scenes with it, so it uses none of our crates"
       elif ($crate == "wrensmith_scene") and ($uses | test("^wrensmith_"))
-          and ($uses | IN("wrensmith_project", "wrensmith_bsn") | not) then
-        "\($crate) uses \($uses). It may only use wrensmith_project and wrensmith_bsn"
+          and ($uses | IN("wrensmith_place", "wrensmith_project", "wrensmith_bsn") | not) then
+        "\($crate) uses \($uses). It may only use wrensmith_place, wrensmith_project and wrensmith_bsn"
       elif ($uses == "wrensmith_desk") and ($crate == "wrensmith_engine") and ($kind != "dev") then
         "\($crate) uses \($uses). The app holds the scenes, and the engine only follows (ADR 0048)"
       elif ($crate == "wrensmith_loader") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_bsn") then
@@ -65,6 +70,12 @@ broken() {
       else empty end'
 }
 
+# Reads `cargo tree` of the engine and prints the large crate when it comes along through another one, such as through
+# `wrensmith_scene` with its feature `saving`.
+large_in_games() {
+  grep -o '^wrensmith_project ' | sort -u || true
+}
+
 # Prints each place below a folder that switches the lint against unsafe code off, and may not.
 unsafe_places() {
   grep -rn --include='*.rs' --include='Cargo.toml' 'unsafe_code' "$1" | grep -v "^$1/wrensmith_windows/src/" || true
@@ -75,7 +86,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
   for pair in "wrensmith gpui" "wrensmith_project gpui-kit" "wrensmith_project gpui-component" \
     "wrensmith bevy" "wrensmith_link bevy_ecs" "wrensmith wrensmith_engine" "wrensmith_mcp wrensmith" "wrensmith_ui_tree wrensmith" \
     "wrensmith_ui_tree gpui" "wrensmith_uikit gpui-kit" "wrensmith_agents process-wrap" "wrensmith_terminal portable-pty" \
-    "wrensmith_project wrensmith_link" "wrensmith_place wrensmith_project" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit" \
+    "wrensmith_project wrensmith_link" "wrensmith_place wrensmith_project" "wrensmith_link wrensmith_desktop" "wrensmith_link wrensmith_project" "wrensmith_engine wrensmith_project" "wrensmith_link gpui-kit" \
     "wrensmith_bsn wrensmith_project" "wrensmith_scene wrensmith_link" "wrensmith_scene bevy_scene" \
     "wrensmith_process windows-sys" "wrensmith_process windows-core" "wrensmith_terminal wrensmith_windows" "wrensmith_windows wrensmith_project" \
     "wrensmith_loader wrensmith_scene" "wrensmith_loader wrensmith_link" \
@@ -88,7 +99,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
   done
   for pair in "wrensmith gpui-kit" "wrensmith_terminal gpui-kit" "wrensmith_ui_tree gpui-kit" "wrensmith_engine bevy" \
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
-    "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_project wrensmith_place" "wrensmith_engine wrensmith_link" \
+    "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_place" "wrensmith_link wrensmith_project dev" "wrensmith_engine wrensmith_project dev" "wrensmith_scene wrensmith_place" "wrensmith_project wrensmith_place" "wrensmith_engine wrensmith_link" \
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
     "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_windows" "wrensmith_windows windows-sys" \
     "wrensmith_moment wrensmith_windows" "wrensmith wrensmith_moment" "wrensmith_desktop wrensmith_windows" \
@@ -99,6 +110,10 @@ if [[ "${1:-}" = "--self-test" ]]; then
     read -r crate uses kind <<< "$pair"
     [[ -z "$(try "$crate" "$uses" "$kind")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done
+  [[ -n "$(printf 'wrensmith_engine v1\nwrensmith_scene v1\nwrensmith_project v1 (/a)\n' | large_in_games)" ]] ||
+    { echo "self-test: a game may not get wrensmith_project through another crate" >&2; exit 1; }
+  [[ -z "$(printf 'wrensmith_engine v1\nwrensmith_scene v1\n' | large_in_games)" ]] ||
+    { echo "self-test: a game may get wrensmith_scene" >&2; exit 1; }
   folder="$(mktemp -d)"
   mkdir -p "$folder/wrensmith_windows/src" "$folder/wrensmith/src"
   echo '#[expect(unsafe_code)]' > "$folder/wrensmith_windows/src/lib.rs"
@@ -113,6 +128,12 @@ fi
 found="$(cargo metadata --locked --no-deps --format-version 1 | broken)"
 if [[ -n "$found" ]]; then
   echo "$found" >&2
+  exit 1
+fi
+found="$(cargo tree --locked --package wrensmith_engine --edges normal,build --target all --prefix none | large_in_games)"
+if [[ -n "$found" ]]; then
+  echo "wrensmith_engine gets wrensmith_project through another crate. It becomes a part of a game (ADR 0046)" >&2
+  echo "See it with: cargo tree -p wrensmith_engine -e normal -i wrensmith_project" >&2
   exit 1
 fi
 found="$(unsafe_places crates)"

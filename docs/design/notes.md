@@ -55,8 +55,6 @@ line when it has the focus. With strong contrast every field has an edge of more
 
 - **Scene tree:** only the arrow of a row opens it. `Tree` opens a row with a click on it too, so
   the row takes the click first. Its right-click menu is that of `Tree`, which has shortcuts.
-- **Add window:** the left and right arrow go between groups and pictures, and typing starts the
-  search from anywhere in it. Escape first clears the search, and then closes.
 - **Axes:** X is `#df2a2a`, Y is `#4ade80` and Z is `#3072f0`, and an older picture that still shows another
   red or blue gets these when its board is drawn again.
 - **Assets:** a double-click opens, and so does Enter. In the drawing on the canvas one click

@@ -21,7 +21,7 @@ fn a_cube_comes_where_the_person_looks_and_goes_with_undo(cx: &mut TestAppContex
     choose("herd.bsn", window, cx);
     wait_for("the picture", cx, draws("herd.bsn"));
     open_add(window, cx);
-    wait_words("Spotlight", cx);
+    wait_words("Cylinder", cx);
     for key in ["c", "u", "b", "enter"] {
         press(window, key, cx);
     }
@@ -72,6 +72,42 @@ fn a_shape_comes_on_top_of_what_stands_there_and_a_lamp_does_not(cx: &mut TestAp
     }
 }
 
+/// The second time, the same thing is the first one.
+#[gpui_kit::test]
+fn a_picture_is_added_with_the_keys_and_stands_first_the_next_time(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["herd.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("herd.bsn", window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    open_add(window, cx);
+    press(window, "right", cx);
+    press(window, "enter", cx);
+    wait_words("herd.bsn, Not saved yet", cx);
+    let kept = desk.folders().unwrap().data().join("things.toml");
+    wait_so("the used thing", cx, |_| kept.is_file());
+    // The clock of a test runs ahead of the disk, so the window can come without what was used.
+    let has_lately = (0..20).any(|_| {
+        open_add(window, cx);
+        let has = all_words(cx).iter().any(|it| it == "Used lately");
+        if !has {
+            press(window, "escape", cx);
+        }
+        has
+    });
+    assert!(has_lately);
+    press(window, "enter", cx);
+    open_add(window, cx);
+    for key in ["e", "m", "p", "t", "y", "enter"] {
+        press(window, key, cx);
+    }
+    wait_so("all three in the file", cx, |cx| {
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        let text = fs::read_to_string(folder.join("assets/herd.bsn")).unwrap();
+        text.matches("#Ball").count() == 2 && text.contains("#Empty")
+    });
+}
+
 /// The view takes its time, and the person presses again meanwhile.
 #[gpui_kit::test]
 fn two_presses_open_one_list(cx: &mut TestAppContext) {
@@ -94,7 +130,7 @@ fn two_presses_open_one_list(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_flat_scene_gets_nothing_with_depth(cx: &mut TestAppContext) {
+fn a_flat_scene_gets_only_an_empty_thing(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["flat.bsn"]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
@@ -103,7 +139,12 @@ fn a_flat_scene_gets_nothing_with_depth(cx: &mut TestAppContext) {
     open_add(window, cx);
     wait_words("and this one is in 2D", cx);
     press(window, "enter", cx);
-    press(window, "escape", cx);
+    wait_words("flat.bsn, Not saved yet", cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_without("Not saved yet", cx);
+    let text = fs::read_to_string(folder.join("assets/flat.bsn")).unwrap();
+    // What is drawn over each other starts at 0, and a group at the place of the camera would be behind it.
+    assert!(text.contains("#Empty") && text.contains("z: 0.0"), "{text}");
     assert!(!folder.join("assets/models").exists());
 }
 

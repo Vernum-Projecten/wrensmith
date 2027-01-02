@@ -7,7 +7,6 @@ use std::any::TypeId;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use bevy::asset::AssetServer;
 use bevy::ecs::archetype::Archetype;
 use bevy::ecs::change_detection::Tick;
 use bevy::ecs::component::{ComponentId, ComponentInfo, Components};
@@ -371,7 +370,7 @@ pub(crate) fn insert_with(
 
 /// Returns what a thing gets only because this component needs it.
 fn brings(world: &mut World, component: &ReflectComponent, thing: Entity) -> Vec<ComponentId> {
-    if !world.resource::<AssetServer>().watching_for_changes() {
+    if !crate::follow::follows(world) {
         return Vec::new();
     }
     let id = component.register_component(world);

@@ -138,8 +138,9 @@ impl Project {
         pending
     }
 
-    /// Writes a copy of a scene as it is now, also with what is not saved. It never goes over a file that is there.
-    pub fn copy_scene(&self, from: PathInProject, to: PathInProject) -> Pending<()> {
+    /// Writes a copy of a scene as it is now, also with what is not saved. It gets the first of these names that is free,
+    /// and never goes over a file that is there.
+    pub fn copy_scene(&self, from: PathInProject, to: Vec<PathInProject>) -> Pending<()> {
         let (reply, pending) = Reply::new();
         self.send(Wish::CopyScene { from, to, reply });
         pending

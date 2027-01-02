@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Amount, Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event,
+    Aims, Amount, Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event,
     FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaces, HandleTool, HideAndLock, Input,
     InputNumber, Key, NamedThing, PathInProject, Position, ReadSelection, ReadValues, Select,
     SelectWhat, Selection, Text, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind,
@@ -92,11 +92,42 @@ fn wait_for_the_test() {
     }
 }
 
+/// The first thing is a camera in a scene with "camera" in its name, and a light in one with "light".
+fn aims(scene: &str) -> Aims {
+    let mut aims = Aims::default();
+    let named = |thing, name: &str| NamedThing {
+        thing,
+        name: Some(Text::shortened(name)),
+    };
+    if scene.contains("light") {
+        aims.lights = vec![FIRST];
+    }
+    if scene.contains("camera") {
+        aims.cameras = vec![FIRST];
+        aims.first = Some(FIRST);
+    }
+    if scene.contains("cameras_over") {
+        aims.first = None;
+        aims.same_order = Some([
+            named(FIRST, "Game camera"),
+            named(ThingNumber(2), "Map camera"),
+        ]);
+    }
+    if scene.contains("cameras_off") {
+        aims.first = None;
+        aims.all_off = true;
+    }
+    aims
+}
+
 /// Puts everything to one place in something else.
 fn places_in(question: FindPlacesIn) -> FoundPlaces {
     let is_slanted = question.scene.as_str().contains("slant");
     let slanted = question.things.clone().into_iter().filter(|_| is_slanted);
     let slanted = slanted.collect();
+    let holder = question
+        .inside
+        .filter(|_| question.scene.as_str().contains("holder"));
     let places = question.things.into_iter().map(|thing| ThingAt {
         thing,
         translation: Some([5.0, 0.0, 0.0]),
@@ -107,6 +138,7 @@ fn places_in(question: FindPlacesIn) -> FoundPlaces {
     found.places.extend(places);
     found.middle = question.in_a_new_one.then_some([1.0, 2.0, 3.0]);
     found.slanted = slanted;
+    found.without_transform.extend(holder);
     found
 }
 
@@ -117,6 +149,10 @@ impl Hand {
         self.state.is_flat = scene.as_str().contains("flat");
         // No two axes lie over each other from there.
         self.state.camera.at = Position::new(3., 2., 4.).unwrap_or_default();
+        link.tell(Event::AimsChanged {
+            scene: scene.clone(),
+            aims: aims(scene.as_str()),
+        })?;
         self.tell(Some(scene.clone()), link)
     }
 
@@ -494,9 +530,11 @@ impl Hand {
             translation: match by {
                 ThingMove::Move(_) => Some([far, 0.0, 0.0]),
                 ThingMove::ToTheGround {} => Some([0.0, 0.5, 0.0]),
+                ThingMove::ToTheView {} => Some([3.0, 2.0, 4.0]),
                 _ => None,
             },
-            rotation: matches!(by, ThingMove::Turn { .. }).then_some([1.0, 0.0, 0.0, 0.0]),
+            rotation: matches!(by, ThingMove::Turn { .. } | ThingMove::ToTheView {})
+                .then_some([1.0, 0.0, 0.0, 0.0]),
             scale: matches!(by, ThingMove::Scale(_)).then_some([far, 1.0, 1.0]),
         }
     }
@@ -517,6 +555,14 @@ impl Hand {
 fn values_in(scene: &PathInProject) -> ThingValues {
     if scene.as_str().contains("garden") {
         return sample::garden(1).1;
+    }
+    if scene.as_str().contains("sign") {
+        let (picture, sound) = if scene.as_str().contains("inside") {
+            ("embedded://game/logo.png", "gone.ogg#loud")
+        } else {
+            ("gone.png", "step.ogg")
+        };
+        return sample::sign(1, picture, sound).1;
     }
     let mut values = sample::thing(1).1;
     if scene.as_str().contains("sky") {

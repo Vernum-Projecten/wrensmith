@@ -30,6 +30,9 @@ use crate::pieces::LINE_ROOM;
 use crate::project::Project;
 use crate::window::reading;
 
+/// The name of the view for its keys. A tip asks with this one, and never with a condition.
+pub(super) const KEY_NAME: &str = "SceneView";
+
 /// Where the keys of the view count. A text field over it keeps its own.
 pub(super) const KEY_CONTEXT: &str = "SceneView && !Input";
 
@@ -243,7 +246,9 @@ impl Render for SceneView {
         let line = self
             .about_the_file(window, cx)
             .or_else(|| self.about_the_circle(window, cx))
-            .or_else(|| self.about_the_hidden(window, cx));
+            // This one has the button that shows everything again.
+            .or_else(|| self.about_the_hidden(window, cx))
+            .or_else(|| self.about_the_cameras(window, cx));
         let card = self.card(line.is_some(), window, cx);
         let has_card = card.is_some();
         // The card keeps the other half of a small view, and that can be too little for two buttons.
@@ -256,7 +261,7 @@ impl Render for SceneView {
             }
         });
         let view = things::handle_clipboard(div(), &self.project, cx)
-            .key_context("SceneView")
+            .key_context(KEY_NAME)
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| {
                 this.open_menu_with_a_key(window, cx);

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rustix::net::sockopt::{set_socket_recv_buffer_size, set_socket_send_buffer_size};
-use wrensmith_project::Folders;
+use wrensmith_place::Folders;
 
 use super::{Address, random_name};
 

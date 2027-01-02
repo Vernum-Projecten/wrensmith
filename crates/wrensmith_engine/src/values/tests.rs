@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt;
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -62,6 +63,43 @@ enum Shape {
     Both(f32, u8),
 }
 
+/// A part of a game whose start value fails. Only the test that wants it gets it, because another one tries all parts.
+#[derive(Component, Reflect)]
+#[reflect(Component, Default, no_auto_register)]
+struct Fussy {
+    size: u8,
+}
+
+impl Default for Fussy {
+    fn default() -> Self {
+        panic!("this part needs something of the game");
+    }
+}
+
+/// A part of a game that fails when somebody asks how its value looks in code.
+#[derive(Clone, Component, Default, Reflect)]
+#[reflect(opaque, Component, Debug, Default, no_auto_register)]
+struct Silent;
+
+impl fmt::Debug for Silent {
+    fn fmt(&self, _: &mut fmt::Formatter<'_>) -> fmt::Result {
+        panic!("this part does not say what it is");
+    }
+}
+
+/// A part of a game that fails when it goes.
+#[derive(Component, Default, Reflect)]
+#[reflect(Component, Default, no_auto_register)]
+struct Clingy {
+    size: u8,
+}
+
+impl Drop for Clingy {
+    fn drop(&mut self) {
+        panic!("this part wants to stay");
+    }
+}
+
 /// Bevy knows nothing of its inside.
 #[derive(Clone, Debug, Default, Reflect)]
 #[reflect(opaque, Debug)]
@@ -91,7 +129,26 @@ fn limits(least: Option<&str>, most: Option<&str>, below: Option<&str>) -> Value
 }
 
 const LAMP: &str = "wrensmith_engine::values::tests::Lamp";
+const FUSSY: &str = "wrensmith_engine::values::tests::Fussy";
+const SILENT: &str = "wrensmith_engine::values::tests::Silent";
+const CLINGY: &str = "wrensmith_engine::values::tests::Clingy";
 const SHAPE: &str = "wrensmith_engine::values::tests::Shape";
+
+#[test]
+fn a_start_value_that_fails_leaves_the_rest() {
+    let mut app = with_lamp();
+    app.register_type::<Fussy>()
+        .register_type::<Silent>()
+        .register_type::<Clingy>();
+    let types = described(&app, &[FUSSY, SILENT, CLINGY, LAMP]);
+    for name in [FUSSY, CLINGY] {
+        assert!(types[name].start.is_none(), "{name}");
+    }
+    // Nobody asks that, because the answer says nothing to a person.
+    assert!(types[SILENT].start.is_some());
+    assert!(matches!(types[FUSSY].kind, ValueKind::Fields { .. }));
+    assert!(types[LAMP].start.is_some());
+}
 
 #[test]
 fn a_part_of_a_game_says_what_it_is_made_of() {
@@ -166,6 +223,37 @@ fn a_part_of_a_game_says_what_it_is_made_of() {
         .map(|choice| (choice.name.as_str(), choice.fields.len()))
         .collect();
     assert_eq!(choices, [("Point", 0), ("Round", 1), ("Both", 2)]);
+}
+
+/// One value for each kind of file that the view reads. It has no sound.
+#[derive(Component, Default, Reflect)]
+#[reflect(Component, Default)]
+struct Named {
+    font: Handle<bevy::text::Font>,
+    model: Handle<bevy::gltf::Gltf>,
+    picture: Handle<Image>,
+    scene: Handle<bevy::world_serialization::WorldAsset>,
+}
+
+/// The app finds the files that fit by these names. Bevy lists only some of the types, such as pictures.
+#[test]
+fn a_value_that_names_a_file_says_of_which_kind() {
+    let list = include_str!("../../../../data/bevy/parts.toml");
+    let ours = list.split_once("[file]\n").unwrap().1;
+    let ours = ours.split("\n[").next().unwrap().lines();
+    let ours = ours.filter_map(|line| Some(line.strip_prefix('"')?.split_once('"')?.0));
+    let ours: BTreeSet<&str> = ours.collect();
+    let mut app = with_lamp();
+    app.register_type::<Named>();
+    let types = described(&app, &["wrensmith_engine::values::tests::Named"]);
+    let of = |info: &TypeInfo| match &info.kind {
+        ValueKind::File { of } => Some(of.as_ref().unwrap().as_str().to_owned()),
+        _ => None,
+    };
+    let mut found: BTreeSet<String> = types.values().filter_map(of).collect();
+    assert_eq!(found.len(), 4);
+    found.insert("bevy_audio::audio_source::AudioSource".to_owned());
+    assert!(found.iter().map(String::as_str).eq(ours), "{found:?}");
 }
 
 /// What a game can write by mistake. `f64::clamp` ends a program when the two ends do not fit.
@@ -287,7 +375,8 @@ fn a_value_that_no_file_can_hold_says_why() {
     assert_eq!(why(teller.tell(&made)).0, WhyLocked::MadeByGame);
     assert_eq!(
         why(teller.tell(&Hidden)),
-        (WhyLocked::NoText, "Hidden".to_owned())
+        (WhyLocked::NoText, String::new()),
+        "its name in the code says nothing to a person"
     );
     assert_eq!(teller.tell(&door), ValueNow::Thing(Some(ThingNumber(7))));
     assert_eq!(teller.tell(&Entity::PLACEHOLDER), ValueNow::Thing(None));

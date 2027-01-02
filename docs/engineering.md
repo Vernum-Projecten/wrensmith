@@ -69,7 +69,8 @@ flowchart LR
   UPD --> PROC
   PRJ --> PLA
   DESK --> LINK
-  LINK --> PRJ
+  DESK --> PRJ
+  LINK --> PLA
   ENG --> LINK
   ENG --> SCENE
   APP --> ROOM
@@ -78,7 +79,8 @@ flowchart LR
   SCENE --> BSN
   ENG --> LOAD
   LOAD --> BSN
-  SCENE --> PRJ
+  SCENE --> PLA
+  SCENE -->|saving| PRJ
   MCP --> LINK
   CHK --> PRJ
   PROC --> PRJ
@@ -101,9 +103,11 @@ shows that only by the crates between them.
 
 - Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
   Only `wrensmith_engine` and `wrensmith_loader` use Bevy. The two sides never depend on each other.
-- `wrensmith_place` holds the paths of a project and the mark of the folder that the person trusted. It
-  uses none of our crates and stays small, because the engine becomes a part of a game. The other crates
-  take it from `wrensmith_project`.
+- `wrensmith_place` holds the paths of a project, the mark of the folder that the person trusted, where the
+  app keeps its files, and how a text of a project is safe to show. It uses none of our crates and stays
+  small, because the engine becomes a part of a game. The engine, the link and the scenes use only this
+  one, and the other crates take it from `wrensmith_project`.
+- `wrensmith_scene` writes files only with its feature `saving`, and only the app turns that on.
 - `wrensmith_project` holds the shared types: settings, the supported
   version of Bevy, trust and templates. Every file of the user is saved through its one safe
   function. It starts no program.

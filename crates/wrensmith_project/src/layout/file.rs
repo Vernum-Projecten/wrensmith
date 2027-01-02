@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item, value};
 
 use super::named::{self, NamedLayout};
+use crate::Folders;
 use crate::document::{self, BrokenReason, ChangeError, Changed, Edit, Format, Found, formats};
-use crate::folders::Folders;
 use crate::save::{Access, ChangeLock, Held, StillHeld};
 use crate::settings::projects::file_name;
 use wrensmith_place::ProjectRoot;

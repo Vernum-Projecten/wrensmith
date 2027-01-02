@@ -3,7 +3,7 @@
 
 use wrensmith_link::message::{LeftOutPart, PartInfo};
 
-use super::super::sample::{self, GARDEN, HOUSE, PLACE, SHOWN, SKY, SOIL, WEATHER};
+use super::super::sample::{self, GARDEN, HOUSE, PLACE, SHOWN, SIGN, SKY, SOIL, WEATHER};
 use super::*;
 
 fn all() -> Content {
@@ -439,4 +439,59 @@ fn a_part_that_is_a_choice_has_its_kind_first() {
     assert_eq!((kind.label.as_str(), kind.is_changed), ("Kind", true));
     let rain = row(&content, WEATHER, "0");
     assert_eq!((rain.label.as_str(), rain.depth), ("Rain", 1));
+}
+
+/// Only a file of a kind that Bevy makes one thing of has a list, and every named file can be missing.
+#[test]
+fn a_value_that_names_a_file_has_its_kind() {
+    let (thing, values) = sample::sign(1, "gone.png", "step.ogg");
+    let sign = content(&thing, Some(&values), &sample::types());
+    for (way, kind, now, is_optional) in [
+        ("picture", FileKind::Picture, "gone.png", true),
+        ("sound", FileKind::Sound, "step.ogg", false),
+    ] {
+        let row = row(&sign, SIGN, way);
+        let field = Field::File {
+            kind,
+            inside: "",
+            now: now.to_owned(),
+            is_optional,
+        };
+        assert_eq!(row.field, field);
+        assert_eq!(row.asset.as_deref(), Some(now));
+        assert!(row.optional.is_none(), "the list has a line for none");
+    }
+    let content = all();
+    let mesh = content.parts.iter().find(|part| part.kind == MESH).unwrap();
+    assert!(matches!(mesh.rows[0].field, Field::Locked { .. }));
+    let named = mesh.rows[0].asset.as_deref();
+    assert_eq!(named, Some("models/shapes.gltf#Mesh0/Primitive0"));
+}
+
+/// The engine has no words for it, as for the brightness of a camera.
+#[test]
+fn a_value_that_bevy_does_not_tell_says_so() {
+    let now = ValueNow::Locked {
+        why: WhyLocked::NoText,
+        text: "".into(),
+    };
+    let wanted = Field::Locked {
+        shown: Shown::OnlyInCode,
+        why: Why::NoText,
+    };
+    assert_eq!(locked(&now, "", Why::NoField), wanted);
+}
+
+/// The menu and the lock say the same word.
+#[test]
+fn a_locked_choice_has_our_word() {
+    let now = ValueNow::Choice {
+        name: "Perspective".into(),
+        values: Vec::new(),
+    };
+    let of = "bevy_camera::projection::Projection";
+    let Field::Locked { shown, .. } = locked(&now, of, Why::ByGame) else {
+        panic!("it is locked");
+    };
+    assert_eq!(shown, Shown::Words("With depth".to_owned()));
 }

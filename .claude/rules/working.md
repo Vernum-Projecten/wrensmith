@@ -56,6 +56,8 @@ the product goes to `decisions.md` beside this file, and to `docs/adr/` when it 
 - Run Clippy and `scripts/checks/file-length.sh` before every push, also for one line in a test.
 - A review stops a merge for lost work, a security fault, a crash or a wrong result in normal use. A rare case becomes an
   issue, or is left out.
+- A test that ends a program on purpose uses an exit code, and an abort only when it is about one. macOS writes a report for
+  each abort and keeps only some for a name, so the report of a real crash of the app was lost.
 - Read every red test and say whether the app or the test is at fault. Never raise a limit or repeat a run to get it green.
 - Look at the milestone often: move what does not need to hold it, with the reason, and take in what fits better now.
 - Merge the green pull requests of Dependabot, and repair the failing ones in a pull request of your own. Bevy and GPUI

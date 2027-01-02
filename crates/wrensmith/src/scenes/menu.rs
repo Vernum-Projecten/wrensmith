@@ -11,6 +11,7 @@ use wrensmith_link::message;
 
 use super::things;
 use super::view::SceneView;
+use crate::engine::Aim;
 
 impl SceneView {
     /// Selects what is under the pointer, unless it is selected already, and opens the menu.
@@ -30,7 +31,12 @@ impl SceneView {
             };
             // Fails when the tab closed in the meantime.
             drop(this.update_in(cx, |this, window, cx| {
-                this.show_menu(!selection.things.is_empty(), at, window, cx);
+                // The news about it can still be on its way.
+                let aim = match selection.things.as_slice() {
+                    [thing] => this.engine.read(cx).aim_of(&this.scene, *thing),
+                    _ => None,
+                };
+                this.show_menu((!selection.things.is_empty(), aim), at, window, cx);
             }));
         })
         .detach();
@@ -38,13 +44,15 @@ impl SceneView {
 
     /// Opens the menu for what is selected, in the middle of the view.
     pub(super) fn open_menu_with_a_key(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let has_things = !self.engine.read(cx).selected(&self.scene).is_empty();
-        self.show_menu(has_things, self.middle.get(), window, cx);
+        let engine = self.engine.read(cx);
+        let has_things = !engine.selected(&self.scene).is_empty();
+        let aim = engine.aim(&self.scene);
+        self.show_menu((has_things, aim), self.middle.get(), window, cx);
     }
 
     fn show_menu(
         &self,
-        has_things: bool,
+        (has_things, aim): (bool, Option<Aim>),
         at: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -52,7 +60,7 @@ impl SceneView {
         // What is chosen goes to the part with the focus.
         self.focus.focus(window, cx);
         let groups = if has_things {
-            things::on_a_thing()
+            things::on_a_thing(aim)
         } else {
             things::on_nothing()
         };

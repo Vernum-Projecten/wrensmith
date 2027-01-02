@@ -5,12 +5,12 @@
 
 #[cfg(feature = "free_camera")]
 pub mod free {
-    use bevy::camera_controller::free_camera as real;
     use bevy::ecs::reflect::ReflectComponent;
     use bevy::input::keyboard::KeyCode;
     use bevy::input::mouse::MouseButton;
     use bevy::reflect::Reflect;
     use bevy::reflect::std_traits::ReflectDefault;
+    use bevy_camera_controller::free_camera as real;
 
     use crate::parts::own::in_place_of;
 
@@ -95,12 +95,12 @@ pub mod free {
 
 #[cfg(feature = "pan_camera")]
 pub mod pan {
-    use bevy::camera_controller::pan_camera as real;
     use bevy::ecs::reflect::ReflectComponent;
     use bevy::input::keyboard::KeyCode;
     use bevy::picking::pointer::PointerButton;
     use bevy::reflect::Reflect;
     use bevy::reflect::std_traits::ReflectDefault;
+    use bevy_camera_controller::pan_camera as real;
 
     use crate::parts::own::in_place_of;
 

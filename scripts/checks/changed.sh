@@ -23,7 +23,9 @@ decide() {
       crates/wrensmith_engine/*) engine=1 ;;
       # Both programs get their version on Windows from these.
       crates/wrensmith/build/number.rs | crates/wrensmith/build/resource.rs | crates/wrensmith/build/version.rc) rust=1 engine=1 ;;
-      crates/wrensmith_link/* | crates/wrensmith_project/*) rust=1 engine=1 ;;
+      # The engine is made from these, and its tests from the last one.
+      crates/wrensmith_link/* | crates/wrensmith_place/* | crates/wrensmith_scene/* | crates/wrensmith_bsn/* | \
+        crates/wrensmith_project/*) rust=1 engine=1 ;;
       # It names parts of Bevy, and the engine and our list use it.
       crates/wrensmith_loader/*) rust=1 bevy=1 engine=1 ;;
       # The app holds the logo.
@@ -68,7 +70,9 @@ if [[ "${1:-}" = "--self-test" ]]; then
   expect true false false false crates/wrensmith/README.md
   expect false false false true crates/wrensmith_engine/src/lib.rs
   expect true false false true crates/wrensmith_link/src/lib.rs
-  expect true false false true crates/wrensmith_project/src/lib.rs
+  for crate in place scene bsn project; do
+    expect true false false true "crates/wrensmith_$crate/src/lib.rs"
+  done
   expect true false false false crates/wrensmith_process/src/lib.rs
   expect true true false true crates/wrensmith_loader/src/parts/listed.rs
   expect true false false true crates/wrensmith/build/version.rc

@@ -4,7 +4,7 @@
 //! Looking at a scene. The texts come from the project, so from somebody else.
 
 use wrensmith_bsn::{Limits, PartKind, ValueKind, read_part};
-use wrensmith_project::Foreign;
+use wrensmith_place::Foreign;
 
 use super::tree::{Kind, ListId, Part, Thing, ThingId, Tree};
 

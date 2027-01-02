@@ -111,7 +111,9 @@ pub(crate) trait WithTip: Sized {
     /// Shows these words. A screen reader does not hear them, because it reads the name.
     fn with_tip(self, words: impl Into<SharedString>) -> Self;
 
-    /// Shows these words, with the keys of the action.
+    /// Shows these words, with the keys of the action in the part of the window with this name.
+    ///
+    /// The name is plain, such as `SceneView`. GPUI 0.3.0 never ends with a condition like `SceneView && !Input`.
     fn with_tip_and_keys(
         self,
         words: impl Into<SharedString>,

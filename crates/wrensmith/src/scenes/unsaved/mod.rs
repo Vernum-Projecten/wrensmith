@@ -41,7 +41,7 @@ use crate::layouts::give_back;
 use crate::messages;
 use crate::pieces::{mark, text};
 use crate::process;
-use crate::project::Project;
+use crate::project::{Project, leave_when_known};
 use crate::projects;
 use crate::theme::scaled;
 use buttons::Buttons;
@@ -149,8 +149,18 @@ pub(crate) fn ask(
     cx: &mut App,
     then: impl FnOnce(&mut Window, &mut App) + 'static,
 ) {
-    if is_held(&[(project.clone(), window.window_handle())], cx) {
-        return;
+    let own = window.window_handle();
+    match held_by(&[(project.clone(), own)], cx) {
+        Held::No => {}
+        Held::ByAQuestion => return,
+        Held::UntilKnown(project, left, its) => {
+            let asked = project.clone();
+            let again = move |cx: &mut App| {
+                // Fails when the window closed in the meantime.
+                drop(own.update(cx, |_, window, cx| ask(&asked, closes, window, cx, then)));
+            };
+            return leave_when_known(&project, left, its, again, cx);
+        }
     }
     open(vec![project.clone()], closes, window, cx, Box::new(then));
 }
@@ -166,25 +176,41 @@ pub(crate) fn restart(cx: &mut App) {
     cx.defer(|cx| end(Closes::Restart, process::restart, cx));
 }
 
-/// Whether work of a folder that is gone has to be saved elsewhere first. Then its question comes to the front.
-fn is_held(projects: &[(Entity<Project>, AnyWindowHandle)], cx: &mut App) -> bool {
+/// Whether the work of scenes that closed without the person holds them here.
+enum Held {
+    No,
+    /// It has to be saved elsewhere first.
+    ByAQuestion,
+    /// The disk did not say yet whether it has this work.
+    UntilKnown(Entity<Project>, Entity<Left>, AnyWindowHandle),
+}
+
+/// Looks for such work. When there is a question about it, that comes to the front.
+fn held_by(projects: &[(Entity<Project>, AnyWindowHandle)], cx: &mut App) -> Held {
     for (project, window) in projects {
         let left = project.read(cx).left_work();
         if let Some(left) = left.filter(|left| left.read(cx).can_be_lost()) {
+            if !left.read(cx).is_shown() {
+                return Held::UntilKnown(project.clone(), left, *window);
+            }
             left.update(cx, Left::holds);
             let window = *window;
             // The window can be the one that asks.
             cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.activate_window())));
-            return true;
+            return Held::ByAQuestion;
         }
     }
-    false
+    Held::No
 }
 
 fn end(closes: Closes, go: fn(&mut App), cx: &mut App) {
     let mut open_ones = projects::the(cx).read(cx).all_open();
-    if is_held(&open_ones, cx) {
-        return;
+    match held_by(&open_ones, cx) {
+        Held::No => {}
+        Held::ByAQuestion => return,
+        Held::UntilKnown(project, left, its) => {
+            return leave_when_known(&project, left, its, move |cx| end(closes, go, cx), cx);
+        }
     }
     open_ones.retain(|(project, _)| {
         can_have_work(project, &closes, cx) || project.read(cx).is_playing()

@@ -46,7 +46,8 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     }
     let wish = env::var("WRENSMITH_TEST_WISH").unwrap_or_default();
     match wish.split_once(' ').unwrap_or((&wish, "")) {
-        ("crash", _) => std::process::abort(),
+        // An abort would leave a report with the name of the app on macOS, which keeps only some.
+        ("crash", _) => std::process::exit(101),
         ("hang", _) => {
             // It is stopped, and then this file has to go away too.
             let folder = env::args_os().nth(2).ok_or("no folder")?;

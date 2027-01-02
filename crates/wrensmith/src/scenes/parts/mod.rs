@@ -32,6 +32,7 @@ use wrensmith_link::message::{
     ThingNumber,
 };
 use wrensmith_project::Foreign;
+use wrensmith_project::features::Wanted;
 use wrensmith_project::used::UsedFile;
 
 use self::chosen::{Alike, Chosen, has, is_camera};
@@ -143,6 +144,8 @@ enum What {
     Part(&'static str, &'static PartName),
     /// The edits that make the whole sky.
     Sky(Vec<SceneEdit>),
+    /// A file for a value: its name, and the edit that names it in the scene.
+    File(SharedString, SceneEdit),
 }
 
 impl Adding {
@@ -150,6 +153,7 @@ impl Adding {
         match &self.what {
             What::Part(_, part) => part.name.clone().into(),
             What::Sky(_) => Text::new("add.sky").into(),
+            What::File(name, _) => name.clone(),
         }
     }
 
@@ -157,6 +161,7 @@ impl Adding {
         match self.what {
             What::Part(kind, _) => kind,
             What::Sky(_) => sky::SKY,
+            What::File(..) => "",
         }
     }
 }
@@ -269,10 +274,12 @@ fn used(cx: &App) -> Task<Vec<String>> {
         return Task::ready(Vec::new());
     };
     let read = move || {
-        UsedFile::new(&folders).read().unwrap_or_else(|error| {
-            tracing::warn!(%error, "nobody knows which components were used");
-            Vec::new()
-        })
+        UsedFile::components(&folders)
+            .read()
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "nobody knows which components were used");
+                Vec::new()
+            })
     };
     tasks::on_own_thread("the used components", read, cx)
 }
@@ -282,7 +289,7 @@ fn remember(kind: &'static str, cx: &App) {
         return;
     };
     let write = move || {
-        if let Err(error) = UsedFile::new(&folders).add(kind) {
+        if let Err(error) = UsedFile::components(&folders).add(kind) {
             tracing::warn!(%error, "a used component was not kept");
         }
     };
@@ -292,6 +299,46 @@ fn remember(kind: &'static str, cx: &App) {
 /// From now on nothing closes the scene without the part.
 fn begins(target: &Target, cx: &mut App) -> Change {
     Change::begin(&target.project, &target.scene, Changes::Component, cx)
+}
+
+/// Lets a value name a file. When the game cannot read that kind of file yet, a question comes first.
+pub(crate) fn set_file(
+    project: &Entity<Project>,
+    scene: PathInProject,
+    name: SharedString,
+    edit: SceneEdit,
+    feature: Option<&'static str>,
+    window: &Window,
+    cx: &mut App,
+) {
+    let target = Target::of_scene(project.clone(), scene);
+    let change = begins_with_a_file(&target, cx);
+    let wanted = feature.map(|feature| Wanted {
+        of: "bevy",
+        features: vec![feature.to_owned()],
+        may_be_missing: false,
+    });
+    let needs = manifest::look(wanted.into_iter().collect(), project, cx);
+    window
+        .spawn(cx, async move |cx| {
+            let adding = Adding {
+                what: What::File(name, edit),
+                needs: needs.await,
+            };
+            if adding.needs == Needs::Nothing {
+                add(adding, &target, Vec::new(), None, change, cx).await;
+                return;
+            }
+            // Nothing changes before the answer.
+            drop(change);
+            // Fails when the window closed in the meantime.
+            drop(cx.update(|window, cx| question::ask(adding, target, None, window, cx)));
+        })
+        .detach();
+}
+
+fn begins_with_a_file(target: &Target, cx: &mut App) -> Change {
+    Change::begin(&target.project, &target.scene, Changes::File, cx)
 }
 
 /// Goes on with a part that a person chose: asks what has to be asked, or adds it.
@@ -412,6 +459,7 @@ async fn add(
             edits
         }
         What::Sky(edits) => edits.clone(),
+        What::File(_, edit) => vec![edit.clone()],
     };
     if edits.is_empty() {
         cx.update(|cx| change.end(Ok(()), cx));
@@ -439,6 +487,7 @@ async fn add(
         Ok(edited) if edited.step.is_some() => match &adding.what {
             What::Part(kind, _) => cx.update(|cx| remember(kind, cx)),
             What::Sky(_) => sky::is_added(target, cx).await,
+            What::File(..) => {}
         },
         Ok(_) => {}
         Err(error) => cx.update(|cx| tell_not_changed(&error, cx)),

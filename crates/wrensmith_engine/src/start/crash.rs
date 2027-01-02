@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::panic;
+use std::cell::Cell;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
@@ -57,6 +58,20 @@ impl Drop for Listening {
     }
 }
 
+thread_local! {
+    /// Whether this thread runs code of a game that may fail, and somebody catches it.
+    static IS_CAUGHT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs code of a game that no picture needs, such as what makes a start value. Returns nothing when it panics, and the
+/// engine goes on.
+pub(crate) fn survive<T>(what: impl FnOnce() -> T) -> Option<T> {
+    IS_CAUGHT.set(true);
+    let made = panic::catch_unwind(AssertUnwindSafe(what));
+    IS_CAUGHT.set(false);
+    made.ok()
+}
+
 /// Writes the place of every panic to the log, and lets it wait for the one who listens.
 ///
 /// The text of a panic stays out, because it can hold values of the project: a failed `unwrap`
@@ -74,7 +89,7 @@ pub(super) fn describe_panics() {
         if cfg!(debug_assertions) {
             before(panic);
         }
-        if thread != LISTENS {
+        if thread != LISTENS && !IS_CAUGHT.get() {
             wait_for_listener();
         }
     }));

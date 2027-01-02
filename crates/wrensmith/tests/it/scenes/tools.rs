@@ -5,6 +5,7 @@
 
 use super::kept::wait_without;
 use super::*;
+use crate::edges::show_each_tip;
 use crate::menus::unhandled;
 
 const NOT_SAVED: &str = "island.bsn, Not saved yet";
@@ -16,7 +17,7 @@ fn open(scene: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
 }
 
 /// Does the same, and says where the file of the scene is.
-fn open_in(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+pub(super) fn open_in(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
     let (desk, folder) = prepare(&[scene]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
@@ -61,6 +62,15 @@ fn a_tool_comes_with_its_key_its_button_and_its_command(cx: &mut TestAppContext)
     wait_for("scale", cx, is_chosen("scale"));
     // The engine hears nothing of these keys.
     assert!(!inputs(&desk).contains("Sign('w')"));
+}
+
+/// A tip that asks for its keys with a condition, and not with a name, never ends in GPUI 0.3.0.
+#[gpui_kit::test]
+fn each_button_around_a_scene_shows_its_tip(cx: &mut TestAppContext) {
+    let (_desk, window) = open("island.bsn", cx);
+    wait_for("the first tool", cx, is_chosen("select"));
+    let tips = show_each_tip(window, "a scene", cx);
+    assert!(tips >= 20, "only {tips} tips came");
 }
 
 #[gpui_kit::test]
@@ -826,7 +836,15 @@ fn a_right_click_with_an_unsteady_hand_moves_nothing(cx: &mut TestAppContext) {
         let moved = moved.take_while(|line| !line.contains(up));
         let moved = moved.filter(|line| line.contains("PointerMoved")).count();
         assert_eq!(moved > 0, is_told, "{by}, {has_wheel}: {all:?}");
+        // On Linux the menu is ours. It opens only after the answer of the engine, and would take the next press.
+        let has_menu = cfg!(target_os = "linux") && !is_told;
+        if has_menu {
+            wait_words("Duplicate", cx);
+        }
         press(window, "escape", cx);
+        if has_menu {
+            wait_without("Duplicate", cx);
+        }
     }
 }
 

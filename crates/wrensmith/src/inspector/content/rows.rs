@@ -63,7 +63,7 @@ impl Rows<'_> {
                 let chosen = choices.iter().find(|choice| choice.name == *name);
                 self.add_choice(place, what, now, start);
                 if let Some(chosen) = chosen {
-                    self.add_chosen(place, chosen, values, start);
+                    self.add_chosen(place, what.kind, chosen, (values, start));
                 }
                 return;
             }
@@ -73,7 +73,7 @@ impl Rows<'_> {
                     && !values.is_empty()
                     && choices.iter().any(|choice| !choice.fields.is_empty()) =>
             {
-                let row = self.row(place, what, locked(now, Why::NoField));
+                let row = self.row(place, what, locked(now, what.kind, Why::NoField));
                 self.all.push(row);
                 return;
             }
@@ -89,13 +89,62 @@ impl Rows<'_> {
         }
         let mut field = self.field(what, now, start);
         if self.is_by_game && !matches!(field, Field::Locked { .. }) {
-            field = locked(now, Why::ByGame);
+            field = locked(now, what.kind, Why::ByGame);
         }
         let is_changed = start.is_some_and(|start| start != now) && self.is_written(&place.way);
         self.all.push(Row {
             is_changed,
+            asset: self.asset(what.kind, now),
             ..self.row(place, what, field)
         });
+    }
+
+    /// Returns the file that a value names.
+    fn asset(&self, kind: &str, now: &ValueNow) -> Option<String> {
+        let is_file = |kind: &str| {
+            let kind = self.types.get(kind).map(|info| &info.kind);
+            matches!(kind, Some(ValueKind::File { .. }))
+        };
+        let text = match (self.types.get(kind).map(|info| &info.kind)?, now) {
+            (ValueKind::File { .. }, ValueNow::One(text)) => text,
+            (ValueKind::Optional { of }, ValueNow::Choice { values, .. })
+                if is_file(of.as_str()) =>
+            {
+                match &values[..] {
+                    [ValueNow::One(text)] => text,
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        };
+        texts::text_for_person(text.as_str()).filter(|file| !file.is_empty())
+    }
+
+    /// Returns the field for a value that names a file of a kind that we list.
+    fn file(&self, kind: &str, now: &ValueNow) -> Option<Field> {
+        let (of, is_optional) = match &self.types.get(kind)?.kind {
+            ValueKind::File { of } => (of.as_ref()?, false),
+            ValueKind::Optional { of } => match &self.types.get(of.as_str())?.kind {
+                ValueKind::File { of } => (of.as_ref()?, true),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let (kind_of, inside) = names::file(of.as_str())?;
+        // One that the game made has no name that a file can hold.
+        let can_change = match now {
+            ValueNow::One(_) => true,
+            ValueNow::Choice { values, .. } => {
+                matches!(&values[..], [] | [ValueNow::One(_)])
+            }
+            _ => false,
+        };
+        can_change.then(|| Field::File {
+            kind: kind_of,
+            inside,
+            now: self.asset(kind, now).unwrap_or_default(),
+            is_optional,
+        })
     }
 
     fn is_written(&self, way: &str) -> bool {
@@ -178,7 +227,7 @@ impl Rows<'_> {
         };
         let field = match self.field(what, now, start) {
             field @ Field::Locked { .. } => field,
-            _ if self.is_by_game => locked(now, Why::ByGame),
+            _ if self.is_by_game => locked(now, what.kind, Why::ByGame),
             field => field,
         };
         let is_changed = match (now, start) {
@@ -198,9 +247,9 @@ impl Rows<'_> {
     fn add_chosen(
         &mut self,
         place: &Place,
+        kind: &str,
         chosen: &ChoiceInfo,
-        values: &[ValueNow],
-        start: Option<&ValueNow>,
+        (values, start): (&[ValueNow], Option<&ValueNow>),
     ) {
         let name = chosen.name.as_str();
         let starts = match start {
@@ -217,7 +266,7 @@ impl Rows<'_> {
                 Some(name) => names::in_words(name.as_str()),
                 // The name of the choice says it already.
                 None if is_alone && self.opens(field, value) => String::new(),
-                None if is_alone => names::in_words(name),
+                None if is_alone => names::choice(kind, name).0,
                 None => value_at(at),
             };
             let below = Place {
@@ -264,6 +313,7 @@ impl Rows<'_> {
             help: what.help.map(raw),
             depth: place.depth,
             file: None,
+            asset: None,
             optional: None,
             start: None,
             field,
@@ -322,10 +372,10 @@ impl Rows<'_> {
 
     fn field(&self, what: &What<'_>, now: &ValueNow, start: Option<&ValueNow>) -> Field {
         let Some(info) = self.types.get(what.kind) else {
-            return locked(now, Why::NoField);
+            return locked(now, what.kind, Why::NoField);
         };
         if what.kind == COLOUR {
-            return colour(now).map_or_else(|| locked(now, Why::Colour), Field::Colour);
+            return colour(now).map_or_else(|| locked(now, what.kind, Why::Colour), Field::Colour);
         }
         // Without a file, the loader of scenes gives a sky the air of the earth.
         if what.kind == AIR && matches!(now, ValueNow::One(text) if text.as_str() == "\"\"") {
@@ -333,6 +383,9 @@ impl Rows<'_> {
                 shown: Shown::Words(SharedString::from(Text::new("inspector.air_of_earth")).into()),
                 why: Why::Air,
             };
+        }
+        if let Some(file) = self.file(what.kind, now) {
+            return file;
         }
         let known = match (&info.kind, now) {
             (ValueKind::YesNo, ValueNow::One(text)) => match text.as_str() {
@@ -401,7 +454,11 @@ impl Rows<'_> {
         };
         known.unwrap_or_else(|| {
             let is_list = matches!(info.kind, ValueKind::List { .. } | ValueKind::Pairs { .. });
-            locked(now, if is_list { Why::List } else { Why::NoField })
+            locked(
+                now,
+                what.kind,
+                if is_list { Why::List } else { Why::NoField },
+            )
         })
     }
 }

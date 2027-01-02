@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The components that a person added last, so that they find them again at once.
+//! What a person added last, so that they find it again at once.
 
 #[cfg(test)]
 mod tests;
@@ -10,8 +10,8 @@ use std::path::PathBuf;
 
 use toml_edit::{Array, Item, value};
 
+use crate::Folders;
 use crate::document::{self, ChangeError, Changed};
-use crate::folders::Folders;
 use crate::kept::{self, FIRST, ListError};
 use crate::save::{Access, ChangeLock, StillHeld};
 
@@ -20,26 +20,41 @@ const ADDED: &str = "added";
 /// As many as a person sees without scrolling.
 const MOST: usize = 8;
 
-/// The file `components.toml` in the data folder. It is the same for every project.
+/// The things of a few projects stand in one file, and a window shows those of its own.
+const MOST_THINGS: usize = 64;
+
+/// The file `components.toml` or `things.toml` in the data folder. It is the same for every project.
 ///
 /// Every call reads or writes it, so make them in a background task.
 #[derive(Debug)]
 pub struct UsedFile {
     path: PathBuf,
     lock: ChangeLock,
+    most: usize,
 }
 
 impl UsedFile {
-    /// Names the file. This does not read it.
+    /// Names the file with the components. This does not read it.
     #[must_use]
-    pub fn new(folders: &Folders) -> Self {
+    pub fn components(folders: &Folders) -> Self {
+        Self::new(folders, "components", MOST)
+    }
+
+    /// Names the file with the things that somebody put into a scene. This does not read it.
+    #[must_use]
+    pub fn things(folders: &Folders) -> Self {
+        Self::new(folders, "things", MOST_THINGS)
+    }
+
+    fn new(folders: &Folders, name: &str, most: usize) -> Self {
         Self {
-            path: folders.data().join("components.toml"),
-            lock: ChangeLock::new(folders, "components"),
+            path: folders.data().join(format!("{name}.toml")),
+            lock: ChangeLock::new(folders, name),
+            most,
         }
     }
 
-    /// Returns the whole names of the components, the last one first. No file is none.
+    /// Returns the whole names, the last one first. No file is none.
     ///
     /// # Errors
     ///
@@ -49,7 +64,7 @@ impl UsedFile {
         Ok(document.map_or_else(Vec::new, |document| names(document.get(ADDED))))
     }
 
-    /// Puts a component in front.
+    /// Puts a name in front.
     ///
     /// # Errors
     ///
@@ -61,7 +76,7 @@ impl UsedFile {
             let mut all = names(document.get(ADDED));
             all.retain(|known| known != name);
             all.insert(0, name.to_owned());
-            all.truncate(MOST);
+            all.truncate(self.most);
             document.insert(ADDED, value(all.iter().collect::<Array>()));
             Ok(())
         })

@@ -19,7 +19,7 @@ use super::content::{Field, Row};
 use super::editing::Key;
 use super::fields::Editor;
 use super::live::with_drag;
-use super::view::{NUMBER, with_escape};
+use super::row_view::{NUMBER, with_escape};
 use super::{Inspector, texts};
 use crate::language::Text;
 use crate::pieces::tip;
