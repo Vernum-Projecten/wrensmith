@@ -30,6 +30,8 @@ permissions: {}
 env:
   # Raise the number to begin again without what is saved (ADR 0029).
   CACHE: v1-rust
+  # `keep-used.sh` sets SAME_LIBRARIES when a job needed no library that its saved set did not have. `save-if` is read
+  # when the job ends, so that set then stays as it is, and pushes out no other one (ADR 0029).
 
 jobs:
   # zizmor (https://docs.zizmor.sh/) is the static security analysis for GitHub
@@ -228,9 +230,12 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: ${{ env.CACHE }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && env.SAME_LIBRARIES != 'true' }}
           # A step that fails says nothing about the libraries, and the next pull request needs them.
           cache-on-failure: true
+      - name: What the saved builds have
+        if: github.ref == 'refs/heads/main'
+        run: scripts/checks/keep-used.sh --found
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
@@ -295,9 +300,12 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: ${{ env.CACHE }}
-          save-if: ${{ github.ref == 'refs/heads/main' && startsWith(matrix.slice, '1/') }}
+          save-if: ${{ github.ref == 'refs/heads/main' && startsWith(matrix.slice, '1/') && env.SAME_LIBRARIES != 'true' }}
           # A step that fails says nothing about the libraries, and the next pull request needs them.
           cache-on-failure: true
+      - name: What the saved builds have
+        if: github.ref == 'refs/heads/main'
+        run: scripts/checks/keep-used.sh --found
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
@@ -472,9 +480,12 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: ${{ env.CACHE }}
-          save-if: ${{ github.ref == 'refs/heads/main' && startsWith(matrix.slice, '1/') }}
+          save-if: ${{ github.ref == 'refs/heads/main' && startsWith(matrix.slice, '1/') && env.SAME_LIBRARIES != 'true' }}
           # A step that fails says nothing about the libraries, and the next pull request needs them.
           cache-on-failure: true
+      - name: What the saved builds have
+        if: github.ref == 'refs/heads/main'
+        run: scripts/checks/keep-used.sh --found
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
@@ -579,9 +590,12 @@ jobs:
         with:
           workspaces: tools/bevy-values
           prefix-key: ${{ env.CACHE }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && env.SAME_LIBRARIES != 'true' }}
           # A step that fails says nothing about the libraries, and the next pull request needs them.
           cache-on-failure: true
+      - name: What the saved builds have
+        if: github.ref == 'refs/heads/main'
+        run: ../../scripts/checks/keep-used.sh --found tools/bevy-values
       - name: Format
         run: cargo fmt --check
       - name: Tests
@@ -637,7 +651,10 @@ jobs:
         with:
           prefix-key: ${{ env.CACHE }}
           shared-key: ${{ matrix.job }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && env.SAME_LIBRARIES != 'true' }}
+      - name: What the saved builds have
+        if: steps.there.outputs.cache-hit != 'true'
+        run: scripts/checks/keep-used.sh --found
       - name: Build what they use
         if: steps.there.outputs.cache-hit != 'true'
         env:
