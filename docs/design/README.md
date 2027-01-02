@@ -198,6 +198,14 @@ A value that can be left out says "Not set" and has a switch. The switch stays i
 
 ![Choices with values, ranges and values that are not set, in the dark and the light: the same part with and without its values, two choices of fog, values without a name in the code, and a range that Bevy does not take](value-states.jpg)
 
+A right-click on the title of a component has "Remove". When it has to stay, "Remove" is grey and a line below it says why. Requirements: SCN-8.
+
+![Take a component off a thing, in the dark and the light: the menu on a title, a component that another one needs, one from another scene, a locked thing, several things, the palette, and the smallest window with text at 200%](component-remove.jpg)
+
+A list has a row for each entry, and a button below it adds one. A row with one or two values has its fields in the row. One with more shows them in short and opens below itself. Rows move by dragging, or with `Alt` and the arrows. Requirements: SCN-37.
+
+![Lists of values in the dark and the light: shadows with an open and with closed rows, an empty list, colours that flow, a row that moves with the keyboard, and layers with numbers](list-states.jpg)
+
 ### Every kind of value
 
 The fields of the inspector for each kind of value in Bevy, with units, optional values, lists, links and locked values. Requirements: SCN-37 to SCN-41.
@@ -215,6 +223,8 @@ A camera is selected, with its own values and a small picture of what it sees. R
 ![Looking through a camera screen: the view shows what Game camera sees, in a blue frame, with a line that says so and the button Back to my view](camera-through.jpg)
 
 ![What a camera sees, every state in the dark and the light: the small picture, a camera that is off, one that draws on top of another, the entry in the menu Show, looking through a camera and through a locked one, and the smallest window with text at 200%](camera-states.jpg)
+
+![What the line below the small picture says, in the dark and the light: a camera that draws on top of another one or below it, with and without a name, one that draws in a part of the window, and one that draws into an image or another window](camera-notes.jpg)
 
 "Put this camera where I look" moves the chosen camera or light to the place of the view, as one step to undo. Edit and the palette have one entry for a camera and one for a light, and the one that does not fit is grey. A right-click shows only the one that fits. A point light has neither, because it shines the same in every direction. A flag in the tree marks the camera that the game starts with. It has its own place beside the lock and the eye, so nothing in the row moves. When two cameras would draw over each other, or none is on, there is no flag and a line over the view says why. Requirements: SCN-50, SCN-60.
 
@@ -356,13 +366,31 @@ The folder was moved, or its disk is not connected. The app asks nothing and ope
 
 The system does not let the app look into the folder. When it stays so, you look at the project and decide again. Requirements: PRJ-4.
 
-![A card in the place of the picture: Wrensmith cannot look into the folder of this project, with a button to look and decide](view-folder-closed.jpg)
+![A card in the place of the picture: Wrensmith cannot look into the folder of this project, with a button to look and decide. The list of the scene and the inspector say that they fill when it can look again](view-folder-closed.jpg)
 
 ### 3D view gets ready
 
 A card while the graphics card gets ready, which on Windows can happen at each start. Requirements: SCN-1.
 
 ![Screen of a 3D view that gets ready: a card says that the picture lacks something until the graphics card is ready](view-gets-ready.jpg)
+
+### Your own game in the 3D view
+
+The view runs the code of your game, so your own components and add-ons show in it. Until the first build is ready you see the scene with what Bevy brings, and you can work in it. A line at the bottom says what is missing and why. In the inspector a component of your code has the values of the file until then. Requirements: SCN-1, SCN-8.
+
+![The first build screen: the island with a line that says that your own code comes after the build, and components of the game without fields in the inspector](view-before-build.jpg)
+
+When the code has an error, the last picture stays. When the game stops or does not answer, the scene goes on without it, and nothing of your work is lost. A line that asks nothing of you is grey, and one that does is yellow.
+
+![Your own game in the 3D view, every state in the dark and the light: the first build, the finished game, an error in the code, a game that stopped, one that does not answer, a project without trust, a component of the game before and after the build, a thing that the game moves, and a game that needs one more line](game-view-states.jpg)
+
+A game that somebody has already gets the offer once. One question has the change in both files and the plugins that draw. Nothing changes before a yes.
+
+![Your own code in the editor, in the dark and the light: the offer with both files, a game whose start was not found, the components of the game in Add component, before a build and with an error, a picture that the game cannot show, and two versions in one game](own-code-states.jpg)
+
+After "No" the question does not come again by itself. "Show your own code in the view…" in the menu Game opens it. In a small window its middle scrolls, and the buttons stay in sight.
+
+![The smallest window with text at 200%, in the dark and the light: the offer at its start and further down, a list of shadows with closed rows and with an open one, and the entry in the menu Game](own-code-small.jpg)
 
 ## Make things for the game
 
@@ -441,6 +469,30 @@ Earlier states, and going back. Requirements: CHK-1 to CHK-4.
 ![Checkpoints screen: earlier states, and going back](checkpoints.jpg)
 
 ## Everywhere
+
+### An icon for each kind
+
+Each kind of file, folder, code and thing has one icon, the same in every list. Kinds beside each other differ by their shape. Each family has its colour, and the shape says the rest:
+
+- Amber: folders. Yellow: lights.
+- Cyan: camera, sky, water, picture and film.
+- Green: terrain, plants, sound and tests.
+- Blue: scenes and models.
+- Orange, soft and a bit brown: Rust files, Cargo and the parts from your own code.
+- Violet: material, shader, particles, animation and skeleton.
+- Grey: shapes, empty things, texts, settings and unknown files.
+
+Inside code an icon has the colour that the word has in the text. Functions, macros and systems are blue. Structs, enums, other types, components and resources are cyan. Traits, the choices of an enum and tests are green. Constants are orange, fields violet and modules amber. Variables and keywords are grey.
+
+In strong contrast all have the colour of the text.
+
+A thing with nothing in it and nothing below it has the dashed square. One that only holds other things has the folder.
+
+Below each name stands the icon of Lucide, and "ours" stands for a drawing of our own. All boards take them from `scripts/design/icons-kinds.html`, one line for each kind. Issue #510.
+
+![Every kind with its icon at 16 px and larger, in the dark, the light and in strong contrast, and a list of files](kinds.jpg)
+
+![Suggestions while you type, what a file has, a list of Rust files and parts from your code, in the dark and the light](code-kinds.jpg)
 
 ### Find
 
@@ -664,6 +716,38 @@ Folders that fold out, a file dragged to another folder, and the menu of a folde
 
 ![Folders in the assets screen: folders that fold out, a file dragged to another folder, and the menu of a folder](asset-folders.jpg)
 
+"List" shows the same files with their kind, size and day. The line at the bottom says how many scenes use the chosen file. A click on a title sorts by it. The choice stays until you take the other one.
+
+![The assets as a list screen: the files of a folder with their kind, size and day of the last change](asset-list.jpg)
+
+"View" in the bar has the three views: pictures, a list and compact. Compact shows a small icon and the name, in as many columns as fit, from left to right, and scrolls down as the pictures do. Nothing in the bar moves when the view changes, and the chosen file stays in sight. Issue #513.
+
+![Three views of the same folder, in the dark and the light: pictures, a list and compact](asset-views.jpg)
+
+The same menu has the size of the pictures, and the order with its direction: "A to Z" or "Z to A" for the name and the kind, "Smallest first" or "Largest first" for the size, and "Newest first" or "Oldest first" for the day of the last change. The three sizes are grey while a list or the compact view is chosen. The menu is the same in every window, and scrolls in the smallest one.
+
+![Small, medium and large pictures, the menu "View" with text at 200%, and the whole menu with the order, in the dark and the light](asset-view-sizes.jpg)
+
+The line about a look that did not finish lies over the bottom, and everything that was found can be used. In a small window with large text the panel is a list without the tree, because pictures have no room. The first row goes up one folder, "View" has the types and the order, and one button lets the panel fill the window. Requirements: AST-1, AST-5, AST-8.
+
+![The assets, every state in the dark and the light: the first look, a project without files, nothing found, too many files, a look that took too long, matches with their folders, a folder that may not be read, and the smallest window with text at 200%, also with the search and the types beside it](asset-states.jpg)
+
+### Bring files in
+
+Files that you drag from outside are copied into the folder below the pointer. What a model needs and has beside it comes along. Requirements: AST-2.
+
+![Files from outside over the assets screen: the pictures have a blue frame, and a label says that 3 files are copied to creatures](bring-in.jpg)
+
+Nothing is written over without a question, and a file that is replaced goes to the trash first. A file is there whole or not at all, also after "Stop" and on a full disk. Bevy reads no .fbx and no .obj, so the app says how Blender makes a .glb of them.
+
+![Bring files in, every state in the dark and the light: a name that is taken, a model in .fbx and one in .obj, a .gltf without its files, a large copy, a full disk, and a model that is very large or very small](bring-in-states.jpg)
+
+### Move, delete and make files
+
+A file that scenes use asks before it goes, and names them. A file that only your code names asks too, with the line in the code. A file that nothing uses goes at once. Wrensmith never changes your code, so after a move it says which line still has the old name. When a move could not change every scene, you choose what happens. Requirements: AST-4, AST-8.
+
+![Move, delete and make files, every state in the dark and the light: deleting a file and a folder that scenes use, a file that nothing uses, a move that did not reach every scene, an undo that left a file alone, the menu Create, a new folder that gets its name, and a file that the code names, before a delete and after a move](asset-change-states.jpg)
+
 ### Add while you search
 
 As soon as you type, the same window shows one list with what fits, below its headings. Escape, or an empty search field, brings the groups back. Requirements: SCN-22.
@@ -692,9 +776,23 @@ Actions for the thing under the pointer, in the tree as in the 3D view. Requirem
 
 ### Several things
 
-Four things selected, with the values that they share. A change goes to all four. Requirements: SCN-21.
+Four things selected, with the values that they share. A change goes to all of them. Parts that only some of them have are counted at the top, so nobody thinks that they are lost. Requirements: SCN-21.
 
 ![Several things screen: four things selected, with their shared values](several-things.jpg)
+
+A value that differs says "Mixed" in grey, and X, Y and Z do so each by itself. A switch has a line in its middle, and a colour shows two halves. Nothing moves when the value becomes the same. While you drag a number, it shows how far all of them go. When one of them cannot take a value, nothing changes and the line at the bottom names it.
+
+![Values of several things, every state in the dark and the light: each kind of value mixed and the same, a drag, things without a part in common, a thing that cannot take the value, and the smallest window with text at 200%](mixed-states.jpg)
+
+### Line up several things
+
+"Left" is left as you look at the scene, along the nearest axis. While the pointer or the focus is on a button, a line in the view shows where the edges or the middles will be. Each button is one step to undo. Requirements: SCN-21.
+
+![Line up screen: the pointer is on Left, its tip says what happens, and a line in the view shows where the left edges will be](line-up.jpg)
+
+"Left", "Right", "Top" and "Bottom" use the outermost edge of all of them. "Centre" is the middle between left and right, and "Middle" the one between top and bottom. "Even gaps" leaves the outer two where they are and needs three things. A flat scene has no "On the ground", and no other button moves for that. "Same turn" takes the turn of the last one that you chose. The menu Edit and a right-click have "Line up" too, beside "Put on the ground".
+
+![Line up, every state in the dark and the light: three things before and after each button, the menus, two things in a flat scene, the tip of Same turn, a thing that cannot move, and the smallest window with text at 200%](line-up-states.jpg)
 
 ### Template
 
@@ -801,6 +899,8 @@ Another program changed the file of a scene, and you have work in it that is not
 ![Choose screen: two places for Kestrel 41, and a rock that one side changed and the other deleted](compare-choose.jpg)
 
 ![The same window when it is narrow, and the smallest window with text at 200%, where the whole first choice is in sight](compare-states.jpg)
+
+![Both changed the colour of a lantern, shown as a square beside its number, and one side deleted a barn in which the other moved a rock: nothing chosen in the dark, both chosen in the light, and the smallest window with text at 200%](compare-more.jpg)
 
 ### A scene whose file is gone
 
