@@ -8,7 +8,9 @@ use gpui_kit::base::actions::Cancel;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::accordion::Accordion;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Escape, Input, NumberInput, Redo, Textarea, Undo};
+use gpui_kit::component::input::{
+    Escape, IndentInline, Input, NumberInput, OutdentInline, Redo, Textarea, Undo,
+};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::select::Select;
@@ -116,7 +118,11 @@ impl Render for Inspector {
                     .iter()
                     .map(|part| self.draw_part(part, window, cx));
                 let parts = v_flex()
-                    .id("parts")
+                    .id(if shown.is_coming {
+                        "parts-coming"
+                    } else {
+                        "parts"
+                    })
                     .test_support()
                     // Here the bar for scrolling has its place.
                     .pr(rems(0.5))
@@ -506,11 +512,12 @@ impl Inspector {
             }
             Field::Text(_) | Field::Choice { .. } | Field::Colour(_) => {
                 let field = match self.editors.get(key) {
-                    Some(Editor::Text { input, .. }) => Textarea::new(input)
-                        .bg_field(cx)
-                        .h(rems(3.5))
-                        .aria_label(name.clone())
-                        .into_any_element(),
+                    Some(Editor::Text { input, .. }) => left_with_tab(
+                        Textarea::new(input)
+                            .bg_field(cx)
+                            .h(rems(3.5))
+                            .aria_label(name.clone()),
+                    ),
                     Some(Editor::Choice { select, .. }) => Select::new(select)
                         .id("choice")
                         .small()
@@ -677,6 +684,22 @@ fn back(key: &Key, name: &SharedString, cx: &Context<Inspector>) -> impl IntoEle
         .on_click(reset)
 }
 
+/// Lets Tab and Shift+Tab leave a text with more than one line, as every other field. GPUI Kit types a tab there.
+fn left_with_tab(field: impl IntoElement) -> AnyElement {
+    div()
+        .w_full()
+        .child(field)
+        .capture_action(|_: &IndentInline, window, cx| {
+            window.focus_next(cx);
+            cx.stop_propagation();
+        })
+        .capture_action(|_: &OutdentInline, window, cx| {
+            window.focus_prev(cx);
+            cx.stop_propagation();
+        })
+        .into_any_element()
+}
+
 /// Lets Escape bring the value back that was there before somebody typed.
 fn with_escape(key: &Key, field: Stateful<Div>, cx: &Context<Inspector>) -> AnyElement {
     let key = key.clone();
@@ -735,7 +758,10 @@ fn notes(shown: &Shown, cx: &App) -> Option<impl IntoElement + use<>> {
                     .min_w_0(),
             )
     });
-    let has_notes = several.is_some() || no_engine.is_some();
+    // Another scene brings all of it, so no part says this.
+    let is_coming = shown.is_coming && shown.content.parts.is_empty();
+    let coming = is_coming.then(|| muted("coming", words_of(Note::Coming), cx));
+    let has_notes = several.is_some() || no_engine.is_some() || coming.is_some();
     has_notes.then(|| {
         v_flex()
             .gap_2()
@@ -743,6 +769,7 @@ fn notes(shown: &Shown, cx: &App) -> Option<impl IntoElement + use<>> {
             .pt_0()
             .children(several)
             .children(no_engine)
+            .children(coming)
     })
 }
 
@@ -793,6 +820,7 @@ fn locked(shown: &Words, why: Why, cx: &App) -> AnyElement {
 fn words_of(note: Note) -> Text {
     match note {
         Note::NoValues => Text::new("inspector.note.no_values"),
+        Note::Coming => Text::new("inspector.note.coming"),
         Note::UnknownType => Text::new("inspector.note.unknown_type"),
         Note::OnlyInGame => Text::new("inspector.note.only_in_game"),
         Note::NoPart => Text::new("inspector.note.no_part"),

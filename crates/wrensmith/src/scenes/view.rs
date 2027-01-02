@@ -15,7 +15,7 @@ use gpui_kit::{
     App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable, HitboxBehavior,
     InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, RenderImage, Role,
     ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement, Styled, Subscription, Window,
-    canvas, div, point,
+    canvas, div, point, relative, rems,
 };
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
@@ -26,7 +26,9 @@ use super::{name, things, tools};
 use crate::engine::{Engine, Status};
 use crate::language::Text;
 use crate::panels::documents::{Document, Then};
+use crate::pieces::LINE_ROOM;
 use crate::project::Project;
+use crate::window::reading;
 
 /// Where the keys of the view count. A text field over it keeps its own.
 pub(super) const KEY_CONTEXT: &str = "SceneView && !Input";
@@ -46,6 +48,8 @@ pub(super) struct SceneView {
     pub(super) words: ScrollHandle,
     /// The same for the words about what is hidden.
     pub(super) about_hidden: ScrollHandle,
+    /// Where the line itself is, when it scrolls with its buttons.
+    line_place: ScrollHandle,
     /// Where the keyboard opens the menu.
     pub(super) middle: Rc<Cell<Point<Pixels>>>,
     _changes: Vec<Subscription>,
@@ -118,6 +122,7 @@ impl SceneView {
             held: Held::default(),
             words: ScrollHandle::default(),
             about_hidden: ScrollHandle::default(),
+            line_place: ScrollHandle::default(),
             middle: Rc::default(),
         }
     }
@@ -240,6 +245,16 @@ impl Render for SceneView {
             .or_else(|| self.about_the_circle(window, cx))
             .or_else(|| self.about_the_hidden(window, cx));
         let card = self.card(line.is_some(), window, cx);
+        let has_card = card.is_some();
+        // The card keeps the other half of a small view, and that can be too little for two buttons.
+        let line = line.map(|line| {
+            if has_card {
+                let whole = reading::whole("line-place", line, &self.line_place);
+                whole.max_h(rems(LINE_ROOM)).into_any_element()
+            } else {
+                line
+            }
+        });
         let view = things::handle_clipboard(div(), &self.project, cx)
             .key_context("SceneView")
             .track_focus(&self.focus)
@@ -280,6 +295,7 @@ impl Render for SceneView {
                     .bottom_0()
                     .left_0()
                     .w_full()
+                    .max_h(relative(if has_card { 0.5 } else { 1. }))
                     .children(line),
             );
         v_flex()

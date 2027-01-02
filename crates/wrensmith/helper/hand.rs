@@ -45,7 +45,11 @@ pub(crate) struct Hand {
     behind: Vec<(FoundPlaces, Reply<FindPlaces>)>,
     /// Each question what a click chose in a scene with "numb" in its name, which never gets an answer.
     numb: Vec<Reply<ReadSelection>>,
-    /// Whether somebody asked for values in a scene with "renewed" in its name.
+    /// Each question what a type is in a scene with "busy" in its name, which never gets an answer.
+    busy: Vec<Reply<DescribeTypes>>,
+    /// Each question for values in a scene with "blank" in its name but the first one, which never gets an answer.
+    blank: Vec<Reply<ReadValues>>,
+    /// Whether somebody asked for values in a scene with "renewed" or "blank" in its name.
     is_read: bool,
 }
 
@@ -170,6 +174,11 @@ impl Hand {
             FromApp::Asked(Asked::ReadValues(question, reply)) => {
                 self.give_values(question, reply, link)?;
             }
+            FromApp::Asked(Asked::DescribeTypes(_, reply))
+                if (self.scene.as_ref()).is_some_and(|it| it.as_str().contains("busy")) =>
+            {
+                self.busy.push(reply);
+            }
             FromApp::Asked(Asked::DescribeTypes(question, reply)) => {
                 reply.give(describe(question));
             }
@@ -235,6 +244,10 @@ impl Hand {
         link: &Link,
     ) -> Result<(), NotSent> {
         let scene = question.scene;
+        if scene.as_str().contains("blank") && std::mem::replace(&mut self.is_read, true) {
+            self.blank.push(reply);
+            return Ok(());
+        }
         let is_late =
             scene.as_str().contains("renewed") && !std::mem::replace(&mut self.is_read, true);
         if !is_late {

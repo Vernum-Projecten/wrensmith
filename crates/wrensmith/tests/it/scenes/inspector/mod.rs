@@ -70,9 +70,11 @@ fn type_in(field: &str, text: &str, window: AnyWindowHandle, cx: &mut TestAppCon
     cx.run_until_parked();
 }
 
+/// A panel without this field has an empty value, because a busy view says the values of another thing later.
 fn value(field: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
     let value = look(window, cx, |window| {
-        let field = window.find_by_label(field);
+        let all = window.elements();
+        let field = all.iter().find(|it| it.label() == Some(field))?;
         let number = field.numeric_value().map(|number| number.to_string());
         number.or_else(|| field.value().map(ToOwned::to_owned))
     });
@@ -327,6 +329,25 @@ fn a_value_that_nobody_changed_is_not_written(cx: &mut TestAppContext) {
     let text = save(&file, window, cx);
     assert!(text.contains("x: 5.0") && !text.contains("y: -"), "{text}");
     assert!(!text.contains("y: 0.0"), "{text}");
+}
+
+/// A text with more than one line has no Tab of its own, or nobody without a mouse gets further.
+#[gpui_kit::test]
+fn tab_leaves_a_text_in_both_directions(cx: &mut TestAppContext) {
+    let (_desk, _file, window) = open("valued.bsn", cx);
+    let before = value("Sign", window, cx);
+    let has_focus = |cx: &mut TestAppContext| {
+        look(window, cx, |window| {
+            window.find_by_label("Sign").focused() == Some(true)
+        })
+    };
+    for key in ["tab", "shift-tab"] {
+        click_field("Sign", window, cx);
+        assert_eq!(has_focus(cx), Some(true));
+        press(window, key, cx);
+        assert_eq!(has_focus(cx), Some(false), "{key}");
+        assert_eq!(value("Sign", window, cx), before, "{key}");
+    }
 }
 
 #[gpui_kit::test]

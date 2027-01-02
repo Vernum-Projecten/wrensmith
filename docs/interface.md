@@ -219,7 +219,10 @@ closed, and the bar at the bottom names it. All of it goes when the file is back
 Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
 view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. Undo and redo
 select what the step was about, so you see what came back. When a click loses two or more selected things, undo first selects them
-again, until the next edit. When a save fails, the same line over the picture gives the reason. When another program changed the file and the scene has work that
+again, until the next edit. When a save fails, the same line over the picture gives the reason. With large text in
+a small window the words of such a line have the whole width, and the button stands below them with its name. The line can
+cover the whole view then, and longer words scroll. Over a card, such as that of an empty scene, and in the inspector it
+takes no more than half, and scrolls with its buttons. When another program changed the file and the scene has work that
 nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
 writes the scene. Undo that takes the work of the other program out of the scene brings the question back, so no save writes
 over that work by itself. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
@@ -882,6 +885,9 @@ These rules hold for every component:
 - **What it does:** point at a name to read what it does, the start value and the name in Bevy.
   Bevy has its own text for most of the fields. Our plain names come first.
 - **Seldom needed:** the values you use most are open. The others stand behind "6 more".
+- **A busy view:** when the 3D view needs more than a second to say the values, the inspector shows what the file says.
+  A new component stands there by its name, and a line says that its values come. What was there before stays with
+  its values. For another thing it shows all names, until the view answers.
 - **Brought along:** a component can bring others with it. A camera brings 17 or more. Those
   with values for you stand in groups below it. Those that Bevy keeps for itself share one
   closed line at the end.
@@ -921,15 +927,16 @@ These rules hold for every component:
   button adds a camera there.
 - **Not now:** what the thing has already stays in the list with a mark. So does what neither the 3D view nor our list can write yet,
   and what needs a value first that the app cannot give. Below the list stands why, and a screen reader says it
-  with the name. Without a 3D view nothing can be added, because only the view knows what it can read.
+  with the name. The window opens at once, also while the 3D view is busy: what the view can read stands in
+  `data/bevy/not-in-view.txt`, and a test of the engine keeps that list right.
+  Right behind a click in the 3D view, the window waits until the view says what was clicked on, as Delete does.
 - **Not yet, for a whole group:** the menus of a game, sound and the states of a game come later. Their groups
   stand below the others, and one sentence above the list says what they wait for.
 - **More than one thing:** when several things are selected, all of them get the component in one step of undo, and
   the title says how many they are. Those that have it already stay as they are. When only some can take it, such as
   the cameras among them, the app says so before it comes.
 - **Used lately:** the last eight components that the person added, in any project, are the first group.
-- **What it does:** each component says it in our own words, from `says` in `data/bevy/parts.toml`. Without them,
-  the first words of Bevy stand there.
+- **What it does:** each component says it in our own words, from `says` in `data/bevy/parts.toml`.
 - **Needs another computer:** a part such as light with rays says before you add it that not every computer can
   show it, and what it needs. You can add it all the same, for players with another computer. For some
   parts Bevy ends the whole game on a computer without it, and the text says so.

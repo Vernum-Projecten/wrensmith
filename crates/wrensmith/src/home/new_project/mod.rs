@@ -4,6 +4,9 @@
 //! The page that makes a new project. Everything on it has an answer already, so one button is
 //! enough.
 
+#[cfg(test)]
+mod tests;
+
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::rc::Rc;
 
@@ -18,7 +21,8 @@ use gpui_kit::component::{ActiveTheme, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Div, Entity, Focusable, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, Styled, Subscription, Task, Window, actions, div, rems,
+    ParentElement, Render, SharedString, Styled, Subscription, Task, WeakEntity, Window, actions,
+    div, rems,
 };
 use wrensmith_project::bevy;
 use wrensmith_project::create::{
@@ -272,33 +276,10 @@ impl NewProjectPage {
         let create =
             move || project(&of_game, name, &parent, &template, with_instructions).create();
         let making = tasks::on_own_thread("new project", create, cx);
-        let report = Running::begin_unseen(begins(&title), now(), cx);
-        // It is finished also when the person leaves the page, so it always opens.
-        let task = cx.spawn(async move |this, cx| {
-            let made: Result<Created, CreateError> = making.await;
-            cx.update(|cx| match made {
-                Ok(created) => {
-                    report.end(done(title.clone()), cx);
-                    opening::open_new(&created, package, title, wants_git, cx);
-                }
-                Err(error) => {
-                    tracing::warn!("a project was not made");
-                    let problem = Problem::from(error);
-                    let why = problem_words(&problem);
-                    let told = this.update(cx, |this, cx| {
-                        this.is_making = false;
-                        this.problem = Some(problem);
-                        cx.notify();
-                    });
-                    // The person left the page, so only the list can tell it.
-                    if told.is_err() {
-                        report.list(cx);
-                    }
-                    report.end(failed(title, why), cx);
-                }
-            });
-        });
-        tasks::keep(task, cx);
+        let opens = move |created: &Created, title, cx: &mut App| {
+            opening::open_new(created, package, title, wants_git, cx);
+        };
+        follow(cx.weak_entity(), title, making, opens, cx);
     }
 
     /// Asks the system for the folder.
@@ -482,6 +463,43 @@ fn template_words(template: &Template) -> (Text, Text) {
             Text::new("template.other.what"),
         ),
     }
+}
+
+/// Keeps the new project in the list until it is there. It is finished also when the person leaves the page, so it always
+/// opens.
+fn follow(
+    page: WeakEntity<NewProjectPage>,
+    title: String,
+    making: Task<Result<Created, CreateError>>,
+    opens: impl FnOnce(&Created, String, &mut App) + 'static,
+    cx: &mut App,
+) {
+    let report = Running::begin_unseen(begins(&title), now(), cx);
+    let task = cx.spawn(async move |cx| {
+        let made = making.await;
+        cx.update(|cx| match made {
+            Ok(created) => {
+                report.end(done(title.clone()), cx);
+                opens(&created, title, cx);
+            }
+            Err(error) => {
+                tracing::warn!("a project was not made");
+                let problem = Problem::from(error);
+                let why = problem_words(&problem);
+                let told = page.update(cx, |page, cx| {
+                    page.is_making = false;
+                    page.problem = Some(problem);
+                    cx.notify();
+                });
+                // The person left the page, so only the list can tell it.
+                if told.is_err() {
+                    report.list(cx);
+                }
+                report.end(failed(title, why), cx);
+            }
+        });
+    });
+    tasks::keep(task, cx);
 }
 
 fn begins(name: &str) -> Begin {

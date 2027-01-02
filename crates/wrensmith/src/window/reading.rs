@@ -75,6 +75,23 @@ pub(crate) fn text(
         .vertical_scrollbar(scroll)
 }
 
+/// Lets a part scroll as a whole, with its buttons, where it gets less room than it needs. What gets the focus with the
+/// keyboard comes into view.
+pub(crate) fn whole(id: &'static str, part: impl IntoElement, scroll: &ScrollHandle) -> Div {
+    let inside = v_flex()
+        .id(id)
+        .min_h_0()
+        .overflow_y_scroll()
+        .track_scroll(scroll)
+        .child(div().w_full().flex_shrink_0().child(part));
+    let whole = v_flex()
+        .relative()
+        .min_h_0()
+        .child(inside)
+        .vertical_scrollbar(scroll);
+    scrolls_with_keys(whole, scroll)
+}
+
 /// Lets the arrow and page keys scroll the text while the focus is on a button beside it.
 pub(crate) fn scrolls_with_keys<E: InteractiveElement>(element: E, scroll: &ScrollHandle) -> E {
     let scroll = scroll.clone();

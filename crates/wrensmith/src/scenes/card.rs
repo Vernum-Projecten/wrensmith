@@ -10,7 +10,7 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Rems, SharedString,
-    Styled, Window, div, rems,
+    Styled, Window, div, relative, rems,
 };
 use wrensmith_project::trust::TrustEnded;
 
@@ -19,7 +19,7 @@ use super::view::SceneView;
 use super::{reasons, words};
 use crate::engine::Status;
 use crate::language::Text;
-use crate::pieces::{at_start, button, card, line_room, text};
+use crate::pieces::{LINE_ROOM, at_start, button, card, text};
 use crate::window::reading;
 
 /// What a person can do about it.
@@ -206,11 +206,7 @@ impl SceneView {
             .flex_shrink_0()
             .child(says)
             .children(below);
-        let line = if has_line {
-            line_room(window)
-        } else {
-            rems(0.)
-        };
+        let line = rems(if has_line { LINE_ROOM } else { 0. });
         let room = |basis: Rems| div().flex_grow_1().flex_shrink_1().flex_basis(basis);
         let page = v_flex()
             .id("scene-page")
@@ -219,14 +215,18 @@ impl SceneView {
             .child(card)
             .child(room(rems(0.)));
         Some(
-            div()
+            v_flex()
                 .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .bottom(line)
+                .inset_0()
                 // Large text can be higher than the panel.
-                .child(reading::page(page, window, cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .child(reading::page(page, window, cx)),
+                )
+                // The line is here, and never on more than half of a small view.
+                .child(div().flex_shrink_0().h(line).max_h(relative(0.5)))
                 .into_any_element(),
         )
     }

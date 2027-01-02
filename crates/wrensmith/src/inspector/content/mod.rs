@@ -3,6 +3,8 @@
 
 //! What the inspector shows of a thing, without a window: its parts, with a field for each value.
 
+mod coming;
+
 use std::collections::BTreeMap;
 
 use gpui_kit::{Hsla, SharedString};
@@ -17,6 +19,7 @@ use super::texts::{self, Number};
 pub(super) use crate::bevy_names::MATERIAL;
 use crate::bevy_names::{self as names, MESH, PartName};
 use crate::language::Text;
+pub(super) use coming::coming;
 
 const COLOUR: &str = "bevy_color::color::Color";
 const TURN: &str = "glam::Quat";
@@ -56,6 +59,8 @@ pub(super) struct Part {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Note {
     NoValues,
+    /// The 3D view did not say yet what its values are.
+    Coming,
     UnknownType,
     /// A part of Bevy that the 3D view is built without.
     OnlyInGame,
@@ -170,8 +175,7 @@ pub(super) fn content(
     });
     let mut parts: Vec<Part> = shown.collect();
     join_mesh_and_material(&mut parts);
-    // The place is what a person looks for first.
-    parts.sort_by_key(|part| part.kind != "bevy_transform::components::transform::Transform");
+    place_first(&mut parts);
     parts.extend(values.left_out.iter().map(|left| {
         let note = match left.why {
             WhyLeftOut::UnknownType if needs_more(left.name.as_str()) => Note::OnlyInGame,
@@ -190,6 +194,11 @@ pub(super) fn content(
         parts,
         misfits: values.misfits.iter().map(raw).collect(),
     }
+}
+
+/// The place is what a person looks for first.
+fn place_first(parts: &mut [Part]) {
+    parts.sort_by_key(|part| part.kind != "bevy_transform::components::transform::Transform");
 }
 
 /// Whether a part is one of Bevy that only some games have, so the name is no mistake.

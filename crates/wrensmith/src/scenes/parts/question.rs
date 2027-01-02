@@ -262,7 +262,7 @@ fn parts(
             .children(lines.map(|(row, line)| command("code-line", row, line.clone(), cx)))
     });
     let who_not = who_not.map(|words| v_flex().child(text("who-not", words)));
-    let only_in_game = target.is_only_in_game(kind, part).then(|| {
+    let only_in_game = super::is_only_in_game(kind, part).then(|| {
         let words = Text::new("add_component.only_in_game");
         v_flex().child(text("only-in-game", words))
     });

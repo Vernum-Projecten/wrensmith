@@ -1405,6 +1405,8 @@ inspector:
     # %{thing} is "a lamp" or "a shape", from data/bevy/parts.toml.
     belongs_on: "It does nothing here, because only %{thing} can use it."
     no_values: "This part has no values. Being there is what it does."
+    # It stands in place of the values, until the 3D view answers.
+    coming: "The 3D view is busy. The values come when it is done."
     unknown_type: "Not known now. The code has no part with this name. Its values stay in the scene as they are."
     only_in_game: "This shows in the game and not in the 3D view. Its values stay in the scene as they are."
     no_part: "The code has a type with this name, and it is no part of a thing. It stays in the scene as it is."
@@ -1508,8 +1510,7 @@ add_component:
   # The command came, and the thing went in the meantime.
   gone:
     title: "There is nothing to add to"
-    why: "What you selected is not in the scene any more. Select a thing and try again."
-  no_view: "The 3D view has to run for this. Wait until it shows the scene."
+    why: "Nothing is selected in the scene any more. Select a thing and try again."
   not_read: "The 3D view cannot read this component yet, so you can only add it in the code of the game."
   # Such as DLSS of NVIDIA.
   not_built: "A game with this builds only with an SDK from its maker, and Wrensmith cannot set that up yet."

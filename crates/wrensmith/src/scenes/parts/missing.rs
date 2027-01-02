@@ -88,7 +88,7 @@ impl Missing {
             MESH if self.takes_flat && target.chosen.is_flat => FLAT_SHAPE,
             part => part,
         });
-        let parts = parts.filter(|part| comes || target.can_add(part));
+        let parts = parts.filter(|part| comes || super::can_add(part));
         let names = parts.map(|part| match bevy_names::part(part) {
             _ if comes && part == MESH => Text::new("add_component.ask.cube").into(),
             Some(known) => SharedString::from(known.name.clone()),
@@ -110,7 +110,7 @@ impl Missing {
             });
             // Our shapes have depth, and a flat scene shows none of them.
             let is_empty = EMPTY.contains(kind) || (*kind == MESH && target.chosen.is_flat);
-            is_plain && !is_empty && target.can_read(kind) == Some(true)
+            is_plain && !is_empty && bevy_names::is_in_view(kind)
         })
     }
 

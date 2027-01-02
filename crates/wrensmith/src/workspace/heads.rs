@@ -156,7 +156,9 @@ fn tabs(group: &TabGroupContext, slots: &Slots, window: &mut Window, cx: &mut Ap
         )
         .suffix(
             h_flex()
-                .h_full()
+                .id("tab-buttons")
+                .test_support()
+                .self_stretch()
                 .px_2()
                 .border_b_1()
                 .border_color(cx.theme().border)
@@ -181,17 +183,21 @@ fn tab(
     };
     let (select, of_menu, onto) = (group.clone(), group.clone(), group.clone());
     let menu = slot.clone();
+    let part = |id| div().id(id).test_support().flex_shrink_0();
+    let icon = slot.read(cx).icon();
+    let icon = icon.map(|icon| part("tab-icon").child(Icon::new(icon).small()));
+    let words = h_flex()
+        .flex_row_dir(cx)
+        .gap(theme::scaled(6., cx))
+        .children(icon)
+        .child(part("tab-name").child(name.clone()));
     Tab::new()
-        .label(name.clone())
+        .aria_label(name.clone())
+        .child(words)
         // `Tab` sets its own height after ours, but not these.
         .min_h(theme::tab_bar_height(cx))
         .max_h(theme::tab_bar_height(cx))
         .selected(is_front)
-        .when_some(slot.read(cx).icon(), |it, icon| {
-            // The name has room before it, for a tab without an icon.
-            let icon = Icon::new(icon).small();
-            it.prefix(icon.ms(rems(0.75), cx).me(rems(-0.5), cx))
-        })
         .on_click(move |_, window, cx| select.select_tab(index, window, cx))
         .on_mouse_down(
             MouseButton::Right,

@@ -9,9 +9,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::{
-    App, AsyncApp, ClickEvent, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div,
+    App, AsyncApp, ClickEvent, Context, Entity, FocusHandle, IntoElement, Pixels, ScrollHandle,
+    SharedString, Styled, Subscription, Window, relative,
 };
 use wrensmith_desk::DeskError;
 use wrensmith_link::message::{
@@ -27,8 +26,9 @@ use crate::engine::{Apart, Engine};
 use crate::language::Text;
 use crate::messages::{self, Topic};
 use crate::panels::documents::Open;
-use crate::pieces::{line, line_button};
+use crate::pieces::{button_with_icon, line};
 use crate::project::Project;
+use crate::window::reading;
 
 const VISIBILITY: &str = "bevy_camera::visibility::Visibility";
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
@@ -184,7 +184,7 @@ impl Unseen {
             {
                 let (scene, file) = (scene.clone(), file.clone());
                 let (icon, name) = (IconName::Box, Text::new("unseen.another"));
-                let button = line_button("another-file", icon, name, window, cx);
+                let button = button_with_icon("another-file", icon, name, cx);
                 Some(button.on_click(cx.listener(move |this, _, window, cx| {
                     this.focus.focus(window, cx);
                     let scene = scene.clone();
@@ -196,7 +196,7 @@ impl Unseen {
         let act = cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.repair(&scene, &repair, window, cx);
         });
-        let button = line_button("repair-unseen", icon, name, window, cx).on_click(act);
+        let button = button_with_icon("repair-unseen", icon, name, cx).on_click(act);
         let mark = if matches!(why, Some(WhyUnseen::NoPlace { .. })) {
             IconName::TriangleAlert
         } else {
@@ -211,8 +211,9 @@ impl Unseen {
             window,
             cx,
         );
-        let place = div().id("unseen-place").flex_shrink_0();
-        Some(place.track_scroll(&self.place).child(line))
+        // The values above it stay in sight.
+        let whole = reading::whole("unseen-place", line, &self.place);
+        Some(whole.flex_shrink_0().max_h(relative(0.5)))
     }
 }
 

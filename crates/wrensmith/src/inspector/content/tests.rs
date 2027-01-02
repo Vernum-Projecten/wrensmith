@@ -232,3 +232,56 @@ fn a_sky_has_words_and_units_for_people() {
         wanted.map(|(name, letter)| (name, letter.to_owned()))
     );
 }
+
+#[test]
+fn a_busy_view_leaves_what_the_file_says() {
+    let (mut thing, _) = sample::thing(1);
+    let before = all();
+    assert_eq!(
+        coming(&thing, Some(&before)),
+        Content {
+            misfits: Vec::new(),
+            ..before.clone()
+        }
+    );
+    let new = |text: &str, kind: &str| PartInfo {
+        key: kind.into(),
+        text: text.into(),
+    };
+    let fog = "bevy_light::volumetric::FogVolume";
+    thing.parts.push(new(fog, fog));
+    let titles = |content: &Content| -> Vec<String> {
+        content
+            .parts
+            .iter()
+            .map(|part| part.title.clone())
+            .collect()
+    };
+    let now = coming(&thing, Some(&before));
+    let added: Vec<_> = now
+        .parts
+        .iter()
+        .filter(|it| it.note == Some(Note::Coming))
+        .collect();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].kind, fog);
+    // What only the view knows still stands behind it.
+    assert_eq!(now.parts.last().unwrap().title, "Gone");
+    // A step back takes it away again, and nothing else.
+    thing.parts.pop();
+    assert_eq!(titles(&coming(&thing, Some(&now))), titles(&before));
+    let fresh = coming(&thing, None);
+    assert_eq!(titles(&fresh)[0], "Transform");
+    assert!(fresh.parts.iter().all(|it| it.rows.is_empty()));
+}
+
+/// A lamp gets a written place when it is moved. After a step back it still has one, and a field of it can hold text.
+#[test]
+fn what_leaves_the_file_waits_for_the_view() {
+    let (mut thing, _) = sample::thing(1);
+    let before = all();
+    let place = |content: &Content| content.parts.iter().find(|it| it.kind == PLACE).cloned();
+    assert!(place(&before).is_some_and(|it| it.is_in_file));
+    thing.parts.retain(|it| it.key.as_str() != PLACE);
+    assert_eq!(place(&coming(&thing, Some(&before))), place(&before));
+}

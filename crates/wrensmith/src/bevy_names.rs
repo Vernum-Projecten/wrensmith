@@ -26,6 +26,12 @@ static NAMES: LazyLock<Names> = LazyLock::new(|| {
     names
 });
 
+/// The parts that the 3D view is built without. A test of the engine holds the list against it.
+static NOT_IN_VIEW: LazyLock<BTreeSet<&str>> = LazyLock::new(|| {
+    let list = include_str!("../../../data/bevy/not-in-view.txt");
+    list.lines().filter(|line| !line.starts_with('#')).collect()
+});
+
 /// The part with the shape of a thing in 3D.
 pub(crate) const MESH: &str = "bevy_mesh::components::Mesh3d";
 
@@ -151,6 +157,11 @@ pub(crate) fn to_add() -> impl Iterator<Item = (&'static str, &'static PartName)
     all.filter(|(_, part)| part.place == "add")
 }
 
+/// Whether the 3D view can read a part of `data/bevy/parts.toml`.
+pub(crate) fn is_in_view(kind: &str) -> bool {
+    !NOT_IN_VIEW.contains(kind)
+}
+
 /// Returns our names of what a part brings along. What Bevy keeps for itself is not among them.
 pub(crate) fn brings(kind: &str) -> Vec<&'static str> {
     let names = brought_by(kind).iter().filter_map(|one| {
@@ -257,6 +268,15 @@ mod tests {
         assert!(rays.is_for_camera() && rays.computer().is_some());
         let picture = part("bevy_light::spot_light::SpotLightTexture").unwrap();
         assert_eq!(picture.to_choose(), ["Picture"]);
+    }
+
+    /// The window "Add component" opens without an answer of the 3D view, so the words stand in the list.
+    #[test]
+    fn what_the_view_can_show_says_what_it_does() {
+        let shown = to_add().filter(|(kind, _)| is_in_view(kind));
+        let silent: Vec<_> = shown.filter(|(_, part)| part.says.is_none()).collect();
+        assert!(silent.is_empty(), "{silent:?}");
+        assert!(!is_in_view("bevy_ui::ui_node::Node"));
     }
 
     /// What a part brings along comes from the Bevy of the app.

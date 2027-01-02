@@ -6,7 +6,10 @@
 use gpui_kit::component::{ActiveTheme, window_paddings};
 use gpui_kit::{Decorations, Tiling};
 
+use wrensmith_desktop::look::{ChosenColours, Contrast, SystemLook};
+
 use super::*;
+use crate::theme;
 
 #[gpui_kit::test]
 fn the_mouse_moves_an_edge_and_a_tab(cx: &mut TestAppContext) {
@@ -773,6 +776,89 @@ fn the_tabs_stay_while_a_person_drags_one(cx: &mut TestAppContext) {
         window.pointer_up(tab, MouseButton::Left, cx);
     })
     .unwrap();
+}
+
+/// Strong contrast and the themes of Windows have another kind of tab.
+#[gpui_kit::test]
+fn no_part_of_a_tab_or_a_title_lies_over_another_in_any_contrast(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    for tab in ["Tools", "Task"] {
+        let tab = tab_at(tab, window, cx);
+        drag(window, tab, point(px(600.), px(400.)), cx);
+    }
+    let chosen = ChosenColours {
+        background: [32, 32, 32],
+        text: [255, 255, 255],
+        link: [117, 233, 252],
+        disabled: [166, 166, 166],
+        selection: [142, 227, 240],
+        selected_text: [38, 59, 80],
+        button: [32, 32, 32],
+        button_text: [255, 255, 255],
+    };
+    for (contrast, percent) in [
+        (Contrast::Normal, 100),
+        (Contrast::Strong, 100),
+        (Contrast::Strong, 200),
+        (Contrast::Chosen(chosen), 100),
+        (Contrast::Chosen(chosen), 200),
+    ] {
+        cx.update(|cx| {
+            let size = InterfaceSize::new(percent);
+            set_look(
+                Look {
+                    size,
+                    ..Look::default()
+                },
+                cx,
+            );
+            let now = SystemLook {
+                contrast,
+                ..SystemLook::default()
+            };
+            theme::told(now, cx);
+        });
+        cx.run_until_parked();
+        let at = format!("{contrast:?} at {percent}%");
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let all = |id: &'static str| {
+                let found = window.find_all(id).into_iter();
+                found.map(|it| it.bounds()).collect::<Vec<_>>()
+            };
+            let tabs = window.find_all_by_role(Role::Tab);
+            let (icons, names) = (all("tab-icon"), all("tab-name"));
+            assert!(!tabs.is_empty() && icons.len() == tabs.len(), "{at}");
+            assert_eq!(names.len(), tabs.len(), "{at}");
+            for ((tab, icon), name) in tabs.iter().zip(icons).zip(names) {
+                let tab = tab.bounds();
+                let in_order = [tab.left(), icon.left(), icon.right(), name.left()];
+                assert!(in_order.is_sorted(), "{at}: {tab:?} {icon:?} {name:?}");
+                assert!(name.right() <= tab.right(), "{at}: {tab:?} {name:?}");
+                assert!(icon.top() >= tab.top() && icon.bottom() <= tab.bottom());
+            }
+            // The line below them goes on under the buttons at the end.
+            for buttons in all("tab-buttons") {
+                let beside = tabs
+                    .iter()
+                    .filter(|tab| tab.bounds().top() == buttons.top());
+                assert!(beside.count() > 0, "{at}: {buttons:?}");
+                assert_eq!(buttons.size.height, theme::tab_bar_height(cx), "{at}");
+            }
+            let titles = window.find_all_by_role(Role::Heading);
+            assert!(!titles.is_empty(), "{at}");
+            for title in titles {
+                let place = title.bounds();
+                let hide = format!("Hide {}", title.label().unwrap());
+                let hide = window.find_by_label(&hide).bounds();
+                assert!(place.right() <= hide.left(), "{at}: {place:?} {hide:?}");
+                assert!(hide.bottom() <= place.top() + theme::tab_bar_height(cx));
+            }
+        })
+        .unwrap();
+    }
 }
 
 /// A person can put two panels of the bottom beside each other.

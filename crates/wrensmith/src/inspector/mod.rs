@@ -76,6 +76,8 @@ struct Shown {
     /// How many are selected.
     selected: usize,
     has_engine: bool,
+    /// Nothing but names is here yet, because the 3D view is busy.
+    is_coming: bool,
     content: Content,
 }
 

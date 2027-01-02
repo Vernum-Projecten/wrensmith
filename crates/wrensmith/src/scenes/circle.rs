@@ -14,7 +14,7 @@ use super::reasons;
 use super::unseen::edit_of;
 use super::view::SceneView;
 use crate::language::Text;
-use crate::pieces::{line, line_button};
+use crate::pieces::{button_with_icon, line};
 
 /// Returns the file of a scene as people know it.
 fn name(reason: &Reason, place: usize) -> Option<String> {
@@ -50,7 +50,7 @@ impl SceneView {
         let words = LiveRegion::new("why", words(reason, Some(&self.scene)));
         let (other, key) = (name(reason, 2)?, reason.values.get(3)?.as_str().into());
         let label = Text::new("scene.take_out").with(&[("name", &other)]);
-        let take = line_button("take-out", IconName::Unlink, label, window, cx);
+        let take = button_with_icon("take-out", IconName::Unlink, label, cx);
         let take = take.on_click(cx.listener(move |this, _, window, cx| {
             // The button goes, and the keyboard stays in the view.
             this.focus.focus(window, cx);

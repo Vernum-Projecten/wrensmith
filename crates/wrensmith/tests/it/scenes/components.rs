@@ -4,6 +4,7 @@
 //! The window "Add component" (SCN-8).
 
 use super::kept::wait_without;
+use super::tree::click_row;
 use super::*;
 use crate::library::wait_gone;
 
@@ -84,6 +85,53 @@ fn a_component_is_found_by_its_name_in_bevy_and_is_one_step_to_undo(cx: &mut Tes
     assert!(save(&file, window, cx).contains("FogVolume"));
 }
 
+/// The window leaves out no component that our list of Bevy offers, and each stands in its group.
+#[gpui_kit::test]
+fn every_component_of_the_list_stands_in_its_group(cx: &mut TestAppContext) {
+    let list = include_str!("../../../../../data/bevy/parts.toml");
+    let list: toml::Table = toml::from_str(list).unwrap();
+    let parts = list["part"].as_table().unwrap().values();
+    let offered: Vec<_> = parts
+        .filter(|part| part["use"].as_str() == Some("add"))
+        .map(|part| ["group", "name"].map(|key| part[key].as_str().unwrap()))
+        .collect();
+    assert!(offered.len() > 150, "{}", offered.len());
+    let (_desk, _file, window) = select(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    read(cx);
+    let groups = list["groups"].as_array().unwrap().iter();
+    for [group, title] in groups.map(|group| [0, 1].map(|at| group[at].as_str().unwrap())) {
+        let of_group = offered.iter().filter(|part| part[0] == group);
+        let mut missing: Vec<_> = of_group.map(|[_, name]| format!("{name}, ")).collect();
+        if missing.is_empty() {
+            continue;
+        }
+        let place = look(window, cx, |window| {
+            let all = window.elements();
+            let title = all.iter().rfind(|it| it.label() == Some(title))?;
+            Some(title.bounds().center())
+        });
+        click_at(window, place.flatten().unwrap(), cx);
+        wait_so(title, cx, |cx| {
+            let shown = words(window, cx);
+            shown
+                .iter()
+                .any(|row| missing.iter().any(|name| row.starts_with(name)))
+        });
+        // Only the rows that have room are there, so the arrow keys go through all of them.
+        for _ in 0..=missing.len() {
+            let shown = words(window, cx);
+            missing.retain(|name| !shown.iter().any(|row| row.starts_with(name)));
+            if missing.is_empty() {
+                break;
+            }
+            press(window, "down", cx);
+        }
+        assert_eq!(missing, [""; 0], "{group}");
+    }
+}
+
 /// The feature stands in the file of the game before the component comes, and stays: a saved scene or the code of the
 /// game can need it.
 #[gpui_kit::test]
@@ -149,6 +197,26 @@ fn closing_waits_for_a_component_while_the_game_is_read(cx: &mut TestAppContext)
     fs::remove_file(desk.path("silent")).unwrap();
     save_and_close(cx);
     assert!(fs::read_to_string(&file).unwrap().contains("RectLight"));
+}
+
+/// The disk of the game takes long, and nothing else in the window would say so.
+#[gpui_kit::test]
+fn a_component_that_waits_for_the_file_of_the_game_stands_in_the_list(cx: &mut TestAppContext) {
+    let (desk, file, window) = select(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("rectlight", window, cx);
+    wait_words("Your game needs more of Bevy for it", cx);
+    press(window, "enter", cx);
+    wait_id("add-it", cx);
+    write(&desk.path("silent"), "").unwrap();
+    click("add-it", cx);
+    act(window, "wrensmith::ShowBackgroundWork", cx);
+    wait_words("Changing valued.bsn", cx);
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_words("valued.bsn is changed", cx);
+    press(window, "escape", cx);
+    assert!(save(&file, window, cx).contains("RectLight"));
 }
 
 fn manifest_of(file: &Path) -> PathBuf {
@@ -343,6 +411,105 @@ fn two_presses_open_one_window(cx: &mut TestAppContext) {
     // The next press opens it again.
     act(window, "scene::AddComponent", cx);
     wait_id("add-component", cx);
+}
+
+/// The 3D view draws something large and answers nothing. The window does not wait for it.
+#[gpui_kit::test]
+fn a_busy_view_holds_up_no_component(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["busy.bsn"]);
+    let file = folder.join("assets/busy.bsn");
+    write(&file, LAMP).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("busy.bsn", window, cx);
+    wait_for("the picture", cx, draws("busy.bsn"));
+    click("view", cx);
+    wait_so("a thing that is selected", cx, move |cx| {
+        cx.update_window(window, |_, window, cx| {
+            let action = cx.build_action("scene::AddComponent", None).unwrap();
+            window.is_action_available(action.as_ref(), cx)
+        })
+        .unwrap()
+    });
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("fogvolume", window, cx);
+    wait_words("Fog inside a box.", cx);
+    press(window, "enter", cx);
+    wait_words("busy.bsn, Not saved yet", cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_without("Not saved yet", cx);
+    assert!(fs::read_to_string(&file).unwrap().contains("FogVolume"));
+}
+
+fn has_row(name: &str, window: &Window) -> bool {
+    let rows = window.find_all_by_role(Role::TreeItem);
+    rows.iter().any(|row| row.label() == Some(name))
+}
+
+/// The view says what was clicked on a moment later, and the window is for that and not for the one before.
+#[gpui_kit::test]
+fn a_component_goes_to_what_a_click_chose_also_when_the_view_is_busy(cx: &mut TestAppContext) {
+    let open = |scene: &str, cx: &mut TestAppContext| {
+        let (desk, folder) = prepare(&[scene]);
+        write(&folder.join("assets").join(scene), LAMP).unwrap();
+        start(&desk, cx);
+        let window = open_with_the_tree(&folder, cx);
+        activate(window, cx);
+        choose(scene, window, cx);
+        wait_for("the picture", cx, draws(scene));
+        wait_for("the tree", cx, |it| has_row("Viewer", it));
+        click_row("Viewer", Modifiers::default(), window, cx);
+        click("view", cx);
+        act(window, "scene::AddComponent", cx);
+        (desk, window)
+    };
+    let (_desk, _window) = open("lazy.bsn", cx);
+    wait_words("What should Post get?", cx);
+
+    let mut cx = cx.new_app();
+    let (_desk, window) = open("numb.bsn", &mut cx);
+    wait_words(
+        "The 3D view was too busy to say what you clicked on",
+        &mut cx,
+    );
+    let all = look(window, &mut cx, |it| it.find_all("add-component").len());
+    assert_eq!(all, Some(0));
+}
+
+/// The inspector has the file at once, so nobody adds a component twice. The values come when the view has time.
+#[gpui_kit::test]
+fn a_new_component_stands_in_the_inspector_while_the_view_is_busy(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["blank.bsn"]);
+    let text = format!("{LAMP}--\n#Inner\n@\"inner.bsn\"\n");
+    write(&folder.join("assets/blank.bsn"), &text).unwrap();
+    start(&desk, cx);
+    let window = open_with_the_tree(&folder, cx);
+    activate(window, cx);
+    go_on_in("blank.bsn", window, cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("fogvolume", window, cx);
+    wait_words("Fog inside a box.", cx);
+    press(window, "enter", cx);
+    let fog = "bevy_light::volumetric::FogVolume";
+    wait_id(fog, cx);
+    // What was there stays, with its values.
+    wait_id("value-translation", cx);
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_so("the end of the component", cx, move |cx| {
+        look(window, cx, |it| it.find_all(fog).is_empty()) == Some(true)
+    });
+    // Nothing is known yet of another thing.
+    wait_for("the tree", cx, |it| has_row("Viewer", it));
+    click_row("Viewer", Modifiers::default(), window, cx);
+    wait_id("parts-coming", cx);
+    wait_id("bevy_camera::components::Camera3d", cx);
+    wait_words("The 3D view is busy. The values come when it is done.", cx);
+    // All of this one comes from another scene, and it still says so.
+    click_row("Inner", Modifiers::default(), window, cx);
+    wait_id("coming", cx);
 }
 
 #[gpui_kit::test]
@@ -587,6 +754,23 @@ fn a_component_that_only_the_game_shows_can_come(cx: &mut TestAppContext) {
     wait_id("add-component", cx);
     type_keys("raytracingmesh", window, cx);
     wait_words("cannot give here yet: Shape", cx);
+}
+
+/// Light with rays needs a card that can follow them, and the person reads that before it comes.
+#[gpui_kit::test]
+fn a_component_that_not_every_computer_shows_says_so_first(cx: &mut TestAppContext) {
+    let (_desk, file, window) = select(cx);
+    act(window, "scene::AddComponent", cx);
+    wait_id("add-component", cx);
+    type_keys("solarilighting", window, cx);
+    wait_words("Not every computer can show it.", cx);
+    press(window, "enter", cx);
+    wait_id("add-component-question", cx);
+    wait_words("It needs a graphics card that can follow rays of light", cx);
+    wait_words("features = [\"bevy_solari\"]", cx);
+    click("cancel", cx);
+    wait_gone("add-component-question", window, cx);
+    assert_eq!(fs::read_to_string(&file).unwrap(), LAMP);
 }
 
 /// A game with this one does not build without the SDK of NVIDIA.
