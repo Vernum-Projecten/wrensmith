@@ -73,7 +73,7 @@ impl Render for Status {
             Part::State => match (state(project), project.stage()) {
                 (Some(words), _) => StatusWords::new("project-state", words).into_any_element(),
                 (None, Stage::Building(running)) if project.build.is_first => {
-                    FirstBuild::of(running).into_any_element()
+                    FirstBuild::of(running, project.build.runs_after).into_any_element()
                 }
                 (None, _) => div().into_any_element(),
             },

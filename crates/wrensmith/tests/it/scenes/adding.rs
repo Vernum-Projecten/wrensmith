@@ -44,6 +44,25 @@ fn the_plus_beside_the_search_of_the_tree_opens_the_window(cx: &mut TestAppConte
     click("add-to-scene", cx);
     wait_id("add", cx);
     wait_words("What do you want to add?", cx);
+    press(window, "escape", cx);
+    wait_until_closed(cx);
+
+    // The next stop after the search, and the focus comes back to it.
+    click("find-thing", cx);
+    press(window, "tab", cx);
+    let has_focus = |cx: &mut TestAppContext| {
+        look(window, cx, |window| window.find("add-to-scene").focused()).flatten()
+    };
+    assert_eq!(has_focus(cx), Some(true));
+    press(window, "enter", cx);
+    wait_words("What do you want to add?", cx);
+    press(window, "escape", cx);
+    wait_until_closed(cx);
+    assert_eq!(has_focus(cx), Some(true));
+}
+
+fn wait_until_closed(cx: &mut TestAppContext) {
+    wait_without("What do you want to add?", cx);
 }
 
 #[gpui_kit::test]

@@ -214,14 +214,19 @@ impl Scene {
     }
 
     /// Makes the window as small as it gets, with the largest text.
-    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
     pub(crate) fn make_smallest_at_200(&mut self) -> Made {
+        self.make_at_200(800., 500.)
+    }
+
+    /// Gives the window this size, with the largest text.
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    pub(crate) fn make_at_200(&mut self, width: f32, height: f32) -> Made {
         let look = Look {
             brightness: Brightness::Light,
             contrast: Contrast::Normal,
             size: InterfaceSize::new(200),
         };
-        self.take_look(look, size(px(800.), px(500.)))?;
+        self.take_look(look, size(px(width), px(height)))?;
         self.settle()
     }
 

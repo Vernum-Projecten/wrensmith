@@ -869,9 +869,11 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **After a change** the status bar says whether it went into the running game or needed
   a restart ([ADR 0025](adr/0025-hot-reload.md)).
 - **Background work** has a button at the bottom left. It says how much is running, and opens
-  the list of work and messages. Beside it stands if your work is saved. While the first build of a game runs, it says
-  there "Building, 214 of 391. You can run the game after it.", because that takes minutes. In a narrow window the sentence
-  goes and the progress stays, and with large text in a small one the words "1 running" go too. The number has its room from the start, so nothing moves while it grows. The list is the same in
+  the list of work and messages. Beside it stands if your work is saved. Until a game was finished for the
+  first time, each build of it says there "Building, 214 of 391. You can run the game after it.", because that takes
+  minutes. When the game starts by itself after the build, it is "The game starts after it." In a narrow window the
+  sentence goes and the progress stays, and with large text in a small one the words "1 running" go too. The number has
+  its room from the start, so nothing moves while it grows. The list is the same in
   every window, with the name of the project in each line. So you can stop a build of another
   window, and its card then says that the build is stopped. When a window closes, its build ends
   and the list says so. A check of this computer, a new project and a scene that opens or is saved

@@ -1183,11 +1183,14 @@ build:
     building_without_total:
       one: "%{count} part is done"
       other: "%{count} parts are done"
-  # In the bar at the bottom during the first build. The last one stands behind the others, and goes when there is no room.
+  # In the bar at the bottom until the game is finished for the first time. One of the last two stands behind the others,
+  # and goes when there is no room.
   in_the_bar:
     begins: "Building."
     building: "Building, %{done} of %{total}."
     then: "You can run the game after it."
+    # When the person already asked for the game.
+    then_it_starts: "The game starts after it."
   now: "Now: %{name}"
   minutes:
     one: "Busy for %{count} minute"

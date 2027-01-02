@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! What the bar at the bottom says while the first build of a game runs.
+//! What the bar at the bottom says while a game is built that was never finished before.
 //!
 //! It takes minutes, and somebody new looks for the reason why the button for playing is grey.
 
@@ -30,7 +30,8 @@ pub(super) struct FirstBuild {
 }
 
 impl FirstBuild {
-    pub(super) fn of(running: &Running) -> Self {
+    /// `runs_after` says whether the game starts by itself when it is built.
+    pub(super) fn of(running: &Running, runs_after: bool) -> Self {
         if running.is_stopping {
             let progress = SharedString::from(Text::new("build.stopping"));
             return Self {
@@ -45,10 +46,15 @@ impl FirstBuild {
             running.progress.phase,
             Phase::Waiting | Phase::WaitingForPackages
         );
+        let then = if runs_after {
+            Text::new("build.in_the_bar.then_it_starts")
+        } else {
+            Text::new("build.in_the_bar.then")
+        };
         Self {
             progress,
             widest,
-            then: (!waits).then(|| Text::new("build.in_the_bar.then").into()),
+            then: (!waits).then(|| then.into()),
         }
     }
 }

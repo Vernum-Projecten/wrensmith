@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{TestAppContext, VisualTestContext, px, size};
+use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext, px, size};
 
 use crate::desk::{LONG, wait_until, write};
 use crate::person::*;
@@ -16,6 +16,19 @@ use crate::person::*;
 const BEATS: &str = "fn main() {\n    println!(\"hello from the game\");\n    \
     for beat in 0..30_000 {\n        std::fs::write(\"beat\", beat.to_string()).unwrap();\n        \
     std::thread::sleep(std::time::Duration::from_millis(20));\n    }\n}\n";
+
+/// A build script that waits for a file. It runs again after each change of the project.
+const WAITS: &str = "fn main() {\n    while !std::path::Path::new(\"go\").exists() {\n        \
+    std::thread::sleep(std::time::Duration::from_millis(20));\n    }\n}\n";
+
+/// Returns what the bar at the bottom says about the project.
+fn in_the_bar(window: AnyWindowHandle, cx: &mut TestAppContext) -> Option<String> {
+    let said = look(window, cx, |window| {
+        let all = window.find_all("project-state");
+        all.first().and_then(|it| it.label().map(str::to_owned))
+    });
+    said.flatten()
+}
 
 fn beat(folder: &Path) -> String {
     fs::read_to_string(folder.join("beat")).unwrap_or_default()
@@ -67,20 +80,11 @@ fn a_built_game_runs_and_stops_from_its_card(cx: &mut TestAppContext) {
 fn the_bar_says_when_a_new_game_can_run_and_keys_run_it(cx: &mut TestAppContext) {
     let desk = new_desk();
     let folder = desk.game("herd", BEATS).unwrap();
-    let script = "fn main() {\n    while !std::path::Path::new(\"go\").exists() {\n        \
-        std::thread::sleep(std::time::Duration::from_millis(20));\n    }\n}\n";
-    write(&folder.join("build.rs"), script).unwrap();
+    write(&folder.join("build.rs"), WAITS).unwrap();
     start(&desk, cx);
     open_folder(&folder, cx);
     click("trust", cx);
     let waits = "You can run the game after it.";
-    let in_the_bar = |window, cx: &mut TestAppContext| {
-        look(window, cx, |window| {
-            let all = window.find_all("project-state");
-            all.first().and_then(|it| it.label().map(str::to_owned))
-        })
-        .flatten()
-    };
     let window = wait_work(waits, cx);
     let said = in_the_bar(window, cx).unwrap();
     assert!(
@@ -108,6 +112,57 @@ fn the_bar_says_when_a_new_game_can_run_and_keys_run_it(cx: &mut TestAppContext)
     press(window, keys("cmd-.", "f8"), cx);
     wait_work("The game is built", cx);
     wait_for_the_end(&folder, cx);
+}
+
+/// The button for playing is grey until the game was finished once, so the line comes back until then.
+#[gpui_kit::test]
+fn the_bar_says_it_again_after_a_build_that_was_stopped_or_failed(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", BEATS).unwrap();
+    let (code, go) = (folder.join("src/main.rs"), folder.join("go"));
+    write(&folder.join("build.rs"), WAITS).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let waits = "You can run the game after it.";
+    let window = wait_work(waits, cx);
+    act(window, "wrensmith::StopBuild", cx);
+    assert_eq!(in_the_bar(window, cx).as_deref(), Some("Stopping…"));
+    wait_id("build-again", cx);
+    assert_eq!(in_the_bar(window, cx), None);
+
+    write(&code, "fn main() { nothing() }\n").unwrap();
+    click("build-again", cx);
+    wait_work(waits, cx);
+    wait_work("Building the game for the first time", cx);
+    fs::write(&go, "").unwrap();
+    wait_work("The build failed", cx);
+    assert_eq!(in_the_bar(window, cx), None);
+
+    fs::remove_file(&go).unwrap();
+    write(&code, BEATS).unwrap();
+    act(window, "wrensmith::RunGame", cx);
+    wait_work("The game starts after it.", cx);
+    let said = in_the_bar(window, cx).unwrap();
+    assert!(!said.contains(waits), "{said}");
+    fs::write(&go, "").unwrap();
+    wait_work("The game runs", cx);
+    act(window, "wrensmith::StopGame", cx);
+    wait_work("The game is built", cx);
+    wait_for_the_end(&folder, cx);
+
+    fs::remove_file(&go).unwrap();
+    write(&code, &format!("{BEATS}// Changed.\n")).unwrap();
+    act(window, "wrensmith::BuildGame", cx);
+    wait_work("Building the game", cx);
+    let said = words(window, cx);
+    assert!(
+        !said.iter().any(|text| text.contains("first time")),
+        "{said:?}"
+    );
+    assert_eq!(in_the_bar(window, cx), None);
+    fs::write(&go, "").unwrap();
+    wait_work("The game is built", cx);
 }
 
 /// A mistake in the code comes from the build, and a crash comes with its last words.

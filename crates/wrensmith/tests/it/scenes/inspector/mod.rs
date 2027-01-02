@@ -258,7 +258,7 @@ fn no_game_starts_while_a_field_has_no_value(cx: &mut TestAppContext) {
     let (_desk, file, window) = open("valued.bsn", cx);
     wait_until_it_can_run(cx);
     type_in("Position X", "abc", window, cx);
-    act(window, "wrensmith::RunGame", cx);
+    press(window, keys("cmd-r", "f5"), cx);
     wait_words("The game did not start", cx);
     wait_words(
         "“abc” for Position X is no value. Change it, and run the game again.",
