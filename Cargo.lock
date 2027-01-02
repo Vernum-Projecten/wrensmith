@@ -12488,6 +12488,7 @@ name = "wrensmith_desk"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "ktx2",
  "tempfile",
  "tracing",
  "wrensmith_bsn",
