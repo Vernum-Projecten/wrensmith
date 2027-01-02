@@ -24,7 +24,9 @@ fail() { echo "error: $*" >&2; exit 1; }
 
 # The text of a version that people test first is what stands in changelog.d/ now. The files stay for the finished one.
 changes() {
-  if [[ "$version" = *-* ]]; then pipx run towncrier==26.9.0 build --draft --version "$version"; else cat CHANGELOG.md; fi
+  if [[ "$version" != *-* ]]; then cat CHANGELOG.md; return; fi
+  command -v pipx > /dev/null || fail "pipx is not there, and the text of a test version needs it: https://pipx.pypa.io"
+  pipx run towncrier==26.9.0 build --draft --version "$version"
 }
 
 text() {
@@ -35,7 +37,8 @@ text() {
 check() {
   local commit found
   commit="$(git rev-parse HEAD)"
-  [[ -n "$(text)" ]] || fail "nothing says what is new in $version"
+  found="$(text)"
+  [[ -n "$found" ]] || fail "nothing says what is new in $version"
   # "behind" means that main has this commit and more.
   found="$(gh api "repos/{owner}/{repo}/compare/main...$commit" --jq .status)"
   [[ "$found" = identical || "$found" = behind ]] || fail "main does not have $commit"

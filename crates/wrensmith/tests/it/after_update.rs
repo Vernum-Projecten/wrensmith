@@ -122,6 +122,39 @@ fn a_restart_opens_the_projects_and_scenes_of_before(cx: &mut TestAppContext) {
     cx.quit();
 }
 
+/// The scripts `packaging/*/update.*` press the same keys in the installed app, where nobody reads the words.
+#[gpui_kit::test]
+fn the_keys_of_the_trial_open_a_scene_and_find_it_again(cx: &mut TestAppContext) {
+    let (mut desk, _) = prepare(&[]);
+    let game = desk.game("stranger", MAIN).unwrap();
+    write(&game.join("assets/scenes/first.bsn"), "").unwrap();
+    begin(&mut desk, cx);
+    let home = wait_id("home", cx);
+    let window = open_only(&game, home, cx);
+    wait_words("first.bsn", cx);
+    for key in ["f6", "f6", "tab", "down", "enter"] {
+        press(window, key, cx);
+    }
+    wait_words(NOT_TRUSTED, cx);
+    let mut next = restart(&desk, cx);
+    let cx = &mut next;
+    begin(&mut desk, cx);
+    let window = wait_words(NOT_TRUSTED, cx);
+    wait_so("one window", cx, |cx| cx.windows().len() == 1);
+    for key in ["f6", "f6", "f6", keys("cmd-w", "ctrl-w")] {
+        press(window, key, cx);
+    }
+    let_it_go_on(cx);
+    let only = [Some(shown(&desk, &game))];
+    assert_eq!(open_projects(&desk, cx), only, "only the scene closed");
+    assert!(!all_words(cx).iter().any(|it| it.contains(NOT_TRUSTED)));
+    press(window, keys("cmd-w", "ctrl-w"), cx);
+    wait_so("the end of the project", cx, |cx| {
+        open_projects(&desk, cx) == [None]
+    });
+    cx.quit();
+}
+
 /// The trust in the old folder says nothing about the new one.
 #[gpui_kit::test]
 fn another_folder_in_the_place_asks_and_one_that_is_gone_says_so(cx: &mut TestAppContext) {
@@ -142,6 +175,26 @@ fn another_folder_in_the_place_asks_and_one_that_is_gone_says_so(cx: &mut TestAp
     fs::rename(&folder, folder.with_file_name("moved-too")).unwrap();
     begin(&mut desk, cx);
     wait_words("The folder is gone", cx);
+    cx.quit();
+}
+
+/// The project of before had no trust, and the new one in its place gets none either.
+#[gpui_kit::test]
+fn another_folder_in_the_place_of_one_without_trust_has_none(cx: &mut TestAppContext) {
+    let (mut desk, folder) = prepare(&[]);
+    begin(&mut desk, cx);
+    let home = wait_id("home", cx);
+    open_only(&folder, home, cx);
+    let mut next = restart(&desk, cx);
+    let cx = &mut next;
+    fs::rename(&folder, folder.with_file_name("moved")).unwrap();
+    let other = desk.game("herd", MAIN).unwrap();
+    write(&other.join("build.rs"), TRAP).unwrap();
+    begin(&mut desk, cx);
+    wait_id("ask-about-trust", cx);
+    let_it_go_on(cx);
+    assert_eq!(open_projects(&desk, cx), [Some(shown(&desk, &other))]);
+    assert!(!other.join("ran").exists() && !other.join("target").exists());
     cx.quit();
 }
 

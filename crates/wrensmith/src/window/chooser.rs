@@ -298,4 +298,41 @@ mod tests {
         );
         assert_eq!(folder.try_recv().unwrap().unwrap(), None);
     }
+
+    /// Two real dialogs, because the folder dialog is of the same class. They go with the process of this test, which
+    /// nextest gives to it alone.
+    #[cfg(windows)]
+    #[test]
+    fn an_open_dialog_of_windows_comes_to_the_front() {
+        use std::time::{Duration, Instant};
+
+        use winsafe::prelude::Handle;
+        use winsafe::{AtomStr, HWND, co};
+
+        let wait = |what: &str, is_so: &dyn Fn() -> bool| {
+            let begun = Instant::now();
+            while !is_so() {
+                assert!(begun.elapsed() < Duration::from_secs(20), "{what}");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let find = |title| {
+            let class = AtomStr::from_str("#32770");
+            HWND::FindWindow(Some(class), Some(title)).ok().flatten()
+        };
+        let is_in_front =
+            |title| find(title).is_some_and(|it| HWND::GetForegroundWindow() == Some(it));
+        for title in ["Wrensmith test, below", "Wrensmith test, above"] {
+            std::thread::spawn(move || {
+                let flags = co::MB::OK | co::MB::SETFOREGROUND;
+                let _answer =
+                    HWND::NULL.MessageBox("A test shows this for a moment.", title, flags);
+            });
+            wait("the dialog is in front", &|| is_in_front(title));
+        }
+        super::show_the_dialogs();
+        wait("the one below is in front", &|| {
+            is_in_front("Wrensmith test, below")
+        });
+    }
 }

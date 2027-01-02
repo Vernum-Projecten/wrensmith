@@ -167,6 +167,7 @@ jobs:
           [ -f /usr/share/doc/wrensmith/licences/index.html ]
           sudo apt-get remove -y wrensmith
           [ ! -e /usr/bin/wrensmith ] && [ ! -e /usr/lib/wrensmith ]
+          packaging/linux/versions.sh made/*.deb
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
