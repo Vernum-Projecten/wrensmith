@@ -5,9 +5,9 @@
 
 use super::super::{
     Aims, Amount, CameraInGame, CameraMove, CameraPlace, CameraStand, ChangeView, DrawsIn, Event,
-    HandleSpace, HandleTool, HelperKind, HideAndLock, MoveCamera, NamedThing, PixelSize, Position,
-    ReadSelection, ReadView, Refusal, Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps,
-    Text, ThingAt, ThingMove, ThingNumber, ViewChange, ViewSide, ViewState, WhyUnseen,
+    HandleSpace, HandleTool, HelperKind, HideAndLock, LineUp, MoveCamera, NamedThing, PixelSize,
+    Position, ReadSelection, ReadView, Refusal, Select, SelectHow, SelectWhat, Selection, Shading,
+    SnapSteps, Text, ThingAt, ThingMove, ThingNumber, ViewChange, ViewSide, ViewState, WhyUnseen,
 };
 use super::recorded::{Sample, path, point, question, sample};
 use crate::wire::Kind;
@@ -237,6 +237,7 @@ fn handles() -> Vec<Sample> {
             rotation: None,
             without_transform: vec![WALL],
         },
+        ThingMove::LineUp(LineUp::EvenGaps),
     ];
     vec![sample("ways_to_move", Kind::Question, &ways.to_vec())]
 }

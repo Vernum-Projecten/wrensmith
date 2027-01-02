@@ -18,6 +18,12 @@ use crate::gaze::{self, Eye, Through};
 use crate::scene::ShownScene;
 use crate::view::ViewCamera;
 
+/// A place or a size that nobody can tell from another one.
+pub(super) const NEAR: f32 = 1e-5;
+
+/// The same for a turn, in radians.
+const NEAR_TURN: f32 = 1e-3;
+
 /// How things change together, around one place in the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Shift {
@@ -225,17 +231,34 @@ impl Group {
 
     /// Returns where a shift brings the things, for the app.
     pub(crate) fn places(&self, shift: Shift) -> Vec<ThingAt> {
-        let moves = self.moves(shift);
+        let places = self.all.iter().filter_map(|start| self.place(start, shift));
+        places.collect()
+    }
+
+    /// Returns the same without what stays as it is, so that the file keeps its text there.
+    pub(super) fn new_places(&self, shift: Shift) -> Vec<ThingAt> {
         let places = self.all.iter().filter_map(|start| {
-            let new = start.after(shift, self.middle);
-            new.is_finite().then(|| ThingAt {
-                thing: ThingNumber(start.thing.number()),
-                translation: moves.then(|| new.translation.to_array()),
-                rotation: matches!(shift, Shift::Turn(_)).then(|| new.rotation.to_array()),
-                scale: matches!(shift, Shift::Scale(..)).then(|| new.scale.to_array()),
-            })
+            let (mut place, now) = (self.place(start, shift)?, start.place);
+            let is_new = |new: &[f32; 3], now| !Vec3::from_array(*new).abs_diff_eq(now, NEAR);
+            let is_turned =
+                |new: &[f32; 4]| Quat::from_array(*new).angle_between(now.rotation) > NEAR_TURN;
+            place.translation = place.translation.filter(|new| is_new(new, now.translation));
+            place.rotation = place.rotation.filter(is_turned);
+            place.scale = place.scale.filter(|new| is_new(new, now.scale));
+            let is_any = place.translation.is_some() || place.scale.is_some();
+            (is_any || place.rotation.is_some()).then_some(place)
         });
         places.collect()
+    }
+
+    fn place(&self, start: &Start, shift: Shift) -> Option<ThingAt> {
+        let new = start.after(shift, self.middle);
+        new.is_finite().then(|| ThingAt {
+            thing: ThingNumber(start.thing.number()),
+            translation: self.moves(shift).then(|| new.translation.to_array()),
+            rotation: matches!(shift, Shift::Turn(_)).then(|| new.rotation.to_array()),
+            scale: matches!(shift, Shift::Scale(..)).then(|| new.scale.to_array()),
+        })
     }
 }
 
@@ -273,6 +296,21 @@ impl Start {
         new.scale = tidy(new.scale);
         new
     }
+}
+
+/// Returns what has no place and keeps one of these things from moving: the thing itself, or something around it.
+pub(crate) fn without_place(world: &World, things: &[ThingId]) -> Vec<ThingId> {
+    let shown = world.resource::<ShownScene>();
+    let around = things
+        .iter()
+        .flat_map(|thing| std::iter::successors(Some(*thing), |it| shown.parent_of(*it)));
+    let mut without: Vec<ThingId> = Vec::new();
+    for thing in around {
+        if shown.place_of(thing).is_none() && !without.contains(&thing) {
+            without.push(thing);
+        }
+    }
+    without
 }
 
 /// Returns the places that things need inside another one, or at the top, to stay where they are in the world. What
@@ -352,11 +390,11 @@ pub(crate) fn places_in(
         }
         found.places.push(ThingAt {
             thing: number,
-            translation: (!new.translation.abs_diff_eq(now.translation, 1e-5))
+            translation: (!new.translation.abs_diff_eq(now.translation, NEAR))
                 .then(|| tidy(new.translation).to_array()),
-            rotation: (new.rotation.angle_between(now.rotation) > 1e-3)
+            rotation: (new.rotation.angle_between(now.rotation) > NEAR_TURN)
                 .then(|| new.rotation.to_array()),
-            scale: (!new.scale.abs_diff_eq(now.scale, 1e-5)).then(|| tidy(new.scale).to_array()),
+            scale: (!new.scale.abs_diff_eq(now.scale, NEAR)).then(|| tidy(new.scale).to_array()),
         });
     }
     found
@@ -424,8 +462,8 @@ pub(crate) fn what_differs(
 ) -> ThingAt {
     let now = world.resource::<ShownScene>().place_of(thing);
     let all: Vec<_> = others.chain([now.unwrap_or_default()]).collect();
-    let moves = |old: &Transform| !new.translation.abs_diff_eq(old.translation, 1e-5);
-    let turns = |old: &Transform| new.rotation.angle_between(old.rotation) > 1e-3;
+    let moves = |old: &Transform| !new.translation.abs_diff_eq(old.translation, NEAR);
+    let turns = |old: &Transform| new.rotation.angle_between(old.rotation) > NEAR_TURN;
     ThingAt {
         thing: ThingNumber(thing.number()),
         translation: (now.is_none() || all.iter().any(moves))
@@ -449,9 +487,8 @@ fn write_place(world: &World, thing: ThingId, new: Transform, found: &mut FoundP
 
 /// Returns what a thing is in that has no place of its own.
 pub(crate) fn around_without_place(world: &World, thing: ThingId) -> Vec<ThingNumber> {
-    let shown = world.resource::<ShownScene>();
-    let around = std::iter::successors(shown.parent_of(thing), |it| shown.parent_of(*it));
-    let without = around.filter(|it| shown.place_of(*it).is_none());
+    let parent = world.resource::<ShownScene>().parent_of(thing);
+    let without = without_place(world, parent.as_slice()).into_iter();
     without.map(|it| ThingNumber(it.number())).collect()
 }
 

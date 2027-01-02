@@ -5,6 +5,7 @@ mod aims;
 mod clicked;
 mod drags;
 mod games;
+mod line_up;
 mod preview;
 mod through;
 
@@ -407,6 +408,8 @@ fn things_fall_onto_what_is_below_them() {
     near(falls(&["Four", "Three"]), &[0.5, 1.5]);
     near(falls(&["Lamp"]), &[0.5]);
     near(falls(&["One"]), &[0.5]);
+    // What stands on the ground already is no step.
+    assert_eq!(table.steps(), 3);
 }
 
 /// Gives a thing the form of these boxes, each with its size and its middle.

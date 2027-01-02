@@ -361,6 +361,9 @@ fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneE
         return Err(refused_because(ReasonCode::NoPlaceInside, problem));
     }
     let scene = question.scene();
+    if let Some(thing) = found.without_place.first() {
+        return Err(has_no_place(room, scene, *thing));
+    }
     let author = words::author(question.author()).ok_or(Refusal::NotUnderstood)?;
     let opened = room.scenes.get(scene).ok_or(Refusal::SceneNotOpen)?;
     let goes = question.goes(opened.scene.document(), found)?;
@@ -370,11 +373,15 @@ fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneE
         things: holders.clone(),
         part: drag::TRANSFORM.to_owned(),
     });
-    let mut edits: Vec<Edit> = gives.into_iter().chain(first).collect();
+    let moved = drag::edits(opened.scene.document(), &found.places);
+    if matches!(question, Wanted::By(_)) && gives.is_none() && moved.is_empty() {
+        // Everything stands there already.
+        return Ok(SceneEdited::default());
+    }
+    let before = gives.into_iter().chain(first);
+    let edits: Vec<Edit> = before.chain(moved).chain(last).collect();
     let gesture = question.gesture();
     let done = room.edit(scene, |opened| {
-        edits.extend(drag::edits(opened.scene.document(), &found.places));
-        edits.extend(last);
         let command = Command::new(author, edits);
         let command = match question {
             Wanted::By(_) | Wanted::To(_) => command,
@@ -450,6 +457,21 @@ fn has_others(document: &Document, holders: &[ThingId], moved: &[ThingNumber]) -
     })
 }
 
+/// Names a thing that cannot move, because it has no `Transform`.
+fn has_no_place(room: &Room, scene: &PathInProject, thing: ThingNumber) -> Refusal {
+    let opened = room.scenes.get(scene);
+    let name = opened.and_then(|opened| {
+        let id = ThingId::from_number(thing.0);
+        Some(opened.scene.document().thing(id)?.name()?.to_string())
+    });
+    let problem = "A thing without a Transform cannot be lined up, so nothing moved.";
+    let trouble = Trouble::new(ReasonCode::ThingWithoutPlace, problem);
+    refused(match name {
+        Some(name) => trouble.with(&name),
+        None => trouble,
+    })
+}
+
 /// Says that the same edit works when an engine runs.
 fn view_has_to_run() -> Refusal {
     let problem = "The 3D view has to run for this. Only the view knows where things stand in the \
@@ -464,7 +486,10 @@ pub(super) fn view_is_busy() -> Refusal {
 }
 
 fn refused_because(code: ReasonCode, problem: &str) -> Refusal {
-    let trouble = Trouble::new(code, problem);
+    refused(Trouble::new(code, problem))
+}
+
+fn refused(trouble: Trouble) -> Refusal {
     Refusal::EditRefused {
         edit: 0,
         problem: Text::shortened(&trouble.text),

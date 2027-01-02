@@ -153,6 +153,9 @@ fn sentence_of(reason: &Reason) -> Option<Text> {
         (ReasonCode::GotTransform, _) if !has_names() => {
             Some(Text::new("reason.what_is_around_got_transform"))
         }
+        (ReasonCode::ThingWithoutPlace, _) if reason.values.is_empty() => {
+            Some(Text::new("reason.one_without_place"))
+        }
         (ReasonCode::GotTransform, Some(_)) => Some(Text::new("reason.several_got_transform")),
         (ReasonCode::PictureOfWrongShape, Some("cube")) => {
             Some(Text::new("reason.picture_without_six_sides"))
@@ -235,6 +238,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::NameIsTaken => Text::new("reason.name_is_taken"),
         ReasonCode::NameIsNeeded => Text::new("reason.name_is_needed"),
         ReasonCode::NothingToSee => Text::new("reason.nothing_to_see"),
+        ReasonCode::ThingWithoutPlace => Text::new("reason.thing_without_place"),
         _ => return None,
     })
 }

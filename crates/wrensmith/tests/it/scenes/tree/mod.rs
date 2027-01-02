@@ -5,6 +5,7 @@
 
 mod hidden;
 mod keys;
+mod line_up;
 
 use std::fmt::Write as _;
 use std::time::Instant;
@@ -692,6 +693,7 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
         "Group",
         "Ungroup",
         "Focus on the selection",
+        "Line up",
         "Put on the ground",
         "Hide or show",
         "Lock or unlock",
@@ -712,7 +714,7 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     wait_rows("island.bsn House *PointLight", cx);
     // The keyboard opens the same menu.
     press(window, "shift-f10", cx);
-    for _ in 0..11 {
+    for _ in 0..12 {
         press(window, "down", cx);
     }
     press(window, "enter", cx);

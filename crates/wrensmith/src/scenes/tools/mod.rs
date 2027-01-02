@@ -7,6 +7,7 @@
 //! - `axes`: whose axes the handles follow
 //! - `camera`: its way to what is selected
 //! - `ground`: the way down for what is selected
+//! - `line_up`: what is selected, beside each other
 //! - `looks`: with light or without, and what shows beside the scene
 //! - `mark`: where the axes of the world point
 //! - `sides`: the side from which the view shows a scene, and its camera with the keys
@@ -19,6 +20,7 @@ mod aim;
 mod axes;
 mod camera;
 mod ground;
+mod line_up;
 mod looks;
 mod mark;
 mod sides;
@@ -40,6 +42,7 @@ use gpui_kit::{
     Window, actions, canvas, div, size,
 };
 pub(crate) use ground::PutOnTheGround;
+pub(crate) use line_up::choice as to_line_up;
 pub(crate) use looks::Wireframe;
 pub(crate) use through::{BACK, LOOK, LookThroughCamera};
 use wrensmith_link::message::{HandleTool, ViewChange};
@@ -122,6 +125,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
     snapping::add_items(menus);
     camera::add_items(menus);
     steps::add_items(menus);
+    line_up::add_items(menus);
     ground::add_items(menus);
     aim::add_items(menus);
     looks::add_items(menus);
@@ -139,6 +143,7 @@ pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
         .or_else(|| camera::why_not(action))
         .or_else(|| ground::why_not(action))
         .or_else(|| aim::why_not(action))
+        .or_else(|| line_up::why_not(action))
         .or_else(|| looks::why_not(action))
         .or_else(|| through::why_not(action))
         .or_else(|| sides::why_not(action))
@@ -170,7 +175,9 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
     let selected = scene.and_then(|scene| of_window.selected(scene).first().copied());
     let camera = selected.filter(|_| aim == Some(Aim::Camera));
     let element = through::handle(element, camera, now, engine);
+    let count = scene.map_or(0, |scene| of_window.selected(scene).len());
     let element = aim::handle(element, aim, engine);
+    let element = line_up::handle(element, count, engine);
     let Some(now) = engine.read(cx).tools().tool else {
         return element;
     };
@@ -223,14 +230,15 @@ pub(crate) fn follow<V: 'static>(
         cx.observe_in(&engine, window, move |_, engine, window, cx| {
             let engine = engine.read(cx);
             let selected = engine.scene_in_view().map(|scene| engine.selected(scene));
-            let has_selection = selected.is_some_and(|it| !it.is_empty());
+            // With three, everything can be lined up.
+            let count = selected.map_or(0, |it| it.len().min(3));
             let now = (engine.tools(), engine.looks(), engine.sight());
             let scene = engine.scene_in_view();
             let aim = scene.and_then(|scene| engine.aim(scene));
             let camera = scene.and_then(|scene| engine.selected(scene).first().copied());
             let camera = camera.filter(|_| aim == Some(Aim::Camera));
             let through = scene.and_then(|scene| engine.through(scene));
-            let what = (now, has_selection, aim, camera, through);
+            let what = (now, count, aim, camera, through);
             if last.replace(what) != Some(what) {
                 mark_items(now, window, cx);
                 cx.notify();

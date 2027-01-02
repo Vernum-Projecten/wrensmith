@@ -121,4 +121,36 @@ pub enum ThingMove {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         without_transform: Vec<ThingNumber>,
     },
+    /// Beside each other. When one of the things has no place, none moves.
+    LineUp(LineUp),
+}
+
+/// How things come to stand beside each other.
+///
+/// Left and right are those of the view, along the nearest axis of the world. Up is the Y axis, except in a view straight
+/// from the top or the bottom, which shows another one upwards.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum LineUp {
+    /// The left edge of each comes to the one that is furthest to the left.
+    Left,
+    /// The middle of each comes to the middle between the outermost edges at the left and the right.
+    Centre,
+    /// The right edge of each comes to the one that is furthest to the right.
+    Right,
+    /// The upper edge of each comes to the highest one.
+    Top,
+    /// The middle of each comes to the middle between the highest and the lowest edge.
+    Middle,
+    /// The lower edge of each comes to the lowest one.
+    Bottom,
+    /// The gaps between them become equal, along the axis on which they are furthest apart. The outer two stay. With
+    /// fewer than three nothing moves.
+    EvenGaps,
+    /// Each gets the turn of the last one in the list, where it stands.
+    SameTurn,
+    /// A way that this version does not know.
+    #[serde(other)]
+    Unknown,
 }

@@ -618,6 +618,7 @@ impl Hand {
                 ThingMove::Move(_) => Some([far, 0.0, 0.0]),
                 ThingMove::ToTheGround {} => Some([0.0, 0.5, 0.0]),
                 ThingMove::ToTheView {} => Some([3.0, 2.0, 4.0]),
+                ThingMove::LineUp(_) => Some([7.0, 0.0, 0.0]),
                 _ => None,
             },
             rotation: matches!(by, ThingMove::Turn { .. } | ThingMove::ToTheView {})

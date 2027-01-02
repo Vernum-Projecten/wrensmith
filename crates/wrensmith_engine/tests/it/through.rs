@@ -19,7 +19,10 @@ use crate::project::deep_scene;
 const CAMERA: ThingNumber = ThingNumber(1);
 
 fn go(drawing: &Drawing, to: CameraMove) -> Outcome<ViewState> {
-    Ok(drawing.engine.ask(MoveCamera { to }, LONG).wait()?)
+    Ok(drawing
+        .engine
+        .ask(MoveCamera { to, number: 0 }, LONG)
+        .wait()?)
 }
 
 fn wait_for(drawing: &Drawing, camera: Option<ThingNumber>) -> Outcome<ViewState> {

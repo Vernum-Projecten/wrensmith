@@ -190,6 +190,9 @@ pub enum ReasonCode {
     NameIsTaken,
     /// Something points to the thing by its name. Its value is the number of the thing.
     NameIsNeeded,
+    /// A thing has no `Transform`, so it cannot be lined up with others. Its value is the name of the thing, when it has
+    /// one.
+    ThingWithoutPlace,
     /// The part has no values, because it is a name or another scene.
     NoValues,
     /// The way to a value leads to nothing. Its value is how many steps of it are right.

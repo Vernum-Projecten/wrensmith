@@ -30,6 +30,7 @@ use bevy::transform::components::Transform;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{Event, PathInProject, Reason, ReasonCode, Text};
 use wrensmith_project::ProjectRoot;
+use wrensmith_scene::{Author, Command, Edit, OpenScene, Place};
 
 use super::files::Files;
 use super::{Problems, ScenePlugin, forget, forget_all};
@@ -531,4 +532,34 @@ fn the_view_shows_what_several_things_of_a_scene_set() {
     let light = world.resource::<GlobalAmbientLight>();
     assert_eq!((light.brightness, light.color.to_srgba().red), (7.0, 0.9));
     assert_eq!(world.resource::<PointLightShadowMap>().size, 2048);
+}
+
+/// The last one in the file wins, also after somebody gave them another order.
+#[test]
+fn another_order_of_the_settings_shows_at_once() {
+    let mut app = app();
+    app.register_type::<GlobalAmbientLight>()
+        .init_resource::<GlobalAmbientLight>();
+    let mark = wrensmith_loader::SceneSettings::type_path();
+    let light = "bevy_light::ambient_light::GlobalAmbientLight";
+    let text = format!(
+        "#One {mark} {light} {{ brightness: 7.0 }} -- #Two {mark} {light} {{ brightness: 9.0 }}"
+    );
+    let (file, mut held) = (path("assets/a.bsn"), Held::new(&text));
+    held.show(app.world_mut(), &file);
+    app.update();
+    let brightness = |app: &App| app.world().resource::<GlobalAmbientLight>().brightness;
+    assert_eq!(brightness(&app), 9.0);
+    let change = |scene: &mut OpenScene| {
+        let [one, two] = scene.document().all_things()[..] else {
+            return None;
+        };
+        let (things, place) = (vec![one], Place::After(two));
+        let edit = Edit::Move { things, place };
+        scene.run(&Command::new(Author::Person, vec![edit])).ok()
+    };
+    held.change(app.world_mut(), &file, change)
+        .expect("an edit");
+    app.update();
+    assert_eq!(brightness(&app), 7.0);
 }

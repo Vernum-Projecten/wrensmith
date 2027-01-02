@@ -14,8 +14,8 @@ use wrensmith_link::app::{Door, Engine, Expected, Pulse};
 use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link, Reply};
 use wrensmith_link::message::{
     Asked, ChangeShown, CompletedValues, Done, Dragged, FindPlaces, FindPlacesIn, FollowDrag,
-    FoundPlaces, InputNumber, Loaded, PathInProject, Refusal, SelectWhat, Selection, ShowScene,
-    ThingAt, ThingMove, ThingNumber,
+    FoundPlaces, InputNumber, LineUp, Loaded, PathInProject, Refusal, SelectWhat, Selection,
+    ShowScene, ThingAt, ThingMove, ThingNumber,
 };
 use wrensmith_project::{Build, Folders};
 use wrensmith_scene::{Document, Handover, ThingId};
@@ -254,6 +254,10 @@ fn places(question: &FindPlaces) -> FoundPlaces {
             scale: None,
         });
         found.places = places.collect();
+    }
+    // With even gaps, everything stands there already.
+    if question.by == ThingMove::LineUp(LineUp::Left) {
+        found.without_place.extend(question.things.last());
     }
     found
 }

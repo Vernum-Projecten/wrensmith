@@ -426,6 +426,20 @@ pub(super) fn group_of(
     Group::of(world, &things, &Aside::new()).ok_or(Refusal::NoSuchThing)
 }
 
+/// Returns what has no place and keeps one of the things from moving, such as one that only holds settings.
+pub(super) fn without_place(
+    world: &World,
+    scene: &PathInProject,
+    things: &[ThingNumber],
+) -> Result<Vec<ThingNumber>, Refusal> {
+    if scene::in_view(world) != Some(scene) {
+        return Err(Refusal::NotInView);
+    }
+    let without = tools::without_place(world, &numbered(things)).into_iter();
+    let without = without.map(|thing| ThingNumber(thing.number()));
+    Ok(without.collect())
+}
+
 /// Finds the same things, and what happens to all of them in the world.
 pub(super) fn work_out(
     world: &World,

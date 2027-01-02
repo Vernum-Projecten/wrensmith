@@ -1249,6 +1249,9 @@ reason:
   name_is_taken: "Another thing has this name already."
   name_is_needed: "Another thing points to this one by its name, so it needs one."
   nothing_to_see: "This model shows nothing."
+  thing_without_place: "%{value} has no Transform, so nothing was lined up."
+  # The same for a thing without a name.
+  one_without_place: "Something that is selected has no Transform, so nothing was lined up."
   file_missing: "The scene uses this file, and it is not there."
   file_outside: "The scene uses this file, and it is outside the project. Copy it into the folder assets."
   file_too_large: "This file is larger than %{value} MB, so the 3D view leaves it out."
@@ -1909,6 +1912,16 @@ tools:
   steps_for_turning: "Steps for turning: %{now}"
   world_axes: "Use the axes of the world"
   own_axes: "Use the axes of the thing"
+  # The eight below it are in this menu. Left is where the person sees it in the 3D view.
+  line_up: "Line up"
+  line_up_left: "Left"
+  line_up_centre: "Centre"
+  line_up_right: "Right"
+  line_up_top: "Top"
+  line_up_middle: "Middle"
+  line_up_bottom: "Bottom"
+  even_gaps: "Even gaps"
+  same_turn: "Same turn"
   to_the_ground: "Put on the ground"
   # Both are for the selected thing. It goes to the place from which the person looks at the scene.
   camera_here: "Put this camera where I look"
@@ -1969,6 +1982,8 @@ tools:
   why_not_to_the_ground: "Select a thing in a 3D scene first."
   why_no_camera_here: "Select one camera first."
   why_no_light_here: "Select one light first that shines to one side, such as a spotlight."
+  why_no_line: "Choose two things or more in the scene first."
+  why_no_gaps: "Choose three things or more in the scene first."
   why_no_tool: "Open a scene in 3D first. A flat scene has no handles."
   why_no_step: "Select a thing in a 3D scene first, and choose Move, Turn or Scale."
 

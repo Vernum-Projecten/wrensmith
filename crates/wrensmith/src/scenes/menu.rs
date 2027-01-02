@@ -16,6 +16,48 @@ use super::view::SceneView;
 use crate::engine::Aim;
 use crate::language::Text;
 
+/// Something in the menu of a right click.
+pub(crate) enum Choice {
+    Does(Text, Box<dyn Action>),
+    /// A menu inside the menu, in groups.
+    Inside(Text, Vec<Vec<Inner>>),
+}
+
+/// An item of a menu inside the menu.
+pub(crate) struct Inner {
+    pub(crate) name: Text,
+    pub(crate) action: Box<dyn Action>,
+    /// Whether it can do nothing now.
+    pub(crate) is_off: bool,
+}
+
+fn native(groups: Vec<Vec<Choice>>) -> NativeMenu {
+    groups.into_iter().fold(NativeMenu::new(), |menu, group| {
+        let choices = group.into_iter();
+        choices.fold(apart(menu), |menu, choice| match choice {
+            Choice::Does(name, action) => menu.menu(name, action),
+            Choice::Inside(name, groups) => {
+                let inside = groups.into_iter().fold(NativeMenu::new(), |menu, group| {
+                    let items = group.into_iter();
+                    items.fold(apart(menu), |menu, item| {
+                        menu.menu_with_disabled(item.name, item.is_off, item.action)
+                    })
+                });
+                menu.submenu(name, inside)
+            }
+        })
+    })
+}
+
+/// Puts a line under what is in a menu already.
+fn apart(menu: NativeMenu) -> NativeMenu {
+    if menu.is_empty() {
+        menu
+    } else {
+        menu.separator()
+    }
+}
+
 impl SceneView {
     /// Selects what is under the pointer, unless it is selected already, and opens the menu.
     pub(super) fn open_menu(
@@ -41,8 +83,7 @@ impl SceneView {
                     [thing] => this.engine.read(cx).aim_of(&this.scene, *thing),
                     _ => None,
                 };
-                let has_things = !selection.things.is_empty();
-                let groups = groups(has_things, aim, Box::new(AddHere));
+                let groups = groups(selection.things.len(), aim, Box::new(AddHere));
                 this.show_menu(groups, at, window, cx);
             }));
         })
@@ -52,42 +93,34 @@ impl SceneView {
     /// Opens the menu for what is selected, in the middle of the view.
     pub(super) fn open_menu_with_a_key(&self, window: &mut Window, cx: &mut Context<Self>) {
         let engine = self.engine.read(cx);
-        let has_things = !engine.selected(&self.scene).is_empty();
+        let count = engine.selected(&self.scene).len();
         let aim = engine.aim(&self.scene);
-        let groups = groups(has_things, aim, Box::new(Add));
+        let groups = groups(count, aim, Box::new(Add));
         self.show_menu(groups, self.middle.get(), window, cx);
     }
 
     fn show_menu(
         &self,
-        groups: Vec<things::Choices>,
+        groups: Vec<Vec<Choice>>,
         at: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         // What is chosen goes to the part with the focus.
         self.focus.focus(window, cx);
-        let menu = groups.into_iter().fold(NativeMenu::new(), |menu, group| {
-            let menu = if menu.is_empty() {
-                menu
-            } else {
-                menu.separator()
-            };
-            let choices = group.into_iter();
-            choices.fold(menu, |menu, (name, action)| menu.menu(name, action))
-        });
-        menu.show(at, window, cx);
+        native(groups).show(at, window, cx);
     }
 }
 
-/// Returns the groups, where this action adds something.
-fn groups(has_things: bool, aim: Option<Aim>, add: Box<dyn Action>) -> Vec<things::Choices> {
-    let add = (Text::new("add.command"), add);
-    if has_things {
-        let mut groups = things::on_a_thing(aim);
+/// Returns the groups, where this action adds something. So many are selected.
+fn groups(count: usize, aim: Option<Aim>, add: Box<dyn Action>) -> Vec<Vec<Choice>> {
+    let add = Choice::Does(Text::new("add.command"), add);
+    if count > 0 {
+        let mut groups = things::on_a_thing(count, aim);
         groups.push(vec![add]);
         groups
     } else {
-        vec![vec![(Text::new("menu.edit.paste"), Box::new(Paste)), add]]
+        let paste = Choice::Does(Text::new("menu.edit.paste"), Box::new(Paste));
+        vec![vec![paste, add]]
     }
 }

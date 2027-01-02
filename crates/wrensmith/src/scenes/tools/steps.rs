@@ -8,7 +8,7 @@ use wrensmith_link::message::{
     HandleTool, MoveThings, PathInProject, Position, SceneAuthor, SnapSteps, ThingMove,
 };
 
-use super::{PutOnTheGround, aim};
+use super::{PutOnTheGround, aim, line_up};
 use crate::engine::{Apart, Engine, Needs, in_order, refuse, steps_of};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -133,7 +133,10 @@ fn why_still(engine: &Engine, scene: &PathInProject) -> Option<Text> {
 /// Says why a step that the window hears does nothing.
 pub(super) fn why_not_now(action: &dyn Action, engine: &Engine) -> Option<Text> {
     let is_step = all().iter().any(|step| step.action.partial_eq(action));
-    let moves = is_step || action.partial_eq(&PutOnTheGround) || aim::is_one(action);
+    let moves = is_step
+        || action.partial_eq(&PutOnTheGround)
+        || aim::is_one(action)
+        || line_up::is_one(action);
     let scene = engine.scene_in_view().filter(|_| moves)?;
     why_still(engine, scene)
 }
