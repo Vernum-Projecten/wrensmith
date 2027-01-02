@@ -424,7 +424,8 @@ it stays above the line at the bottom. A camera that is off says so in it. So do
 or under one, one for a part of the window, and one that draws into an image or another window. For a part of the
 window it has the form of that part, and the rest of the card stays plain. A camera that draws into an image is shown
 16 to 9, whatever form the image has. The picture goes when it would cover more than 60 per cent of the width of the
-view or half of its height. What you hide in the 3D view is missing in it too, and so is the light while the view
+view or half of its height. A grey line over the bottom of the view then says "Make the 3D view larger to see what this
+camera sees.", or "No room to show what it sees." in a small window. A line that warns of something comes before it. What you hide in the 3D view is missing in it too, and so is the light while the view
 shows "Unlit". Effects that change with time are not in it, such as eyes that get used to the light, and neither are
 effects that the code of the game adds.
 

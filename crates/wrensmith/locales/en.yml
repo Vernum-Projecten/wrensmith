@@ -2126,6 +2126,9 @@ small_picture:
   # For one of two players beside each other, or a small map.
   part: "It draws in a part of the window."
   elsewhere: "It draws into an image or another window."
+  # The line over the view when the small picture has no room, and the same for a very small view.
+  no_room: "Make the 3D view larger to see what this camera sees."
+  no_room_short: "No room to show what it sees."
 
 # While the 3D view looks through a camera of the scene.
 through:

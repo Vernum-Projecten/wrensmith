@@ -507,6 +507,8 @@ pub(crate) fn short_line(
             div()
                 .id("short-words")
                 .test_support()
+                // As in a [`line`]. Two lines of words leave the tools over the view free.
+                .line_height(relative(1.3))
                 .flex_1()
                 .min_w_0()
                 .child(short)

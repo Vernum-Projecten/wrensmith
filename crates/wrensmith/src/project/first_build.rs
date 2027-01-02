@@ -40,10 +40,15 @@ impl FirstBuild {
             };
         }
         let (progress, widest) = says(&running.progress);
+        // That sentence ends with what comes after the other build.
+        let waits = matches!(
+            running.progress.phase,
+            Phase::Waiting | Phase::WaitingForPackages
+        );
         Self {
             progress,
             widest,
-            then: Some(Text::new("build.in_the_bar.then").into()),
+            then: (!waits).then(|| Text::new("build.in_the_bar.then").into()),
         }
     }
 }

@@ -159,6 +159,20 @@ fn the_selected_camera_has_its_small_picture_until_a_person_hides_it(cx: &mut Te
         VisualTestContext::from_window(window, cx).simulate_resize(size(px(900.), px(500.)));
         wait_without(label, cx);
         wait_so("no place again", cx, |_| !has_place());
+        // Only a warning about the cameras matters more.
+        let why = "Make the 3D view larger to see what this camera sees.";
+        if scene == "camera.bsn" {
+            wait_words(why, cx);
+            act(window, "scene::ToggleCameraPicture", cx);
+            wait_without(why, cx);
+            act(window, "scene::ToggleCameraPicture", cx);
+            wait_words(why, cx);
+            VisualTestContext::from_window(window, cx).simulate_resize(size(px(1600.), px(1000.)));
+            wait_words(label, cx);
+            wait_without(why, cx);
+        } else if scene == "cameras_off.bsn" {
+            wait_without(why, cx);
+        }
     }
 }
 

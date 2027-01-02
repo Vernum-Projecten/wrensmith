@@ -11,11 +11,12 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::Button;
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
-    App, AvailableSpace, Bounds, Corners, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderImage, Role, SharedString, Size, StatefulInteractiveElement,
-    Styled, Window, canvas, div, point, relative, size,
+    AnyElement, App, AvailableSpace, Bounds, Corners, Entity, FocusHandle, InteractiveElement,
+    IntoElement, ParentElement, Pixels, RenderImage, Role, SharedString, Size,
+    StatefulInteractiveElement, Styled, Window, canvas, div, point, relative, size,
 };
 use wrensmith_link::message::{
     CameraInGame, DrawsIn, NamedThing, PathInProject, PixelArea, PixelSize, ThingNumber,
@@ -26,7 +27,7 @@ use super::tools;
 use super::view::{SceneView, between};
 use crate::engine::{Aim, Engine};
 use crate::language::Text;
-use crate::pieces::{Flat, WithIcon, WithTip};
+use crate::pieces::{Flat, WithIcon, WithTip, is_tight, line, short_line};
 use crate::theme::scaled;
 
 /// How wide the card is, how high its title, and how far it is from the edges, in the pixels of the designs.
@@ -129,6 +130,26 @@ fn size_in(room: Size<Pixels>, cx: &App) -> Option<Size<Pixels>> {
     let height = (width - line * 2.) * FORM + scaled(TITLE, cx) + line * 2.;
     let fits = width <= room.width * MOST_WIDE && height <= room.height * MOST_HIGH;
     fits.then(|| size(width, height))
+}
+
+impl SceneView {
+    /// Says that the small picture has no room, also without a line over the view.
+    pub(super) fn about_the_room(&self, window: &Window, cx: &App) -> Option<AnyElement> {
+        let room = self.room.get();
+        // Before the first picture nobody knows how large the view is.
+        if room == Size::default() || size_in(room, cx).is_some() {
+            return None;
+        }
+        let words = LiveRegion::new("why", Text::new("small_picture.no_room"));
+        let looks = (cx.theme().muted_foreground, IconName::Video);
+        Some(if is_tight(window) {
+            let short = Text::new("small_picture.no_room_short").into();
+            short_line("no-room-for-camera", looks, short, words, None, cx)
+        } else {
+            let scroll = &self.words;
+            line("no-room-for-camera", looks, words, scroll, [], window, cx)
+        })
+    }
 }
 
 /// Puts the card into the lower left corner of the room above a line, or tells the engine that there is none. The room

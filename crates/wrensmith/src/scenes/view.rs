@@ -63,8 +63,8 @@ pub(super) struct SceneView {
     pub(super) middle: Rc<Cell<Point<Pixels>>>,
     /// The place in the scene of the last right click, for what comes there.
     pub(super) clicked: Option<Task<Option<Position>>>,
-    /// The room for the buttons of a line.
-    pub(super) width: Rc<Cell<Pixels>>,
+    /// How large the view is, for what has to fit over it.
+    pub(super) room: Rc<Cell<Size<Pixels>>>,
     _changes: Vec<Subscription>,
 }
 
@@ -149,7 +149,7 @@ impl SceneView {
             line_place: ScrollHandle::default(),
             middle: Rc::default(),
             clicked: None,
-            width: Rc::default(),
+            room: Rc::default(),
         }
     }
 
@@ -254,12 +254,12 @@ impl SceneView {
         let picture = self.picture.clone();
         let own = cx.entity();
         let (engine, scene) = (self.engine.clone(), self.scene.clone());
-        let (middle, width) = (Rc::clone(&self.middle), Rc::clone(&self.width));
+        let (middle, room) = (Rc::clone(&self.middle), Rc::clone(&self.room));
         let drawn = cx.weak_entity();
         canvas(
             move |bounds, window, cx| {
                 middle.set(bounds.center());
-                if width.replace(bounds.size.width) != bounds.size.width {
+                if room.replace(bounds.size) != bounds.size {
                     let drawn = drawn.clone();
                     // Fails when the tab closed in the meantime.
                     cx.defer(move |cx| drop(drawn.update(cx, |_, cx| cx.notify())));
@@ -305,6 +305,10 @@ impl Render for SceneView {
         let card = self.card(line.is_some(), window, cx);
         let has_card = card.is_some();
         let small = small.filter(|_| !has_card);
+        let line = line.or_else(|| {
+            small.as_ref()?;
+            self.about_the_room(window, cx)
+        });
         // The card keeps the other half of a small view, and that can be too little for two buttons.
         let line = line.map(|line| {
             if has_card {

@@ -531,6 +531,27 @@ impl SceneTree {
 }
 
 impl SceneTree {
+    /// The search, and what opens the window for adding beside it.
+    fn top(&self, cx: &App) -> impl IntoElement + use<> {
+        h_flex()
+            .flex_row_dir(cx)
+            .flex_shrink_0()
+            .p_1()
+            .gap_1()
+            .child(
+                div().flex_1().min_w_0().child(
+                    Input::new(&self.search)
+                        .id("find-thing")
+                        .small()
+                        .prefix(beside_words(IconName::Search))
+                        .cleanable(true)
+                        .bg_field(cx)
+                        .aria_label(Text::new("scene_tree.search")),
+                ),
+            )
+            .child(self.add_button(cx))
+    }
+
     /// Opens the window with what can go into the scene.
     fn add_button(&self, cx: &App) -> Button {
         let (name, project) = (Text::new("add.command"), self.project.clone());
@@ -604,25 +625,7 @@ impl Render for SceneTree {
                     .on_action(move |_: &MoveIn, window, cx| inside(window, cx))
                     .on_action(move |_: &MoveOut, window, cx| out(window, cx))
             })
-            .child(
-                h_flex()
-                    .flex_row_dir(cx)
-                    .flex_shrink_0()
-                    .p_1()
-                    .gap_1()
-                    .child(
-                        div().flex_1().min_w_0().child(
-                            Input::new(&self.search)
-                                .id("find-thing")
-                                .small()
-                                .prefix(beside_words(IconName::Search))
-                                .cleanable(true)
-                                .bg_field(cx)
-                                .aria_label(Text::new("scene_tree.search")),
-                        ),
-                    )
-                    .child(self.add_button(cx)),
-            )
+            .child(self.top(cx))
             .children(finds_nothing.then(|| {
                 let text = Text::new("scene_tree.no_match");
                 div().px_3().py_1().child(muted("no-match", text, cx))

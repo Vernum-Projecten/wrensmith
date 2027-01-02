@@ -18,7 +18,8 @@
 //! with `add` only the window for adding, with `work` only those of adding and saving, with `tree` those of the tree, with `unsaved` the question before something closes,
 //! with `files` those about making and renaming scenes, with `gone` those of a file that went, with
 //! `folders` those of a folder that went or was replaced and with
-//! `circle` those of scenes inside each other, with `cameras` those of the cameras of a scene, and with `assets` those of the files of the game.
+//! `circle` those of scenes inside each other, with `cameras` those of the cameras of a scene, with `assets` those of the files of the game, and
+//! with `in-sight` the plus of the tree, the tip with the keys and the line for a camera without room.
 //! These need the engine: `cargo build -p wrensmith_engine`.
 //!
 //! Only `disks` connects a test disk to this computer, on macOS, and nothing else draws those pictures.
@@ -33,6 +34,7 @@ mod editor_settings;
 mod folders;
 mod frame;
 mod gallery;
+mod in_sight;
 mod inspector;
 mod messages;
 mod pace;
@@ -199,6 +201,7 @@ fn draw_only(name: &str, folder: &Path) -> Option<Result<(), Box<dyn Error>>> {
         "tree" => scenes::tree(folder),
         "add" => add::draw_all(folder),
         "cameras" => cameras::draw_all(folder),
+        "in-sight" => in_sight::draw_all(folder),
         "add-component" => inspector::add_component(folder),
         "sky" => inspector::sky(folder),
         "tips" => inspector::tips(folder),
