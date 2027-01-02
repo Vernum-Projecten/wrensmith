@@ -4,7 +4,7 @@
 # Builds all packages, signs them and proves where they come from (ADR 0054). Only release.yml calls it, and everything
 # that changes a package stands here, because the proof names this file:
 # https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/increase-security-rating
-# No job here takes anything from a cache. The games are played here too, so that each begins as soon as its package is there.
+# No job here takes anything from a cache. The games are built and played here too, so that each begins as soon as it can.
 name: Packages
 
 on:
@@ -22,16 +22,12 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/windows-download.yml
-    with:
-      plays-later: true # So that signing does not wait for it.
 
   linux:
     name: Linux
     permissions:
       contents: read
     uses: ./.github/workflows/linux-download.yml
-    with:
-      plays-later: true # So that signing does not wait for it.
 
   # Code of others runs while this builds, so no secret is near.
   macos:
@@ -196,10 +192,39 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # The games that are played below, built at the same time as the packages.
+  game-linux:
+    name: Linux / game (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/game.yml
+    with:
+      os: ${{ matrix.os }}
+
+  game-macos:
+    name: macOS / game
+    permissions:
+      contents: read
+    uses: ./.github/workflows/game.yml
+    with:
+      os: macos-latest
+
+  game-windows:
+    name: Windows / game
+    permissions:
+      contents: read
+    uses: ./.github/workflows/game.yml
+    with:
+      os: windows-latest
+
   # Nothing changes these packages any more, so this does not wait for the signing.
   play-linux:
     name: Linux / play (${{ matrix.os }})
-    needs: linux
+    needs: [linux, game-linux]
     strategy:
       fail-fast: false
       matrix:
@@ -214,7 +239,7 @@ jobs:
   # The app as people get it, with the signature of Apple.
   play-macos:
     name: macOS / play
-    needs: sign
+    needs: [sign, game-macos]
     permissions:
       contents: read
     uses: ./.github/workflows/play.yml
@@ -224,7 +249,7 @@ jobs:
 
   play-windows:
     name: Windows / play
-    needs: sign-windows
+    needs: [sign-windows, game-windows]
     permissions:
       contents: read
     uses: ./.github/workflows/play.yml

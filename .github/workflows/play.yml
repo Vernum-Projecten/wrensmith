@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Installs a finished package as a person does, opens a new project in the app and plays it. The game is built from nothing,
-# as on the computer of a new person, so nothing comes from a cache. It runs code of others, and has no secret.
+# Installs a finished package as a person does, opens a new project in the app and plays it. Most of the game was built in
+# the same run by game.yml, and nothing comes from a cache. That a game builds from nothing, as on the computer of a new
+# person, is tried each night on all three systems by "templates (..., play)". It runs code of others, and has no secret.
 name: Play
 
 on:
@@ -50,8 +51,27 @@ jobs:
           if ($inside.Count -ne 3) { throw "$($inside.Count) programs are in the package, and not 3" }
           $all = @($package) + $inside.FullName
           packaging\windows\sign.ps1 -Check @all
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: game-${{ inputs.os }}
+          path: game
       - name: Toolchain
         run: rustup toolchain install
+      - name: What a game needs to build on Ubuntu
+        if: runner.os == 'Linux'
+        run: packaging/linux/needs.sh
+      # When something of it does not fit, Cargo builds that again. Then this only takes longer.
+      - name: A new project, and what is built of its game
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/projects"
+          new_project="$(echo game/new_project*)"
+          chmod +x "$new_project"
+          "$new_project" "$RUNNER_TEMP/projects"
+          zstd -dc game/built.tar.zst | tar -xf - -C "$RUNNER_TEMP/projects/played"
+          rm -r game
+          touch "$RUNNER_TEMP/begin"
       - name: Tools that look at a window, and a driver
         if: runner.os == 'Linux'
         uses: ./.github/actions/ubuntu-packages
@@ -61,29 +81,26 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/projects"
-          cargo run --locked -p wrensmith_project --example new_project -- "$RUNNER_TEMP/projects"
           packaging/macos/play.sh made/*.dmg "$RUNNER_TEMP/projects" pictures
       - name: Install, open a new project and play it (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $projects = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'projects')).FullName
-          cargo run --locked -p wrensmith_project --example new_project -- $projects
-          if ($LASTEXITCODE -ne 0) { throw 'no project' }
-          packaging\windows\play.ps1 (Get-ChildItem made\*.msi).FullName $projects pictures
+        run: packaging\windows\play.ps1 (Get-ChildItem made\*.msi).FullName (Join-Path $env:RUNNER_TEMP projects) pictures
       - name: Install, open a new project and play it (Linux)
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          sudo apt-get update
-          # The app asks a person to install these before the first game.
-          sudo apt-get install -y --no-install-recommends \
-            g++ pkg-config libx11-dev libasound2-dev libudev-dev libxkbcommon-x11-0 libwayland-dev libxkbcommon-dev
           sudo apt-get install -y --no-install-recommends ./made/*.deb
-          mkdir pictures "$RUNNER_TEMP/projects"
-          cargo run --locked -p wrensmith_project --example new_project -- "$RUNNER_TEMP/projects"
+          mkdir pictures
           packaging/linux/play.sh pictures "$RUNNER_TEMP/projects" wrensmith
+      - name: What the app built itself
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/projects/played/target"
+          all="$(find . -name '*.rlib' | wc -l)" new="$(find . -name '*.rlib' -newer "$RUNNER_TEMP/begin" | wc -l)"
+          echo "$new of $all libraries are new"
+          if [[ "$new" -gt 50 ]]; then echo "::warning::The app did not take what game.yml built, so this took long"; fi
       - name: Remove the app, and keep the project as it is
         if: runner.os == 'Linux'
         run: |
