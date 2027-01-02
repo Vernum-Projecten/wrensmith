@@ -839,13 +839,17 @@ A game from a newer Wrensmith is left alone.
 
 ### Unsaved work
 
-One window names every scene with unsaved work, before its tab, its project or the app closes. Such a tab has a dot and no cross. Requirements: SAV-2.
+One window names every scene with unsaved work, before its tab, its project or the app closes. Such a tab has a dot before its name. Requirements: SAV-2.
 
 ![Unsaved work screen: two scenes with their folders, and buttons to close without saving, to cancel, or to save and close](unsaved.jpg)
 
 The window closes only when every scene is saved. Otherwise it stays and says why below that scene. "Save a copy elsewhere…" stands there too, and opens the window of the system for choosing a place.
 
 ![Every state in the dark and the light: a save failed, it saves, newer work, another program changed the file, the file is gone, the app quits, and the tabs with a dot](unsaved-states.jpg)
+
+A new colour, a first cube or a new component can still wait for its file when the disk is busy. The question names it, saving waits for it, and nothing closes without it. When it does not work, the reason stands in the question, and the question stays open.
+
+![Closing while a change is still on its way, in the dark and the light: it waits for its file, the file is still not there after Save, the change did not work, only something new is unsaved, and the smallest window with text at 200%](closing-waits.jpg)
 
 Two scenes never go into one file. While you choose a place or a copy is being saved, the buttons that cannot work are off, and their tip says why.
 
