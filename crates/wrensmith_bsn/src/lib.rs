@@ -34,6 +34,6 @@ pub use not_yet::{NotYet, NotYetFound, not_yet};
 pub use quotes::{is_name, quote};
 pub use read::{Limits, Sink, read_into, read_part, read_value};
 pub use tree::{
-    Fields, ListedValue, NamedValue, Part, PartKind, Path, Related, Scene, Thing, Value, ValueKind,
-    read,
+    Fields, LIST, ListedValue, NamedValue, PAIR, Part, PartKind, Path, Related, Scene, Thing,
+    Value, ValueKind, read,
 };

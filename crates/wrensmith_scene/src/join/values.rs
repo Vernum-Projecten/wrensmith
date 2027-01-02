@@ -99,7 +99,8 @@ fn walk(fields: Three<&Fields<'_>>, way: &[Step], found: &mut Vec<Differs>) -> b
     true
 }
 
-/// Goes into a value when it is the same type in all three. A point or a rotation is one value.
+/// Goes into a value when it is the same type in all three. A point or a rotation is one value, and so is a list,
+/// because its rows have no names (ADR 0062).
 fn walk_inside(values: Three<Option<&Value<'_>>>, way: &[Step], found: &mut Vec<Differs>) -> bool {
     let inside = values.map(|value| match &value?.kind {
         ValueKind::Type { path, fields } => Some((path.type_path(), fields)),
@@ -109,7 +110,8 @@ fn walk_inside(values: Three<Option<&Value<'_>>>, way: &[Step], found: &mut Vec<
         return false;
     };
     let is_same_type = start.0 == yours.0 && yours.0 == file.0;
-    let is_one_value = values.into_iter().flatten().all(is_numbers);
+    let mut all = values.into_iter().flatten();
+    let is_one_value = all.clone().all(is_numbers) || all.any(|value| value.rows().is_some());
     is_same_type && !is_one_value && walk([start.1, yours.1, file.1], way, found)
 }
 

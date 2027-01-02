@@ -92,3 +92,4 @@
   - [0058: No old versions before 1.0.0](adr/0058-no-old-versions-before-stable.md)
   - [0059: A scene and its file are joined by things and values](adr/0059-joining-a-scene-and-its-file.md)
   - [0061: Small pictures of files come from a second engine](adr/0061-small-pictures-from-a-second-engine.md)
+  - [0062: Lists of values in a scene](adr/0062-lists-of-values-in-a-scene.md)

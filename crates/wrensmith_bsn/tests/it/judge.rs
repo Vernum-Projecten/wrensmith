@@ -140,6 +140,54 @@ pub(crate) fn compare(text: &str) -> Result<(), TestCaseError> {
     Ok(())
 }
 
+/// Bevy has no list of values yet, so ours is a type with a row for each value (#404).
+#[test]
+fn both_read_a_list_of_values_in_a_type() {
+    for (rows, count) in [
+        ("", 0),
+        ("0", 1),
+        ("0, 3, 31,", 3),
+        ("\"a.png\", \"b.png\"", 2),
+        ("glam::Vec3 { x: 1.0, y: 2.5 }, glam::Vec3 { z: 0.5 }", 2),
+        ("wrensmith_loader::List(1, 2), wrensmith_loader::List()", 2),
+        ("1, 2.5, \"c\", true", 4),
+        ("wrensmith_loader::Pair(\"egg\", 0.5)", 1),
+        ("wrensmith_loader::Pair(1, wrensmith_loader::List(2)),", 1),
+        (
+            "core::option::Option::Some(4), core::option::Option::None",
+            2,
+        ),
+    ] {
+        for text in [
+            format!("village::Path {{ points: wrensmith_loader::List({rows}), closed: true }}"),
+            format!("village::Path(wrensmith_loader::List({rows}))"),
+        ] {
+            assert_eq!(
+                not_yet(&text, Limits::default()).unwrap().len(),
+                0,
+                "{text}"
+            );
+            compare(&text).unwrap();
+            let BsnRoot(read) = bevy_reads(&text).unwrap();
+            let [BsnEntry::FromTemplatePatch(part)] = &read.entries[..] else {
+                panic!("{read:?}");
+            };
+            let list = match &part.fields {
+                BsnFields::NamedFields(fields) => fields.first().map(|field| &field.value),
+                BsnFields::UnnamedFields(values) => values.first(),
+                BsnFields::Unit => None,
+            };
+            let Some(BsnValue::Type(list)) = list else {
+                panic!("{list:?}");
+            };
+            let BsnFields::UnnamedFields(rows) = &list.fields else {
+                panic!("{list:?}");
+            };
+            assert_eq!(rows.len(), count, "{text}");
+        }
+    }
+}
+
 proptest! {
     #[test]
     fn a_scene_means_the_same_to_both(text in soup::scene()) {

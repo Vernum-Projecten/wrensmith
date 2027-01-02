@@ -227,7 +227,8 @@ It asks which crates are built again when somebody builds the game with the feat
   build, and builds nothing.
 - **It names each crate that the engine asks for with other features,** and which ones they are. Such a crate is the cause, and everything that
   stands on it is built again with it.
-- **One cause is known and passes.** On Windows, `cap-std` and our pipes get more features of `windows-sys` than Bevy asks for. `cap-std` opens files
+- **One cause is known and passes.** On Windows, `cap-std`, our pipes and `winapi-util`, with which we tell files apart, get more features
+  of `windows-sys` than Bevy asks for. `cap-std` opens files
   only inside the folder that a person trusted, and we write no such code of our own. The engine also has parts of `wrensmith_loader` that the
   game may not have. Any other crate fails the check.
 - **On macOS and Linux nothing of Bevy is built twice.** There `cap-std` asks for a feature of `rustix`, and `libproc` for one of `errno`. Nearly all of Bevy
@@ -289,7 +290,8 @@ The outline of `bevy_mod_outline` 0.14.0 did not show there in 30 seconds. The m
 The shader of the outline has the same form that
 [#241](https://github.com/Vernum-Projecten/wrensmith/issues/241) found in the sprites of Bevy: it keeps `instance_index` in a `let`, and naga 30.0.2 then counts the
 first thing twice for DirectX 12. That is the cause: on 31 December 2026 every outline was there on Windows once the shader no longer kept the number in a `let`. The
-finished game lacks the outline as well, and it comes back with wgpu 31.
+finished game lacks the outline as well, and the repair comes with wgpu 31. On 2 January 2027 the outline was there in one run with the same
+versions, so the test does not judge it on Windows.
 A model that changes its shape can have the wrong one there. Add-ons with a shader of their own have to be tried on Windows, also the ten of
 [#212](https://github.com/Vernum-Projecten/wrensmith/issues/212).
 
