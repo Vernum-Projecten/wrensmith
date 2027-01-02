@@ -54,6 +54,9 @@ paths: ["**/*.rs", "**/tests/**"]
 - Set the size of the text with `size_text`, which writes it into the settings file. `set_look` does not stay, because
   the app reads that file again.
 - The desk answers first and gives the 3D view its turn after that. Look at the desk once more before you check the view.
+- `settle` moves the clock of the test by two seconds. Do not call it while another thread works, because a time
+  limit of the app runs out then. The same goes for `advance_clock` while an answer is on its way.
+- Keep what a key or a click ends, such as an engine, before you press it. The next one can be there already.
 - A test that fails now and then: `cargo nextest run --locked -p <crate> --stress-count 200 -E 'test(<name>)'`.
 - What a screen reader says, typing with an input method, and the clipboard of the system
   need a check by a person on each system.

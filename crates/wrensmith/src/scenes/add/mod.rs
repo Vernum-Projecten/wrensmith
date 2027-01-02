@@ -468,16 +468,19 @@ async fn bring_and_edit(
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::path::Path;
     use std::time::{Duration, Instant};
 
     use gpui_kit::component::WindowExt;
     use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext};
+    use gpui_kit::{
+        AnyWindowHandle, AppContext, Entity, SharedString, TestAppContext, VisualTestContext,
+    };
     use wrensmith_link::message::PathInProject;
     use wrensmith_project::ProjectRoot;
 
     use super::files::{Files, Shelf};
-    use super::{Ground, Missing, Target, show};
+    use super::{Ground, Missing, Target, Thing, show};
     use crate::MainWindow;
     use crate::messages::tests::{click, has, live_words, nodes, settle};
     use crate::project::Project;
@@ -492,12 +495,8 @@ mod tests {
         cx.run_until_parked();
     }
 
-    /// A busy computer is no folder that cannot be read, and the next look finds the rest.
-    #[gpui_kit::test]
-    fn a_look_for_files_that_took_too_long_says_so_and_looks_again(cx: &mut TestAppContext) {
-        let around = tempfile::tempdir().unwrap();
-        fs::create_dir_all(around.path().join("assets")).unwrap();
-        fs::write(around.path().join("assets/stone.glb"), "").unwrap();
+    /// Opens the list for a scene of a game in this folder.
+    fn open(around: &Path, cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Shelf>) {
         cx.executor().allow_parking();
         cx.update(crate::start);
         // A dialog that moves stays until it is out of sight.
@@ -506,9 +505,9 @@ mod tests {
         cx.run_until_parked();
         let window = cx.windows()[0];
         let scene = PathInProject::try_from("assets/a.bsn".to_owned()).unwrap();
-        let root = ProjectRoot::open(around.path()).unwrap();
+        let root = ProjectRoot::open(around).unwrap();
         let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
-        let game = Some(around.path().to_owned());
+        let game = Some(around.to_owned());
         let files = cx.new(|_| Shelf::new(game, scene.clone()));
         let target = Target {
             project: project.downgrade(),
@@ -521,6 +520,43 @@ mod tests {
             show(target, shown, None, window, cx);
         })
         .unwrap();
+        (window, files)
+    }
+
+    /// The table has the names as Bevy spells them, and words of other programs.
+    #[gpui_kit::test]
+    fn the_search_finds_each_thing_by_all_its_names(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        let (window, _files) = open(around.path(), cx);
+        settle(cx);
+        let rows = |cx: &mut TestAppContext| {
+            let nodes = nodes(window, cx);
+            let rows = nodes.values().map(|node| &node["aria"]);
+            let rows = rows.filter(|aria| aria["role"] == "ListBoxOption");
+            let names = rows.filter_map(|aria| Some(aria["label"].as_str()?.to_owned()));
+            names.collect::<Vec<_>>()
+        };
+        let all = rows(cx).len();
+        for thing in Thing::ALL {
+            let own = SharedString::from(thing.name());
+            for name in thing.other_names() {
+                let mut visual = VisualTestContext::from_window(window, cx);
+                visual.simulate_keystrokes("secondary-a");
+                visual.simulate_input(name);
+                let found = rows(cx);
+                assert!(found.iter().any(|it| *it == own), "{name}: {found:?}");
+                assert!(found.len() < all, "{name} finds everything");
+            }
+        }
+    }
+
+    /// A busy computer is no folder that cannot be read, and the next look finds the rest.
+    #[gpui_kit::test]
+    fn a_look_for_files_that_took_too_long_says_so_and_looks_again(cx: &mut TestAppContext) {
+        let around = tempfile::tempdir().unwrap();
+        fs::create_dir_all(around.path().join("assets")).unwrap();
+        fs::write(around.path().join("assets/stone.glb"), "").unwrap();
+        let (window, files) = open(around.path(), cx);
         for (missing, says) in [
             (Missing::NotRead, "A folder could not be read"),
             (Missing::TooMuch, "There is too much in the folder assets"),

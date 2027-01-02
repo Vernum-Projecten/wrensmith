@@ -95,16 +95,18 @@ impl Thing {
     /// Returns what Bevy and other programs call it. These words are English in every language.
     pub(super) const fn other_names(self) -> &'static [&'static str] {
         match self {
-            Self::Cube => &["box", "cuboid"],
-            Self::Ball => &["sphere"],
-            Self::Capsule => &["pill"],
-            Self::Ring => &["torus", "donut"],
-            Self::Floor => &["plane", "ground"],
+            Self::Cube => &["Cuboid", "box"],
+            Self::Ball => &["Sphere"],
+            Self::Capsule => &["Capsule3d", "pill"],
+            Self::Cylinder => &["Cylinder"],
+            Self::Cone => &["Cone"],
+            Self::Ring => &["Torus", "donut"],
+            Self::Floor => &["Plane3d", "ground"],
             Self::Stairs => &["steps"],
-            Self::Sun => &["directional light"],
-            Self::Lamp => &["point light", "bulb"],
-            Self::Spotlight => &["spot light"],
-            Self::Cylinder | Self::Cone | Self::Camera => &[],
+            Self::Sun => &["DirectionalLight", "directional light"],
+            Self::Lamp => &["PointLight", "point light", "bulb"],
+            Self::Spotlight => &["SpotLight", "spot light"],
+            Self::Camera => &["Camera3d"],
         }
     }
 
