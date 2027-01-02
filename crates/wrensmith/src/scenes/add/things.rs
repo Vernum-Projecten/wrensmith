@@ -9,6 +9,7 @@ use gpui_kit::assets::IconName;
 use wrensmith_link::message::{CameraStand, SceneText};
 use wrensmith_project::shapes;
 
+use crate::bevy_names::{MATERIAL, MESH};
 use crate::language::Text;
 
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
@@ -183,7 +184,7 @@ impl Thing {
 
 fn mesh(number: usize) -> String {
     let file = shapes::FILE_IN_ASSETS;
-    format!("bevy_mesh::components::Mesh3d(\"{file}#Mesh{number}/Primitive0\")")
+    format!("{MESH}(\"{file}#Mesh{number}/Primitive0\")")
 }
 
 /// Writes the shape of a cube, which is the first one in the file.
@@ -194,10 +195,7 @@ pub(in crate::scenes) fn cube() -> String {
 /// Writes the material that all our shapes have at first.
 pub(in crate::scenes) fn material() -> String {
     let file = shapes::FILE_IN_ASSETS;
-    format!(
-        "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>\
-         (\"{file}#Material0/std\")"
-    )
+    format!("{MATERIAL}(\"{file}#Material0/std\")")
 }
 
 /// Whether a thing of a scene with these parts is a camera.

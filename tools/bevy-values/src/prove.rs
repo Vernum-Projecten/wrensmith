@@ -67,8 +67,8 @@ pub struct Tried {
     camera: &'static [&'static str],
     /// What goes wrong without `before`.
     without: Option<&'static str>,
-    /// What the thing has to have as well.
-    beside: &'static [&'static str],
+    /// What the thing has to have as well: one part of each list.
+    beside: &'static [&'static [&'static str]],
     /// A piece of the name of the system that reads it.
     read_by: Option<&'static str>,
     /// Why it also works without its lines for `main`.

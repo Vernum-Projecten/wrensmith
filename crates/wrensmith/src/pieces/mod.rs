@@ -386,14 +386,12 @@ pub(crate) fn command(
         .border_1()
         .border_color(cx.theme().border)
         .rounded(cx.theme().radius)
-        .child(
-            div().flex_1().min_w_0().child(
-                Label::new(command.clone())
-                    .id("command")
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .whitespace_normal(),
-            ),
-        )
+        .child(div().flex_1().min_w_0().child(code_in_parts(
+            "command",
+            command.clone(),
+            parts_of_command(&command),
+            cx,
+        )))
         .child(
             Clipboard::new("copy")
                 .small()
@@ -409,21 +407,36 @@ pub(crate) fn command(
 /// GPUI breaks a long path only after a `:` or a `-`, or in the middle of a name.
 pub(crate) fn path(id: &'static str, path: impl Into<SharedString>, cx: &App) -> impl IntoElement {
     let path = path.into();
-    let parts: Vec<_> = parts_of_path(&path)
-        .map(|part| div().max_w_full().child(part.to_owned()))
-        .collect();
-    // A path begins at the left in every language.
+    let parts = parts_of_path(&path).map(ToOwned::to_owned).collect();
+    code_in_parts(id, path, parts, cx).text_small()
+}
+
+/// Shows a text of a computer that goes on in the next line only between its parts.
+fn code_in_parts(
+    id: &'static str,
+    whole: SharedString,
+    parts: Vec<String>,
+    cx: &App,
+) -> impl IntoElement + Styled + use<> {
+    let parts = parts.into_iter().map(|part| div().max_w_full().child(part));
+    // Code begins at the left in every language.
     h_flex()
         .id(id)
         .test_support()
         .role(Role::Label)
-        .aria_label(path)
+        .aria_label(whole)
         .flex_wrap()
         .w_full()
         .min_w_0()
-        .text_small()
         .font_family(cx.theme().mono_font_family.clone())
         .children(parts)
+}
+
+/// Cuts a command after each space, and the name of a type after each `::`. Nothing of it gets lost.
+fn parts_of_command(command: &str) -> Vec<String> {
+    let words = command.split_inclusive(' ');
+    let parts = words.flat_map(|word| word.split_inclusive("::"));
+    parts.map(ToOwned::to_owned).collect()
 }
 
 /// Cuts a path after each separator. Nothing of it gets lost.
@@ -546,6 +559,17 @@ mod tests {
             let parts: Vec<_> = parts_of_path(path).collect();
             assert_eq!(parts, expected);
         }
+    }
+
+    #[test]
+    fn a_command_keeps_every_sign_in_its_parts() {
+        let line = "app.add_plugins(bevy::pbr::Plugin::default());";
+        let parts = ["app.add_plugins(bevy::", "pbr::", "Plugin::", "default());"];
+        assert_eq!(parts_of_command(line), parts);
+        assert_eq!(
+            parts_of_command("cargo add bevy"),
+            ["cargo ", "add ", "bevy"]
+        );
     }
 
     struct Corner(SharedString);

@@ -142,6 +142,12 @@ impl<'a> PartView<'a> {
         name_in(self.part).is_some()
     }
 
+    /// Whether the thing starts from another scene with it.
+    #[must_use]
+    pub fn is_other_scene(&self) -> bool {
+        is_other_scene(&self.part.key())
+    }
+
     /// Returns the part as it is written, without its comments.
     #[must_use]
     pub fn text(&self) -> Foreign<String> {
@@ -155,6 +161,13 @@ impl<'a> PartView<'a> {
         // there is always an answer, and a caller needs no error for it.
         read_part(self.part.core(), Limits::default()).ok()
     }
+}
+
+/// Whether the key of a part is another scene, such as `:"tree.bsn"`. A template can begin with `@` too.
+#[must_use]
+pub fn is_other_scene(key: &str) -> bool {
+    let mut letters = key.chars();
+    matches!(letters.next(), Some(':' | '@')) && letters.next() == Some('"')
 }
 
 /// A list of things that belong to another thing.

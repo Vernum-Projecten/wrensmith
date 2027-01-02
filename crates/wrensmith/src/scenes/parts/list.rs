@@ -106,8 +106,8 @@ impl Entry {
     fn new(kind: &'static str, part: &'static PartName, target: &Target) -> Self {
         let group = group_name(&part.group);
         let of_bevy = bevy_names::short(kind);
-        let asks_for_a_camera = part.is_for_camera() && target.has_no_camera();
-        let gets_none = target.getting(kind, part).is_empty() && !asks_for_a_camera;
+        let asks_for_a_camera = part.is_for_camera() && target.chosen.has_no_camera(kind);
+        let gets_none = target.chosen.gets_none(kind, part) && !asks_for_a_camera;
         let why_not = if gets_none {
             Some(WhyNot::IsThere)
         } else if part.is_not_built() {
@@ -134,7 +134,7 @@ impl Entry {
     /// Says why the thing cannot get it, or nothing when it can.
     fn reason(&self, target: &Target) -> Option<SharedString> {
         Some(match self.why_not? {
-            WhyNot::IsThere if target.things.len() > 1 => {
+            WhyNot::IsThere if target.chosen.are_several() => {
                 Text::new("add_component.are_there").into()
             }
             WhyNot::IsThere => Text::new("add_component.is_there").into(),
@@ -437,7 +437,9 @@ impl PartList {
         });
         let brings = bevy_names::brings(entry.kind).join(", ");
         let mut needs = Vec::new();
-        if part.is_for_camera() && self.target.has_no_camera() {
+        let missing = self.target.chosen.missing(entry.kind, part);
+        let missing = missing.filter(|_| entry.why_not.is_none());
+        if part.is_for_camera() && self.target.chosen.has_no_camera(entry.kind) {
             needs.push(Text::new("add_component.for_camera"));
         }
         if entry.why_not.is_none() && self.target.is_only_in_game(entry.kind, part) {
@@ -449,7 +451,7 @@ impl PartList {
         if part.computer().is_some() {
             needs.push(Text::new("add_component.needs_computer"));
         }
-        let others = self.target.who_not(entry.kind, part);
+        let others = self.target.chosen.who_not(entry.kind, part);
         let others = others.filter(|_| entry.why_not.is_none());
         let needs = needs.into_iter().map(SharedString::from);
         let needs: Vec<_> = others.into_iter().chain(needs).collect();
@@ -463,6 +465,8 @@ impl PartList {
         let needs = (!needs.is_empty()).then(|| muted("needs", needs, cx).into_any_element());
         let parts = [
             Some(heading("part", part.name.clone()).into_any_element()),
+            // Before the help, which can be long.
+            missing.map(|it| text("belongs-on", it.says()).into_any_element()),
             why_not.map(|why| {
                 let why = LiveRegion::new("why-not", why).w_full();
                 div().child(why).into_any_element()
@@ -523,7 +527,7 @@ impl Render for PartList {
                 .items(items)
         });
         let groups: Vec<_> = groups.collect();
-        let asks = self.target.asks();
+        let asks = self.target.chosen.asks();
         let about = cx.weak_entity();
         let (typed, chosen, confirmed) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
         let list = self.list.clone();

@@ -339,6 +339,22 @@ pub(crate) fn add_component(to: &Path) -> Made {
     type_keys(&mut scene.cx, window, "e y e s enter");
     scene.wait_for("add-component-question")?;
     scene.draw("add-component-asks-camera", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    ask(&mut scene)?;
+    type_keys(
+        &mut scene.cx,
+        window,
+        "s h o w space t h e space t r i a n g l e s",
+    );
+    scene.draw("add-component-belongs-on", to)?;
+    type_keys(&mut scene.cx, window, "enter");
+    scene.wait_for("add-missing")?;
+    scene.draw("add-component-asks-missing", to)?;
+    // Without it, the inspector says that the component does nothing.
+    scene.click("add-missing")?;
+    scene.click("add-it")?;
+    scene.settle()?;
+    scene.draw("inspector-does-nothing", to)?;
     drop(scene);
     // The engine of this build has no light with rays, and the one that stands in says that it has.
     let (desk, folder) = game("wrensmith_stand_in", &[("valued.bsn", INN)])?;

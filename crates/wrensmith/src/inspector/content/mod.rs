@@ -11,14 +11,13 @@ use wrensmith_link::message::{
     FieldInfo, PartFrom, PartNow, SceneText, ThingContent, ThingValues, TypeInfo, ValueKind,
     ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
 };
+use wrensmith_scene::misplaced;
 
 use super::texts::{self, Number};
-use crate::bevy_names::{self as names, PartName};
+pub(super) use crate::bevy_names::MATERIAL;
+use crate::bevy_names::{self as names, MESH, PartName};
 use crate::language::Text;
 
-const MESH: &str = "bevy_mesh::components::Mesh3d";
-pub(super) const MATERIAL: &str =
-    "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>";
 const COLOUR: &str = "bevy_color::color::Color";
 const TURN: &str = "glam::Quat";
 
@@ -45,6 +44,8 @@ pub(super) struct Part {
     pub(super) help: Option<String>,
     pub(super) is_in_file: bool,
     pub(super) note: Option<Note>,
+    /// What it belongs on, such as "a lamp", when it does nothing on this thing.
+    pub(super) belongs_on: Option<&'static str>,
     pub(super) rows: Vec<Row>,
     /// The values that a person seldom needs.
     pub(super) more: Vec<Row>,
@@ -155,7 +156,16 @@ pub(super) fn content(
     };
     let shown = values.parts.iter();
     let shown = shown.filter(|part| !names::is_hidden(part.name.as_str()));
-    let mut parts: Vec<Part> = shown.map(|now| part(now, thing, types)).collect();
+    // The file has other scenes that did not load, and what the view leaves out can still be in the game.
+    let has = values.parts.iter().map(|it| &it.name);
+    let has = has.chain(values.left_out.iter().map(|it| &it.name));
+    let has = has.chain(thing.parts.iter().map(|it| &it.key));
+    let has: Vec<_> = has.map(SceneText::as_str).collect();
+    let shown = shown.map(|now| Part {
+        belongs_on: misplaced(now.name.as_str(), &has).map(|it| it.on),
+        ..part(now, thing, types)
+    });
+    let mut parts: Vec<Part> = shown.collect();
     join_mesh_and_material(&mut parts);
     // The place is what a person looks for first.
     parts.sort_by_key(|part| part.kind != "bevy_transform::components::transform::Transform");
@@ -235,6 +245,7 @@ fn without_values(kind: &str) -> Part {
         help: None,
         is_in_file: true,
         note: None,
+        belongs_on: None,
         rows: Vec::new(),
         more: Vec::new(),
     }

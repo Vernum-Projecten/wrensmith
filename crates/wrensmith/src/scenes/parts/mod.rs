@@ -3,15 +3,20 @@
 
 //! The window "Add component": every part that the selected thing can get.
 //!
+//! - `chosen`: the things that get a part
 //! - `list`: the groups, the search and what a part is
 //! - `manifest`: the features that the game gets with it
+//! - `missing`: what the thing needs for it as well
 //! - `question`: what a part needs beside itself, before it comes
 
+mod chosen;
 mod list;
 mod manifest;
+mod missing;
 mod question;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::NotificationType;
@@ -22,12 +27,15 @@ use gpui_kit::{
 use wrensmith_desk::DeskError;
 use wrensmith_link::message::{
     DescribeTypes, EditScene, PathInProject, ReadTree, SceneAuthor, SceneCommand, SceneEdit,
-    SceneText, ThingInfo, ThingNumber, TypeInfo,
+    SceneText, ThingNumber, TypeInfo,
 };
 use wrensmith_project::Foreign;
 use wrensmith_project::used::UsedFile;
 
+use self::chosen::{Alike, Chosen, has, is_camera};
 use self::manifest::Needs;
+use self::missing::Missing;
+use super::add as shapes;
 use super::commands::has_scene;
 use super::reasons::{not_changed, tell_not_changed};
 use super::report::{Change, Changes};
@@ -48,12 +56,6 @@ actions!(
 
 /// A window with less height than this, in root sizes, has little room for words.
 const LOW: f32 = 30.;
-
-/// The parts that make a thing a camera.
-const CAMERAS: [&str; 2] = [
-    "bevy_camera::components::Camera3d",
-    "bevy_camera::components::Camera2d",
-];
 
 pub(crate) fn add_items(menus: &mut Menus) {
     menus.item(
@@ -106,19 +108,9 @@ fn selected(project: &Entity<Project>, cx: &App) -> Option<(PathInProject, Vec<T
 struct Target {
     project: Entity<Project>,
     scene: PathInProject,
-    /// The selected things, each with the keys of the parts that stand in the file.
-    things: Vec<ThingInfo>,
+    chosen: Rc<Chosen>,
     /// What the engine knows of the parts, or nothing when it does not run.
     known: Option<BTreeMap<String, TypeInfo>>,
-}
-
-/// How many of the selected things do not get a part.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct Share {
-    /// Those that have it already.
-    have: u64,
-    /// Those that do nothing with it, because it is for a camera.
-    no_camera: u64,
 }
 
 /// A part that a person chose.
@@ -130,7 +122,7 @@ struct Adding {
 }
 
 /// The cameras of a scene that can get a part.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Debug, Default)]
 struct Cameras {
     free: Vec<Camera>,
     /// Whether another one has the part already.
@@ -138,37 +130,14 @@ struct Cameras {
 }
 
 /// A camera of the scene.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug)]
 struct Camera {
     thing: ThingNumber,
     name: Option<SharedString>,
+    has: Alike,
 }
 
 impl Target {
-    /// Whether nothing of it can have a part for a camera.
-    fn has_no_camera(&self) -> bool {
-        !self.things.iter().any(|one| is_camera(&one.parts))
-    }
-
-    /// Returns the things that get a part: those that do not have it, and for a part of a camera only cameras.
-    fn getting(&self, kind: &str, part: &PartName) -> Vec<ThingNumber> {
-        let all = self.things.iter().filter(|one| !has(one, kind));
-        let all = all.filter(|one| !part.is_for_camera() || is_camera(&one.parts));
-        all.map(|one| one.thing).collect()
-    }
-
-    /// Returns how many things do not get it. When no camera is among them, the app asks for one.
-    fn share(&self, kind: &str, part: &PartName) -> Share {
-        let count = |is_it: &dyn Fn(&&ThingInfo) -> bool| {
-            u64::try_from(self.things.iter().filter(is_it).count()).unwrap_or(u64::MAX)
-        };
-        let asks_for_cameras = part.is_for_camera() && !self.has_no_camera();
-        Share {
-            have: count(&|one| has(one, kind)),
-            no_camera: count(&|one| asks_for_cameras && !has(one, kind) && !is_camera(&one.parts)),
-        }
-    }
-
     /// Whether Bevy in the 3D view can read a part, or nothing while there is no 3D view.
     fn can_read(&self, kind: &str) -> Option<bool> {
         let known = self.known.as_ref()?;
@@ -180,42 +149,14 @@ impl Target {
         part.needs_more() && self.can_read(kind) == Some(false)
     }
 
-    /// Says who of them does not get a part, before it comes. One thing alone has its own words for that.
-    fn who_not(&self, kind: &str, part: &PartName) -> Option<SharedString> {
-        if self.things.len() < 2 {
-            return None;
-        }
-        let share = self.share(kind, part);
-        let lines = [
-            (share.have, Text::new("add_component.have_it")),
-            (share.no_camera, Text::new("add_component.no_cameras")),
-        ];
-        let lines = lines.into_iter().filter(|(count, _)| *count > 0);
-        let lines: Vec<_> = lines
-            .map(|(count, words)| words.count(count, &[]))
-            .collect();
-        (!lines.is_empty()).then(|| lines.join(" ").into())
+    /// Whether a person can add a part with this window.
+    fn can_add(&self, kind: &str) -> bool {
+        let part = bevy_names::to_add().find(|(other, _)| *other == kind);
+        let is_read = |part: &PartName| self.can_read(kind) == Some(true) || part.needs_more();
+        part.is_some_and(|(_, part)| {
+            !part.is_not_built() && part.to_choose().is_empty() && is_read(part)
+        })
     }
-
-    /// Asks what these things should get.
-    fn asks(&self) -> SharedString {
-        if let [one] = self.things.as_slice() {
-            return match shown(one.name.as_ref()) {
-                Some(name) => Text::new("add_component.asks").with(&[("name", &name)]),
-                None => Text::new("add_component.asks_nameless").into(),
-            };
-        }
-        let count = u64::try_from(self.things.len()).unwrap_or(u64::MAX);
-        Text::new("add_component.asks_several").count(count, &[])
-    }
-}
-
-fn has(thing: &ThingInfo, kind: &str) -> bool {
-    thing.parts.iter().any(|part| part.as_str() == kind)
-}
-
-fn is_camera(parts: &[SceneText]) -> bool {
-    parts.iter().any(|part| CAMERAS.contains(&part.as_str()))
 }
 
 fn shown(name: Option<&SceneText>) -> Option<SharedString> {
@@ -249,9 +190,7 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                 Some(tree) => tree.answer().await.unwrap_or_default(),
                 None => Vec::new(),
             };
-            let chosen: HashSet<ThingNumber> = chosen.into_iter().collect();
-            let things = tree.into_iter().map(|one| one.info);
-            let things: Vec<_> = things.filter(|one| chosen.contains(&one.thing)).collect();
+            let chosen = Chosen::new(tree, &chosen.into_iter().collect());
             let known = match known {
                 Some(known) => known.await.ok(),
                 None => None,
@@ -260,7 +199,7 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
             let target = Target {
                 project,
                 scene,
-                things,
+                chosen: Rc::new(chosen),
                 known: known.map(|known| {
                     let types = known.types.into_iter();
                     types
@@ -271,7 +210,7 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
                 cx.default_global::<OnItsWay>().0.remove(&id);
-                if target.things.is_empty() {
+                if target.chosen.is_empty() {
                     return tell_gone(cx);
                 }
                 list::show(target, &lately, window, cx);
@@ -331,7 +270,7 @@ fn choose(
     window: &Window,
     cx: &mut App,
 ) {
-    let needs_camera = part.is_for_camera() && target.has_no_camera();
+    let needs_camera = part.is_for_camera() && target.chosen.has_no_camera(kind);
     let change = begins(&target, cx);
     let needs = manifest::look(part, &target.project, cx);
     window
@@ -345,10 +284,11 @@ fn choose(
                 || adding.needs != Needs::Nothing
                 || !part.code.is_empty()
                 || part.before.is_some()
-                || part.computer().is_some();
+                || part.computer().is_some()
+                || target.chosen.missing(kind, part).is_some();
             if !asks {
-                let things = target.getting(kind, part);
-                add(adding, &target, things, change, cx).await;
+                let things = target.chosen.getting(kind, part);
+                add(adding, &target, things, None, change, cx).await;
                 return;
             }
             let cameras = if needs_camera {
@@ -377,10 +317,11 @@ async fn cameras(kind: &str, target: &Target, cx: &AsyncApp) -> Cameras {
     };
     let all = tree.into_iter().map(|one| one.info);
     let all = all.filter(|one| is_camera(&one.parts));
-    let (have, free): (Vec<_>, Vec<_>) = all.partition(|one| has(one, kind));
+    let (have, free): (Vec<_>, Vec<_>) = all.partition(|one| has(&one.parts, kind));
     let free = free.into_iter().map(|one| Camera {
         thing: one.thing,
         name: shown(one.name.as_ref()),
+        has: Alike::alone(one.parts),
     });
     Cameras {
         free: free.collect(),
@@ -388,15 +329,26 @@ async fn cameras(kind: &str, target: &Target, cx: &AsyncApp) -> Cameras {
     }
 }
 
-/// Gives the game what it needs for a part, and then the part to things, as one step of undo.
+/// Gives the game what it needs for a part, and then the part to things, with what is missing there, as one step of
+/// undo.
 async fn add(
     adding: Adding,
     target: &Target,
     things: Vec<ThingNumber>,
+    missing: Option<Missing>,
     change: Change,
     cx: &mut AsyncApp,
 ) {
     let project = &target.project;
+    if missing.as_ref().is_some_and(Missing::needs_shapes)
+        && let Err(why) = shapes::bring_shapes(&project.downgrade(), &change, cx).await
+    {
+        cx.update(|cx| {
+            change.end(Err(why.into()), cx);
+            shapes::tell(why.into(), cx);
+        });
+        return;
+    }
     if let Needs::Change(needed) = adding.needs {
         let written = cx.update(|cx| manifest::write(needed, project, &change, cx));
         if let Err(problem) = written.await {
@@ -407,15 +359,17 @@ async fn add(
             return;
         }
     }
+    let mut edits = missing.map_or_else(Vec::new, |it| it.edits(adding.kind, &target.chosen));
+    edits.push(SceneEdit::AddPart {
+        things,
+        part: adding.kind.into(),
+    });
     let edit = EditScene {
         scene: target.scene.clone(),
         command: SceneCommand {
             name: None,
             author: SceneAuthor::Person,
-            edits: vec![SceneEdit::AddPart {
-                things,
-                part: adding.kind.into(),
-            }],
+            edits,
             gesture: None,
         },
     };

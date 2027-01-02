@@ -25,6 +25,7 @@ fn main() {
     let ours = read(here.join("prove.toml"));
     let (parts, computers) = (table(&list, "part"), table(&list, "computer"));
     let places = table(&ours, "places");
+    let things = table(&list, "thing");
     let all = places.values().filter_map(Value::as_array).flatten();
     let untried = ["not_tried", "only_with_rays"]
         .iter()
@@ -84,14 +85,14 @@ fn main() {
         writeln!(
             out,
             "Tried {{ ty: {ty:?}, used: {used:?}, on: {:?}, ready_on: {:?}, untried: {:?}, camera: &{:?}, \
-             without: {:?}, beside: &{:?}, read_by: {:?}, without_code: {:?}, expected: Expected {{ alone: {:?}, says: {:?} }}, \
+             without: {:?}, beside: &[{}], read_by: {:?}, without_code: {:?}, expected: Expected {{ alone: {:?}, says: {:?} }}, \
              needed: {}, value: {}, ready_value: {}, has_code: {}, code: |app: &mut App| {{",
             on.first(),
             word(known, "ready_place"),
             word(known, "untried"),
             words(known, "camera"),
             word(known, "without"),
-            words(known, "beside"),
+            beside(part, things, known),
             word(known, "read_by"),
             word(known, "without_code"),
             word(known, "alone"),
@@ -117,6 +118,26 @@ fn main() {
     writeln!(out, "pub static ONLY_WITH_RAYS: &[&str] = &{with_rays:?};").expect("a text");
     let folder = env::var_os("OUT_DIR").expect("Cargo says where");
     fs::write(Path::new(&folder).join("parts.rs"), out).expect("a place for the code");
+}
+
+/// Writes what the thing has to have as well: a part of each list. Our list says it, and `beside` has what only the
+/// system that reads the part wants.
+fn beside(part: &Table, things: &Table, known: &Table) -> String {
+    let thing = word(part, "on").map(|name| table(things, name));
+    let lists = thing.and_then(|it| it.get("has")?.as_array());
+    let lists = lists.into_iter().flatten().filter_map(Value::as_array);
+    let lists = lists.map(|them| them.iter().filter_map(Value::as_str).map(short).collect());
+    let own = words(known, "beside").into_iter().map(|it| vec![it]);
+    let all = lists.chain(own).map(|it: Vec<String>| format!("&{it:?}"));
+    all.collect::<Vec<_>>().join(", ")
+}
+
+/// Returns the last name of a part, and of each one between `<` and `>`.
+fn short(ty: &str) -> String {
+    let pieces = ty.split_inclusive('<');
+    pieces
+        .map(|it| it.rsplit("::").next().unwrap_or(it))
+        .collect()
 }
 
 /// Writes what the graphics card has to have.

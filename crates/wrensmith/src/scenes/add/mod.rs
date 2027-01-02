@@ -426,7 +426,7 @@ pub(super) async fn bring_shapes(
     Ok(())
 }
 
-fn tell(why: SharedString, cx: &mut App) {
+pub(super) fn tell(why: SharedString, cx: &mut App) {
     let message = Message {
         topic: Topic::NotAdded,
         kind: NotificationType::Error,

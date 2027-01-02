@@ -240,6 +240,9 @@ pub enum ReasonCode {
     /// A thing looks different inside another one, because that one is turned and scaled unevenly. It stands at the
     /// same place.
     ShapeChanged,
+    /// A component does nothing on the thing that has it. Its values are the component, what it belongs on, such as
+    /// "a lamp", and the components that are missing there.
+    Misplaced,
     /// A thing cannot keep its place in another one, because something is scaled to nothing there.
     NoPlaceInside,
     /// This thing has more than a group has, and that would be lost.
