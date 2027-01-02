@@ -87,8 +87,9 @@ GPUI_KIT_DRIVER=stdin GPUI_KIT_DRIVER_SIZE=1200x800 \
 
 **Before a push,** because GitHub found these and the Mac did not:
 
-- A menu on Windows and Linux also shows the lines between groups, and its text is wider. Look at a new line of words at
-  200% in the smallest window, and keep it short.
+- A menu on Windows and Linux also shows the lines between groups.
+- Tests on Windows and Linux have no fonts. GPUI counts each letter there as 0.6 of the size of the text, which is wider than
+  our font. A test that measures words can be red there and green on a Mac, so let a line of words hold in any font.
 - A new component in the loader has to be in our list of Bevy's parts: `save` and `check` of `tools/bevy-values`.
 - A document that was moved or renumbered leaves broken links, and the job `site` fails on them.
 - A `feat`, `fix` or `perf` needs a file in `changelog.d/`, or the job `ai-statement` fails.
