@@ -674,11 +674,13 @@ jobs:
           lists: bevy driver parts
           cache: true
       - uses: ./.github/actions/toolchain
+      # The libraries that the job `bevy` saves. They are the same, and a second set would take 1 GB (ADR 0029).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/bevy-values
           prefix-key: ${{ env.CACHE }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: bevy
+          save-if: false
       - name: Every part in a small game
         env:
           SHARE: ${{ matrix.share }}

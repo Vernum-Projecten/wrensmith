@@ -94,3 +94,15 @@ touches.
   [wants to give `D:` that kind of disk](https://github.com/actions/runner-images/issues/15315). It is a disk of the computer, and is gone after the job.
 - `rust-cache` 2.9.3 keeps every build of a library that is still in use, and one set went from 5.5 to 7.1 GB in a day, by new
   libraries and by old builds together. So we take the old ones away ourselves. The number in `CACHE` in `ci.yml` starts all sets again, at the price of one slow run on `main`.
+- On 2 January 2027 the tests on macOS were cut off at 20 minutes twice, because their saved libraries were gone and 673 crates were built.
+  #480 had added a line for a library that the app used already. That gave every set a new name, and `main` saved 5.2 GB of new sets for Linux and Windows
+  between 01:26 and 01:33. The Macs still waited for their turn. The set of `test` on macOS was last used at 01:22 and that of `bevy-parts` at 01:24, and
+  both were gone at 01:37. The sets that we saw used later were still there. So GitHub removed the sets that were used longest ago, as its page says.
+- One set for all jobs was 9.4 GB that day, so a second one never fits. `bevy-parts` takes the set of `bevy` now, because both build `tools/bevy-values`
+  with the same lock file. That leaves 8.4 GB, and a new name for all sets can still push out those of macOS.
+- `rust-cache` 2.9.3 has no input for a name made of the libraries alone. Its name holds every `Cargo.toml` of ours. With `add-rust-environment-hash-key: false`
+  it leaves out the version of Rust too, and no longer looks for an older set, so each new library would mean a build from nothing.
+  A name without the features of the libraries has a fault of its own: Cargo builds a library with other features again, and `rust-cache` does not save it, because a set
+  with that name is there. Every run would build it again.
+- From 1 January to that run, 20 commits on `main` changed a `Cargo.toml` or the lock file of the app, and 14 of them changed no version of a library there. At least four of the 14
+  changed features or how a library is built.
