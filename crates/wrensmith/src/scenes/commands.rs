@@ -80,6 +80,7 @@ impl Can {
                 save: has_work(state) || scenes.has_typed(scene),
                 // Undo takes a drag back too, and the first one of a scene is no step yet.
                 undo: state.undo.is_some()
+                    || engine.has_lost_a_selection(scene, cx)
                     || scenes.dragged(scene).is_some()
                     || scenes.has_typed(scene),
                 redo: state.redo.is_some() || scenes.can_redo_typing(),
@@ -161,6 +162,10 @@ pub(crate) enum Way {
 pub(crate) fn travel(engine: &Entity<Engine>, scene: PathInProject, way: Way, cx: &mut App) {
     let (own, about) = (engine.clone(), scene.clone());
     in_order(engine, Needs::TheOneBefore, cx, move |cx| match way {
+        // A drag that goes on is newer than any click.
+        Way::Back
+            if own.read(cx).scenes().read(cx).dragged(&scene).is_none()
+                && own.update(cx, |engine, cx| engine.select_the_lost(&scene, cx)) => {}
         Way::Back => things::ask(own, message::Undo { scene }, about, Then::Nothing, cx),
         Way::On => things::ask(own, message::Redo { scene }, about, Then::Nothing, cx),
     });

@@ -729,3 +729,37 @@ fn undo_and_redo_choose_what_the_step_was_about(cx: &mut TestAppContext) {
     click("bar-redo", cx);
     wait_rows("island.bsn Sun PointLight", cx);
 }
+
+/// Undo first brings back what a wrong click lost, and then takes the last edit back. The scene knows nothing of it.
+#[gpui_kit::test]
+fn a_wrong_click_after_a_long_selection_costs_nothing(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    let all = "island.bsn House *Sun *PointLight";
+    click_row("Sun", Modifiers::default(), window, cx);
+    click_row("PointLight", more(), window, cx);
+    wait_rows(all, cx);
+    assert_eq!(look(window, cx, can_undo), Some(false));
+    click_row("House", Modifiers::default(), window, cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    wait_for("the button", cx, can_undo);
+    click("bar-undo", cx);
+    wait_rows(all, cx);
+    wait_for("nothing to undo", cx, |window| !can_undo(window));
+    // The same with a click in the view, which selects the house.
+    click("view", cx);
+    wait_rows("island.bsn *House Sun PointLight", cx);
+    undo(window, cx);
+    wait_rows(all, cx);
+    assert!(!words(window, cx).iter().any(|it| it.starts_with('●')));
+
+    // A click that loses one thing is no step, and an edit empties the list.
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    wait_rows("island.bsn House *House2 Sun PointLight", cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    wait_rows("island.bsn House House2 *Sun PointLight", cx);
+    // One press takes the copy back, and what was lost before the copy does not come again.
+    undo(window, cx);
+    wait_rows("island.bsn House Sun PointLight", cx);
+    wait_for("nothing to undo", cx, |window| !can_undo(window));
+}

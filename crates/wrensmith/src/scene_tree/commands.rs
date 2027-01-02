@@ -184,7 +184,7 @@ impl SceneTree {
         self.edit(
             SceneEdit::Remove { things },
             move |this, edited, cx| {
-                this.choose(next, cx);
+                this.go_on_with(next, cx);
                 if let (Some(scene), Some(step)) = (scene, edited.step) {
                     hidden::say_gone(this.engine.clone(), scene, step, cx);
                 }

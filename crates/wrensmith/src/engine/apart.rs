@@ -388,8 +388,13 @@ impl Engine {
     pub(super) fn follow_apart(&mut self, cx: &Context<Self>) {
         // The desk counts the things of a scene anew when it opens again, so the old numbers are for others then.
         let scenes = self.scenes.read(cx);
-        self.apart
-            .retain(|scene, _| matches!(scenes.get(scene), Some(Opened::IsOpen(_))));
+        let is_open = |scene: &PathInProject| matches!(scenes.get(scene), Some(Opened::IsOpen(_)));
+        self.apart.retain(|scene, _| is_open(scene));
+        // An edit empties the list, and undoing that edit does not fill it again.
+        self.lost.retain(|scene, all| match scenes.get(scene) {
+            Some(Opened::IsOpen(state)) => all.last().is_some_and(|last| last.step == state.undo),
+            _ => false,
+        });
         let mut changed = Vec::new();
         for (scene, of_scene) in &mut self.apart {
             let opened = self.scenes.read(cx).get(scene);

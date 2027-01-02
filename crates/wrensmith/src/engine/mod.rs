@@ -93,6 +93,8 @@ pub(crate) struct Engine {
     changes_asked: u32,
     /// What is selected in each scene with a tab. It stays while the engine starts again.
     selected: BTreeMap<PathInProject, Vec<ThingNumber>>,
+    /// The selections that a person lost with a click since the last edit of each scene.
+    lost: BTreeMap<PathInProject, Vec<viewing::Lost>>,
     /// The last choice from here in each scene, until the engine answered it.
     own_selects: BTreeMap<PathInProject, viewing::OwnSelect>,
     /// What is hidden or locked in each scene with a tab, once that is known.
@@ -175,6 +177,7 @@ impl Engine {
             viewing: Viewing::new(&preferences::current(cx)),
             changes_asked: 0,
             selected: BTreeMap::new(),
+            lost: BTreeMap::new(),
             own_selects: BTreeMap::new(),
             apart: BTreeMap::new(),
             kept_apart: BTreeMap::new(),
@@ -265,6 +268,7 @@ impl Engine {
         self.problems = Problems::default();
         self.of_scenes = Problems::default();
         self.selected.clear();
+        self.lost.clear();
         cx.notify();
     }
 
@@ -342,6 +346,7 @@ impl Engine {
         self.not_taken.remove(scene);
         self.of_scenes.forget(scene);
         self.selected.remove(scene);
+        self.lost.remove(scene);
         self.apart.remove(scene);
         if self.front.as_ref() == Some(scene) {
             self.front = None;

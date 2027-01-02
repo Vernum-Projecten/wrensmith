@@ -10,10 +10,10 @@ use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{AnyElement, App, Context, Entity, Window};
-use wrensmith_link::message::{PathInProject, StepNumber};
+use wrensmith_link::message::{PathInProject, StepNumber, Undo};
 
-use super::commands::{Way, travel};
 use super::open::Opened;
+use super::things::{self, Then};
 use super::view::SceneView;
 use crate::engine::{Apart, Engine, refuse};
 use crate::language::Text;
@@ -61,7 +61,10 @@ pub(crate) fn say_gone(
         messages::withdraw(Topic::NotChanged, cx);
         let opened = engine.read(cx).scenes().read(cx).get(&scene);
         if matches!(opened, Some(Opened::IsOpen(state)) if state.undo == Some(step)) {
-            travel(&engine, scene.clone(), Way::Back, cx);
+            let undo = Undo {
+                scene: scene.clone(),
+            };
+            things::ask(engine.clone(), undo, scene.clone(), Then::Nothing, cx);
         }
     };
     let message = Message {

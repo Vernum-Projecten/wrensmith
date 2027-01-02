@@ -217,7 +217,8 @@ closed, and the bar at the bottom names it. All of it goes when the file is back
 
 Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
 view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. Undo and redo
-select what the step was about, so you see what came back. When a save fails, the same line over the picture gives the reason. When another program changed the file and the scene has work that
+select what the step was about, so you see what came back. When a click loses two or more selected things, undo first selects them
+again, until the next edit. When a save fails, the same line over the picture gives the reason. When another program changed the file and the scene has work that
 nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
 writes the scene. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
 too. "Save all" in the File menu writes every open
