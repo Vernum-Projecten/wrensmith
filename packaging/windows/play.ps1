@@ -43,14 +43,16 @@ function Send-Keys([string[]] $Each) {
   if (-not $keys.AppActivate($running.Id)) { Write-Host 'the app did not come to the front' }
   foreach ($key in $Each) { Start-Sleep 1; $keys.SendKeys($key) }
 }
-# Clicks on what a screen reader calls by this name. An app tells the names only after the first question.
-# https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.findfirst
+# Clicks on what a screen reader calls by a name that begins so. What stands behind it can change, such as
+# "The game starts here". An app tells the names only after the first question.
+# https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.findall
 function Open-Named([string] $Name) {
-  $called = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Name)
+  $all = [Windows.Automation.Condition]::TrueCondition
   for ($i = 0; $i -lt 30; $i++) {
     $running.Refresh()
     $window = [Windows.Automation.AutomationElement]::FromHandle($running.MainWindowHandle)
-    $found = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $called)
+    $found = $window.FindAll([Windows.Automation.TreeScope]::Descendants, $all) |
+      Where-Object { $_.Current.Name.StartsWith($Name) } | Select-Object -First 1
     if ($found) {
       $null = $keys.AppActivate($running.Id)
       Start-Sleep 1
@@ -62,7 +64,7 @@ function Open-Named([string] $Name) {
     }
     Start-Sleep 1
   }
-  Stop-Here "nothing in the window is called `"$Name`""
+  Stop-Here "no name in the window begins with `"$Name`""
 }
 # Returns the last line in which the engine says what it draws with.
 function Get-Drawing {
