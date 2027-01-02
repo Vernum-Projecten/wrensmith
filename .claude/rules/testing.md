@@ -63,6 +63,11 @@ paths: ["**/*.rs", "**/tests/**"]
 - `wait_so`, `wait_words` and `wait_id` move it too, faster than a busy disk works. When the app has a time limit for the
   disk, hold the disk back with the file `silent`, and wait for its work with `wait_for_the_disk`, where the clock stands still.
 - Keep what a key or a click ends, such as an engine, before you press it. The next one can be there already.
+- The clock of a computer at GitHub can be five times slower than yours. When a test needs the app to run out of time, measure
+  first how long the work takes there, and take a multiple of it.
+- Before a test ends one app and starts the next, wait for what the first does in the background, such as removing a file.
+- Two tests that build in one folder wait for each other. Run them one after the other.
+- A stand-in for the engine hides faults. Run a change that reaches the engine once with the real one.
 - A test that fails now and then: `cargo nextest run --locked -p <crate> --stress-count 200 -E 'test(<name>)'`.
 - What a screen reader says, typing with an input method, and the clipboard of the system
   need a check by a person on each system.
@@ -79,6 +84,15 @@ GPUI_KIT_DRIVER=stdin GPUI_KIT_DRIVER_SIZE=1200x800 \
 - It looks at a change. What has to stay right gets an ordinary test as well.
 - It does not reach the menus of macOS, and it does not prove how a system passes on its keys.
 - Never use it to measure speed, and never turn on `driver-in-release`.
+
+**Before a push,** because GitHub found these and the Mac did not:
+
+- A menu on Windows and Linux also shows the lines between groups.
+- Tests on Windows and Linux have no fonts. GPUI counts each letter there as 0.6 of the size of the text, which is wider than
+  our font. A test that measures words can be red there and green on a Mac, so let a line of words hold in any font.
+- A new component in the loader has to be in our list of Bevy's parts: `save` and `check` of `tools/bevy-values`.
+- A document that was moved or renumbered leaves broken links, and the job `site` fails on them.
+- A `feat`, `fix` or `perf` needs a file in `changelog.d/`, or the job `ai-statement` fails.
 
 ## What to cover
 
