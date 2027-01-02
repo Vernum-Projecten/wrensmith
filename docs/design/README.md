@@ -132,7 +132,7 @@ Every scene of the game, where the game starts, and what is not saved. Requireme
 
 ![The list of scenes: each with its name, its folder or what you need to know](scenes.jpg)
 
-![Every state of the list: no scene yet, a scene whose file is gone, a name that is typed, and a long name](scenes-states.jpg)
+![Every state of the list: no scene yet, a look that took too long with the button Look again, a scene whose file is gone, a name that is typed, and a long name](scenes-states.jpg)
 
 ### The menu of the project
 
@@ -170,7 +170,7 @@ The tree shows what has these letters in its name, and what it stands in. The nu
 
 ### Groups, the eye and the lock in the tree
 
-Group puts what you chose into one new group, and nothing moves in the picture. A group has the sign of a folder, because it does nothing but hold others. The eye and the lock of a row count only while you work, and players have nothing of them. Requirements: SCN-12, SCN-43.
+Group puts what you chose into one new group, and nothing moves in the picture. A group has the sign of a folder, because it does nothing but hold others. The eye and the lock of a row count only while you work, and players have nothing of them. They stand on a chosen row and on the one below the pointer, and always when they are on. Requirements: SCN-12, SCN-43.
 
 ![The tree in the dark and the light: three things before and after Group, a closed group with a name, and rows with the eye and the lock off and on](group-states.jpg)
 
@@ -827,9 +827,11 @@ The window closes only when every scene is saved. Otherwise it stays and says wh
 
 ![Every state in the dark and the light: a save failed, it saves, newer work, another program changed the file, the file is gone, the app quits, and the tabs with a dot](unsaved-states.jpg)
 
+Two scenes never go into one file. While you choose a place or a copy is being saved, the buttons that cannot work are off, and their tip says why.
+
 After the copy nothing can get lost, so the red button goes, and the window waits until you choose Close. When nothing is unsaved and only a game runs, the question is about that alone.
 
-![A copy is written and everything is safe, one of two scenes has its copy, the copy failed too, and the questions before a game stops: to close, to quit and to restart](safe-to-close.jpg)
+![A copy is written and everything is safe, a second scene that may not go into the same file, the copy failed too, the buttons that are off with their reason, and the questions before a game stops: to close, to quit and to restart](safe-to-close.jpg)
 
 ### Update
 
