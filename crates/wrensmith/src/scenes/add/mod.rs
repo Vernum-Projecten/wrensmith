@@ -33,6 +33,7 @@ use wrensmith_project::{scenes, shapes};
 use super::commands::has_scene;
 use super::look::Missing;
 use super::reasons;
+use super::report::Change;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::menus::{self, MenuName, Menus, Place};
@@ -41,6 +42,7 @@ use crate::palette;
 use crate::pieces::{button, spoken, text};
 use crate::project::Project;
 use crate::theme::{TextSizes, scaled};
+use crate::{tasks, tools};
 pub(super) use another::choose_another;
 use files::{File, Shelf};
 use things::{Ground, Group, Thing};
@@ -366,8 +368,14 @@ fn look_again(files: Entity<Shelf>, field: &WeakEntity<CommandState>, cx: &App) 
 /// Puts a thing into the scene and selects it.
 fn add(chosen: Chosen, target: &Arc<Target>, cx: &mut App) {
     let target = Arc::clone(target);
+    let change = target.project.upgrade();
+    let change = change.map(|project| Change::begin(&project, &target.scene, cx));
     cx.spawn(async move |cx| {
-        if let Err(why) = bring_and_edit(&chosen, &target, cx).await {
+        let went = bring_and_edit(&chosen, &target, cx).await;
+        if let Some(change) = change {
+            cx.update(|cx| change.end(went.clone(), cx));
+        }
+        if let Err(why) = went {
             cx.update(|cx| tell(why, cx));
         }
     })
@@ -381,8 +389,13 @@ pub(super) async fn bring_shapes(project: &WeakEntity<Project>, cx: &AsyncApp) -
     });
     let brought = match place {
         Ok(Some((root, game))) => {
-            let work = async move { shapes::bring(&root, &game.join(Path::new(scenes::ASSETS))) };
-            cx.background_executor().spawn(work).await
+            let disk = cx.update(|cx| tools::disk(cx));
+            let bring = move || {
+                disk.begins();
+                shapes::bring(&root, &game.join(Path::new(scenes::ASSETS)))
+            };
+            cx.update(|cx| tasks::on_own_thread("shapes", bring, cx))
+                .await
         }
         _ => return Err(Text::new("add.failed.scene")),
     };

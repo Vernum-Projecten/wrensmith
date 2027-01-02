@@ -599,6 +599,10 @@ work:
     saving: "Saving %{name}"
     saved: "%{name} is saved"
     not_saved: "%{name} was not saved"
+    # Something new or a colour first needs a file in the game.
+    changing: "Changing %{name}"
+    changed: "%{name} is changed"
+    not_changed: "%{name} was not changed"
   update:
     title: "Getting Wrensmith %{version} ready"
     preparing: "Checking the download"

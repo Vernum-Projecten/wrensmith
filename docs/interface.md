@@ -630,8 +630,9 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   every window, with the name of the project in each line. So you can stop a build of another
   window, and its card then says that the build is stopped. When a window closes, its build ends
   and the list says so. A check of this computer, a new project and a scene that opens or is saved
-  only come into the list after 3 seconds, because they are often done at once. "Stop" closes the
-  tab of a scene that opens. A save has no "Stop", because a file is saved whole or not at all. The game that plays has its buttons at the top,
+  only come into the list after 3 seconds, because they are often done at once. So does
+  a thing or a colour that first needs a file in the game. "Stop" closes the tab of a scene that opens. A save has no
+  "Stop", because a file is saved whole or not at all. The game that plays has its buttons at the top,
   and does not stand in the list.
 - **A yellow dot** marks what the agent changed and you have not checked yet. Its
   tooltip and its label for screen readers say the same.

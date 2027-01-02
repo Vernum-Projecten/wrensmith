@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{Context, SharedString};
+use gpui_kit::{App, Context, Entity, SharedString};
 use wrensmith_link::message::PathInProject;
 
 use super::open::{OpenScenes, Opened, Saves};
@@ -91,6 +91,51 @@ pub(crate) fn follow_a_save(project: &Project, save: &Saves, cx: &mut Context<Pr
         cx.update(|cx| report.end(end, cx));
     })
     .detach();
+}
+
+/// An edit that first writes a file into the game. Until then nothing in the window changes.
+pub(crate) struct Change {
+    report: Running,
+    scene: PathInProject,
+    shows: Way,
+}
+
+impl Change {
+    /// Puts it in the list when it takes long.
+    pub(crate) fn begin(project: &Entity<Project>, scene: &PathInProject, cx: &mut App) -> Self {
+        project.update(cx, |project, cx| {
+            let not_changed = about(Text::new("work.scene.not_changed"), scene);
+            let begin = Begin {
+                title: about(Text::new("work.scene.changing"), scene),
+                stopped_by_person: Rc::clone(&not_changed),
+                stopped: not_changed,
+                of: Some(project.name()),
+                project: Some(cx.entity_id()),
+                stop: Rc::new(|_| {}),
+            };
+            Self {
+                // A file is written whole or not at all.
+                report: Running::begin_unseen(begin, goes_on(false), cx),
+                scene: scene.clone(),
+                shows: shows(scene, project, cx),
+            }
+        })
+    }
+
+    /// Says how it went, with the reason when it did not work.
+    pub(crate) fn end(self, went: Result<(), SharedString>, cx: &mut App) {
+        let end = match went {
+            Ok(()) => End::Done {
+                title: about(Text::new("work.scene.changed"), &self.scene),
+            },
+            Err(why) => End::Failed {
+                title: about(Text::new("work.scene.not_changed"), &self.scene),
+                why: Rc::new(move || why.clone()),
+                way: self.shows,
+            },
+        };
+        self.report.end(end, cx);
+    }
 }
 
 /// Leads to the tab of a scene.

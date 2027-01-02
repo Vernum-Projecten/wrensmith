@@ -77,3 +77,48 @@ fn a_scene_that_opens_at_once_leaves_no_line(cx: &mut TestAppContext) {
     let said = words(window, cx);
     assert!(!said.iter().any(|it| it.contains("island.bsn is open")));
 }
+
+/// The first cube needs a file in the game. The list of things is closed by then, so nothing else says that it takes long.
+#[gpui_kit::test]
+fn a_thing_that_waits_for_its_file_stands_in_the_list(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("island.bsn", cx);
+    wait_work("The game is built", cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let add = |cx: &mut TestAppContext| {
+        press(window, keys("cmd-shift-a", "ctrl-shift-a"), cx);
+        wait_id("add", cx);
+        wait_words("Spotlight", cx);
+        for key in ["c", "u", "b", "enter"] {
+            press(window, key, cx);
+        }
+    };
+    turn_list(window, cx);
+    click("clear-work", cx);
+    turn_list(window, cx);
+    write(&desk.path("silent"), "").unwrap();
+    add(cx);
+    wait_words("Background work, 1 running", cx);
+    turn_list(window, cx);
+    wait_words("Changing island.bsn", cx);
+    assert!(!words(window, cx).iter().any(|it| it == "Stop"));
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_words("island.bsn is changed", cx);
+    wait_words("island.bsn, Not saved yet", cx);
+    click("clear-work", cx);
+    press(window, "escape", cx);
+
+    // At once, and then there is no line.
+    add(cx);
+    wait_so("both cubes", cx, |cx| {
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        let text = fs::read_to_string(folder.join("assets/island.bsn")).unwrap();
+        text.matches("#Cube").count() == 2
+    });
+    // The row of a scene with edits has the name of the button too.
+    act(window, "wrensmith::ShowBackgroundWork", cx);
+    wait_words("Nothing is running", cx);
+}

@@ -188,6 +188,27 @@ fn a_shape_gets_its_own_colour(cx: &mut TestAppContext) {
     assert_eq!(other, "{}");
 }
 
+/// The field has the new colour at once and the shape does not, so the list says what goes on and what came of it.
+#[gpui_kit::test]
+fn a_colour_that_waits_for_its_file_stands_in_the_list(cx: &mut TestAppContext) {
+    let (desk, file, window) = open("valued.bsn", cx);
+    write(&file.with_file_name("materials/0000ff.gltf"), "{}").unwrap();
+    for (colour, went) in [
+        ("#FF8800", "valued.bsn is changed"),
+        ("#0000FF", "valued.bsn was not changed"),
+    ] {
+        write(&desk.path("silent"), "").unwrap();
+        type_code(colour, window, cx);
+        beside(window, cx);
+        act(window, "wrensmith::ShowBackgroundWork", cx);
+        wait_words("Changing valued.bsn", cx);
+        fs::remove_file(desk.path("silent")).unwrap();
+        wait_words(went, cx);
+        press(window, "escape", cx);
+    }
+    wait_words(NOT_SAVED, cx);
+}
+
 #[gpui_kit::test]
 fn the_keys_for_undo_take_the_change_of_a_field_back(cx: &mut TestAppContext) {
     let (_desk, file, window) = open("valued.bsn", cx);
