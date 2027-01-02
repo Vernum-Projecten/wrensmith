@@ -146,6 +146,7 @@ impl AssetSource for Icons {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::fs;
     use std::path::Path;
 
@@ -175,16 +176,20 @@ mod tests {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         names(&source, &mut found);
         assert!(found.len() > 20);
+        // The name of an icon is that of its file without the dashes.
+        let files = Icons.list("icons/").unwrap();
+        let files: BTreeSet<String> = files
+            .iter()
+            .filter_map(|file| Path::new(file.as_ref()).file_stem()?.to_str())
+            .map(|file| file.replace('-', ""))
+            .collect();
+        assert!(
+            !files.contains("accessibility"),
+            "the app holds only its own"
+        );
         for name in found.iter().filter(|name| !name.is_empty()) {
-            let mut file = String::new();
-            for sign in name.chars() {
-                if !sign.is_ascii_lowercase() && !file.is_empty() {
-                    file.push('-');
-                }
-                file.push(sign.to_ascii_lowercase());
-            }
-            let icon = Icons.load(&format!("icons/{file}.svg")).unwrap();
-            assert!(icon.is_some(), "{name} is not in the list of icons");
+            let is_there = files.contains(&name.to_ascii_lowercase());
+            assert!(is_there, "{name} is not in the list of icons");
         }
     }
 }
