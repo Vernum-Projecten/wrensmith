@@ -2,13 +2,14 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Lets the real app update itself, with the keys as a person can, and looks whether the settings and the project stay.
-#   update.sh <folder for the pictures> <folder with the project "played"> <older .dmg> <version it becomes> <log of the server>
-# crates/wrensmith_project/examples/new_project.rs makes the project and the settings, and gives "Check for updates" F6.
+#   update.sh <folder for the pictures> <folder with the projects> <older .dmg> <version it becomes> <log of the server>
+# crates/wrensmith_project/examples/new_project.rs makes the projects and the settings, and gives "Check for updates" F6
+# and "Go to the next part" F7.
 # It takes the keyboard and changes /Applications, so only a workflow may start it.
 set -euo pipefail
 
 [[ -n "${GITHUB_ACTIONS:-}" ]] || { echo "error: it takes the keyboard, so only a workflow may start it" >&2; exit 1; }
-pictures="$1" project="$(cd "$2" && pwd)/played" version="$4" log="$5"
+pictures="$1" project="$(cd "$2" && pwd)/played" second="$(cd "$2" && pwd)/second" version="$4" log="$5"
 settings="$HOME/Library/Application Support/eu.wrensmith.Wrensmith/settings.toml"
 recent="$HOME/Library/Application Support/eu.wrensmith.Wrensmith/data/recent.toml"
 app=/Applications/Wrensmith.app
@@ -23,7 +24,7 @@ wait_for_window() {
   for _ in $(seq 60); do [[ "$(windows)" -gt 0 ]] && return; sleep 1; done
   fail "the app has no window after a minute"
 }
-tab=48 return=36 escape=53 f6=97
+tab=48 return=36 escape=53 f6=97 f7=98 down=125 close='13 using command down'
 press() {
   local key
   tell 'set frontmost of (first process whose name is "wrensmith") to true' || echo "the app did not come to the front"
@@ -45,12 +46,18 @@ hdiutil detach -quiet "$place"
 old="$("$program" --version)"
 echo "before: $old"
 [[ "$old" != "wrensmith $version" ]] || fail "the app has the new version already"
-open "$app" --args "$project"
-wait_for_window
-sleep 15
-# The focus stands on "Cancel". Behind it comes "Open without trust".
-press "$tab" "$return"
-sleep 10
+for one in "$second" "$project"; do
+  # Without "-n" macOS brings the app that runs to the front, and it hears of no project.
+  open -n "$app" --args "$one"
+  wait_for_window
+  sleep 15
+  # The focus stands on "Cancel". Behind it comes "Open without trust".
+  press "$tab" "$return"
+  sleep 10
+done
+# The bar at the left, the list of scenes, its search, and then the only scene.
+press "$f7" "$f7" "$tab" "$down" "$return"
+sleep 5
 grep -qF "$project" "$recent" || fail "the app does not remember the project"
 picture opened
 press "$f6"
@@ -75,10 +82,20 @@ echo "after: $now"
 sleep 10
 runs || fail "the new version did not start"
 # Nobody helps it to the front.
-for _ in $(seq 60); do [[ "$(in_front)" = "Played - Wrensmith" ]] && break; sleep 1; done
+for _ in $(seq 60); do [[ "$(in_front)" = Played* ]] && break; sleep 1; done
 picture after
-[[ "$(in_front)" = "Played - Wrensmith" ]] || fail "in front is \"$(in_front)\", and not the project of before"
+[[ "$(in_front)" = Played* ]] || fail "in front is \"$(in_front)\", and not the project of before"
+[[ "$(tell 'exists (first window of (first process whose name is "wrensmith") whose name starts with "Second")')" = true ]] ||
+  fail "the second project is not open again"
+# This closes a scene in the middle, and the whole project when none is there.
+press "$f7" "$f7" "$f7" "$close"
+sleep 5
+picture scene
+[[ "$(in_front)" = Played* ]] || fail "the scene is not open again"
+press "$close"
+sleep 5
+[[ "$(in_front)" != Played* ]] || fail "nothing tells whether the scene was open"
 cmp "$settings" "$pictures/settings-before.toml" || fail "the settings are others"
 grep -qF "$project" "$recent" || fail "the project is not in the list any more"
 files | diff "$pictures/files-before.txt" - || fail "a file of the project changed"
-echo "the real app became $version, with its settings, and the project is open again"
+echo "the real app became $version, with its settings, and both projects and the scene are open again"

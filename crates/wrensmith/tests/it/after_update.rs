@@ -122,6 +122,39 @@ fn a_restart_opens_the_projects_and_scenes_of_before(cx: &mut TestAppContext) {
     cx.quit();
 }
 
+/// The scripts `packaging/*/update.*` press the same keys in the installed app, where nobody reads the words.
+#[gpui_kit::test]
+fn the_keys_of_the_trial_open_a_scene_and_find_it_again(cx: &mut TestAppContext) {
+    let (mut desk, _) = prepare(&[]);
+    let game = desk.game("stranger", MAIN).unwrap();
+    write(&game.join("assets/scenes/first.bsn"), "").unwrap();
+    begin(&mut desk, cx);
+    let home = wait_id("home", cx);
+    let window = open_only(&game, home, cx);
+    wait_words("first.bsn", cx);
+    for key in ["f6", "f6", "tab", "down", "enter"] {
+        press(window, key, cx);
+    }
+    wait_words(NOT_TRUSTED, cx);
+    let mut next = restart(&desk, cx);
+    let cx = &mut next;
+    begin(&mut desk, cx);
+    let window = wait_words(NOT_TRUSTED, cx);
+    wait_so("one window", cx, |cx| cx.windows().len() == 1);
+    for key in ["f6", "f6", "f6", keys("cmd-w", "ctrl-w")] {
+        press(window, key, cx);
+    }
+    let_it_go_on(cx);
+    let only = [Some(shown(&desk, &game))];
+    assert_eq!(open_projects(&desk, cx), only, "only the scene closed");
+    assert!(!all_words(cx).iter().any(|it| it.contains(NOT_TRUSTED)));
+    press(window, keys("cmd-w", "ctrl-w"), cx);
+    wait_so("the end of the project", cx, |cx| {
+        open_projects(&desk, cx) == [None]
+    });
+    cx.quit();
+}
+
 /// The trust in the old folder says nothing about the new one.
 #[gpui_kit::test]
 fn another_folder_in_the_place_asks_and_one_that_is_gone_says_so(cx: &mut TestAppContext) {
