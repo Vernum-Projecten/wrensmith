@@ -299,7 +299,8 @@ reads the folder. Hidden files stay out.
   `Cmd+Up`, `Cmd+[` and `Cmd+]`, or `Alt` with the arrows on Windows and Linux. Whoever goes up sees where they were.
 - **"View"** in the bar has pictures or the list, what the files are sorted by, and with which end they begin.
 - **The list** has Name, Kind, Size and Changed. A click on a title sorts by it, and the next click turns the order.
-- **Search** begins with a letter while the files have the focus. It looks in the open folder and everything below it, and
+- **Search** begins with a letter while the files have the focus. While the folders have it, the letters go to the folder
+  with that name. It looks in the open folder and everything below it, and
   each match says its folder. Beside it you choose the type. When nothing is found, the panel offers
   "Search in all folders" and "Show all types", each only when it helps.
 - **The line at the bottom** counts what is here. For the chosen file it says how many scenes use it. The app reads the
