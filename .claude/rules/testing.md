@@ -51,6 +51,10 @@ paths: ["**/*.rs", "**/tests/**"]
 - Our own parts call `.test_support()` before `.track_focus(..)`.
 - To prove that something is disabled, try to use it and see that nothing changed.
 - Wait with `wait_for` and a limit, outside the window update.
+- Wait for what the next step needs, such as the row that is clicked, and not for any row. Answers come later on a busy computer.
+  To show that a red test was too early, let that answer wait 50 to 400 ms and run it again.
+- Windows and Linux have their menus in the window, so a small window has a row less there. On a Mac,
+  `cx.set_global(Menus::new(OperatingSystem::Linux))` before the start shows that row too. Use it for the smallest window.
 - Set the size of the text with `size_text`, which writes it into the settings file. `set_look` does not stay, because
   the app reads that file again.
 - The desk answers first and gives the 3D view its turn after that. Look at the desk once more before you check the view.

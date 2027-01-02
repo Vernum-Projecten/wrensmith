@@ -262,6 +262,47 @@ impl Scene {
         )
     }
 
+    /// Makes the picture of the smallest window with text at 200%, with something open that only this size has.
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    pub(crate) fn draw_smallest(
+        &mut self,
+        name: &str,
+        to: &Path,
+        opens: impl FnOnce(&mut Self) -> Made,
+    ) -> Made {
+        let look = Look {
+            brightness: Brightness::Dark,
+            size: InterfaceSize::new(200),
+            ..Look::default()
+        };
+        self.take_look(look, size(px(800.), px(500.)))?;
+        opens(self)?;
+        self.settle()?;
+        self.draw_now(name, to)?;
+        let window = self.window().ok_or("no window")?;
+        self.cx
+            .update_window(window, |_, window, cx| window.press("escape", cx))?;
+        self.take_look(Look::default(), size(px(1440.), px(900.)))
+    }
+
+    fn take_look(&mut self, look_of: Look, of: Size<Pixels>) -> Made {
+        let window = self.window().ok_or("no window")?;
+        // The settings of the app count again after each look at their file. A person chooses
+        // through them, and this does not.
+        for _ in 0..50 {
+            self.cx.update(|cx| set_look(look_of, cx));
+            resize(&mut self.cx, window, of)?;
+            self.settle()?;
+            if self.cx.update(|cx| theme::look(cx)) == look_of {
+                break;
+            }
+        }
+        if self.cx.update(|cx| theme::look(cx)) != look_of {
+            return Err("the look does not stay".into());
+        }
+        Ok(())
+    }
+
     #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
     fn draw_each(
         &mut self,
@@ -277,19 +318,7 @@ impl Scene {
                 contrast,
                 size: InterfaceSize::new(percent),
             };
-            // The settings of the app count again after each look at their file. A person chooses
-            // through them, and this does not.
-            for _ in 0..50 {
-                self.cx.update(|cx| set_look(look_of, cx));
-                resize(&mut self.cx, window, of)?;
-                self.settle()?;
-                if self.cx.update(|cx| theme::look(cx)) == look_of {
-                    break;
-                }
-            }
-            if self.cx.update(|cx| theme::look(cx)) != look_of {
-                return Err("the look does not stay".into());
-            }
+            self.take_look(look_of, of)?;
             picture(
                 &mut self.cx,
                 window,

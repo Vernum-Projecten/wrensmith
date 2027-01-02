@@ -3,6 +3,7 @@
 
 //! The bars at the left and the right of the panels.
 
+use gpui_kit::OperatingSystem;
 use gpui_kit::component::ActiveTheme;
 
 use super::*;
@@ -160,14 +161,14 @@ fn the_names_come_and_go_and_the_choice_stays(cx: &mut TestAppContext) {
     assert!(!cx.read(|cx| preferences::current(cx).shows_bar_names()));
 }
 
-/// Two icons at a time at 200%, and each of them is whole.
+/// The largest text at which the smallest window has the bars.
 #[gpui_kit::test]
 fn every_icon_fits_in_the_smallest_window(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
     resize_window(window, 800., 500., cx);
     let look = Look {
-        size: InterfaceSize::new(200),
+        size: InterfaceSize::new(150),
         ..Look::default()
     };
     cx.update(|cx| set_look(look, cx));
@@ -189,6 +190,110 @@ fn every_icon_fits_in_the_smallest_window(cx: &mut TestAppContext) {
         .unwrap();
         act(window, ShowNames, cx);
     }
+}
+
+/// A button at the top has all of it while there is no room for the bars.
+#[gpui_kit::test]
+fn one_button_takes_the_place_of_both_bars(cx: &mut TestAppContext) {
+    take_the_place_of_both_bars(cx);
+}
+
+/// Windows and Linux have their menus in the window.
+#[gpui_kit::test]
+fn one_button_takes_the_place_of_both_bars_below_the_menus(cx: &mut TestAppContext) {
+    cx.set_global(Menus::new(OperatingSystem::Linux));
+    take_the_place_of_both_bars(cx);
+}
+
+fn take_the_place_of_both_bars(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let size_text = |percent, cx: &mut TestAppContext| {
+        let size = InterfaceSize::new(percent);
+        let look = Look {
+            size,
+            ..Look::default()
+        };
+        cx.update(|cx| set_look(look, cx));
+        cx.run_until_parked();
+    };
+    // The left bar, the right bar and the button.
+    let shown = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            ["left-bar", "right-bar", "place"].map(|id| window.try_find(id).is_some())
+        })
+        .unwrap()
+    };
+    resize_window(window, 800., 500., cx);
+    assert_eq!(shown(cx), [true, true, false]);
+    // The keyboard is in the bar when it goes.
+    cx.simulate_keystrokes(window, "f6");
+    cx.run_until_parked();
+    size_text(200, cx);
+    assert_eq!(shown(cx), [false, false, true]);
+    let room = cx.read(workspace_bounds);
+    assert_eq!((room.left(), room.size.width), (px(0.), px(800.)));
+
+    cx.simulate_keystrokes(window, "enter");
+    cx.run_until_parked();
+    let items = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        // The row with the menus of the app has such items too, at the very top.
+        let menu = window.find_all_by_role(Role::Menu).into_iter().next_back();
+        let menu = menu.unwrap().bounds();
+        let items = window.find_all_by_role(Role::MenuItem).into_iter();
+        let items = items.map(|item| (item.label().unwrap().to_owned(), item.bounds().center()));
+        items
+            .filter(|(_, at)| menu.contains(at))
+            .collect::<Vec<_>>()
+    });
+    let items = items.unwrap();
+    let names: Vec<_> = items.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["Scene", "Add", "File", "Tools", "Edit", "Task"]);
+    let (_, tools) = items[3];
+    gpui_kit::VisualTestContext::from_window(window, cx)
+        .simulate_click(tools, gpui_kit::Modifiers::default());
+    assert!(on_screen(cx).contains(&"console"));
+    assert_eq!(focused(window, cx), Some("console"));
+    click_label("Scene", window, cx);
+    cx.simulate_keystrokes(window, "enter");
+    cx.run_until_parked();
+    assert_eq!(focused(window, cx), Some("view"));
+
+    size_text(100, cx);
+    assert_eq!(shown(cx), [true, true, false]);
+    // Wide enough, and too low for the icons of the left bar.
+    resize_window(window, 1440., 160., cx);
+    assert_eq!(shown(cx), [false, false, true]);
+}
+
+/// Nothing stands there first and then goes.
+#[gpui_kit::test]
+fn a_start_in_a_small_window_has_the_button_at_once(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 800., 500., cx);
+    wait(cx);
+    act(window, CloseWindow, cx);
+    cx.quit();
+    let mut cx = cx.new_app();
+    let settings = around.path().join("settings");
+    fs::create_dir_all(&settings).unwrap();
+    fs::write(
+        settings.join("settings.toml"),
+        "interface.text_size = 200\n",
+    )
+    .unwrap();
+    let window = start(around.path(), &mut cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        // On Linux the shadow of the window comes on top of its smallest size.
+        assert!(window.viewport_size().width < px(900.));
+        assert!(window.try_find("place").is_some());
+        assert!(window.try_find("left-bar").is_none());
+    })
+    .unwrap();
 }
 
 /// Somebody without a mouse reads the name too, and hears whether a panel is open.

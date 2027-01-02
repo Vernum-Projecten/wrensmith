@@ -94,6 +94,8 @@ fn away_from_the_edge(tabs: AnyElement, cx: &App) -> AnyElement {
 struct Row {
     scroll: ScrollHandle,
     front: Option<PanelId>,
+    /// The room that the tabs had.
+    width: Pixels,
 }
 
 fn tabs(group: &TabGroupContext, slots: &Slots, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -105,9 +107,16 @@ fn tabs(group: &TabGroupContext, slots: &Slots, window: &mut Window, cx: &mut Ap
         .collect();
     let row = window.use_keyed_state("row", cx, |_, _| Row::default());
     let scroll = row.read(cx).scroll.clone();
-    if row.read(cx).front != front {
+    let width = scroll.bounds().size.width;
+    // While a person drags a tab, the place to drop makes the row narrower for a moment. It has its old width again
+    // after that, so nothing scrolls then either.
+    let has_other_width = row.read(cx).width != width && !cx.has_active_drag();
+    if row.read(cx).front != front || has_other_width {
         // Without a notice, because this drawing shows it already.
-        row.update(cx, |row, _| row.front = front);
+        row.update(cx, |row, _| {
+            row.front = front;
+            row.width = width;
+        });
         if let Some(at) = shown.iter().position(|(_, id)| Some(*id) == front) {
             // In a language from right to left the tabs stand in the other order behind the empty place.
             let is_rtl = LayoutDirection::global(cx).is_rtl();
@@ -118,7 +127,8 @@ fn tabs(group: &TabGroupContext, slots: &Slots, window: &mut Window, cx: &mut Ap
     let has_hidden = scroll.max_offset().x > Pixels::ZERO;
     let (after, view) = (scroll.clone(), window.current_view());
     window.on_next_frame(move |_, cx| {
-        if (after.max_offset().x > Pixels::ZERO) != has_hidden {
+        let is_same = after.bounds().size.width == width;
+        if (after.max_offset().x > Pixels::ZERO) != has_hidden || !is_same {
             cx.notify(view);
         }
     });

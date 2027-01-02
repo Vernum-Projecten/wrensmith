@@ -25,6 +25,7 @@ icon_assets!(
         Focus,
         Folder,
         FolderX,
+        Gamepad2,
         GitBranch,
         Globe,
         House,

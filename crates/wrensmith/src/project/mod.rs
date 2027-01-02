@@ -124,7 +124,7 @@ pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.game");
     panels::add(
         PanelKind::of_project("game", title, Side::Middle, 10, page::Page::new)
-            .icon(IconName::Play),
+            .icon(IconName::Gamepad2),
         cx,
     );
     let title = Text::new("panel.problems");

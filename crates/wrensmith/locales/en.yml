@@ -169,12 +169,11 @@ layout:
 bar:
   all_projects: "Show all projects"
   find: "Find a command"
-  # %{name} is the name of a layout, such as Default.
-  layout: "Layout: %{name}"
-  # The headings in the menu of that button.
-  layouts: "Layouts"
-  panels: "Panels"
-  sides: "Sides"
+  cog: "Settings"
+  # The menus inside the menu of that button.
+  theme: "Theme"
+  text_size: "Text size"
+  layout: "Layout"
 
 # The bars at the left and the right, with the places for each kind of work and the panels.
 places:

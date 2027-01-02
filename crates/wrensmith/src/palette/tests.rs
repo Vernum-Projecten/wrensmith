@@ -131,7 +131,7 @@ fn an_open_menu_closes_when_the_palette_opens(cx: &mut TestAppContext) {
     }
     let before = cx.update_window(window, |_, window, cx| window.focused(cx));
     {
-        let button = "Layout: Default";
+        let button = "Settings";
         let at = cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             window.find_by_label(button).bounds().center()

@@ -100,7 +100,7 @@ impl Workspace {
         window: &Window,
         cx: &Context<Self>,
     ) -> Option<Size<Pixels>> {
-        let room = room(window, cx);
+        let (room, _) = self.room(window, cx);
         extent(side, fit(&self.open_sides(cx), room), room.size)
     }
 
@@ -121,9 +121,40 @@ impl Workspace {
         sides
     }
 
+    /// Returns what the panels share, and whether that is beside the bars at the sides.
+    fn room(&self, window: &Window, cx: &Context<Self>) -> (Room, bool) {
+        let size = inside(window.viewport_size(), window_paddings(window));
+        let height = (size.height - bars::height(cx)).max(Pixels::ZERO);
+        let size = Size { height, ..size };
+        let count = |side| self.panels_at(side, cx).len();
+        // The place stands over the panels of the bottom.
+        let count = (count(Side::Bottom) + 1).max(count(Side::Right));
+        let has_bars = bars::sides::fit(size, count, cx);
+        let bars = if has_bars {
+            bars::sides::width(cx) * 2.
+        } else {
+            Pixels::ZERO
+        };
+        let room = Room {
+            size: Size {
+                width: (size.width - bars).max(Pixels::ZERO),
+                height,
+            },
+            scale: scale(cx),
+        };
+        (room, has_bars)
+    }
+
     /// Shows what there is room for.
     pub(super) fn arrange(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let room = room(window, cx);
+        let (room, has_bars) = self.room(window, cx);
+        if self.has_bars != has_bars {
+            self.has_bars = has_bars;
+            // The button at the top takes over from the icon that had the focus, and the other way round.
+            if self.icons.values().any(|icon| icon.is_focused(window)) {
+                self.bar.focus(window, cx);
+            }
+        }
         let fitted = fit(&self.open_sides(cx), room);
         self.area.update(cx, |area, cx| {
             area.set_center_min_size(room.middle(), cx);
@@ -215,17 +246,6 @@ fn apply(
         area.toggle_dock(placement, window, cx);
     }
     area.set_dock_size(placement, fitted.unwrap_or(pixels(CLOSED)), window, cx);
-}
-
-fn room(window: &Window, cx: &Context<Workspace>) -> Room {
-    let size = inside(window.viewport_size(), window_paddings(window));
-    Room {
-        size: Size {
-            width: (size.width - bars::sides::width(cx) * 2.).max(Pixels::ZERO),
-            height: (size.height - bars::height(cx)).max(Pixels::ZERO),
-        },
-        scale: scale(cx),
-    }
 }
 
 /// Returns the part of a window that a person sees. On Linux its shadow counts as window too.

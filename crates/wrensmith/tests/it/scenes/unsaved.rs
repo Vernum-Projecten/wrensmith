@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use gpui_kit::test::TestEventExt;
+use gpui_kit::test::{TestEventExt, TestQueryExt};
 
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
@@ -571,4 +571,12 @@ fn the_place_says_when_a_scene_is_not_saved(cx: &mut TestAppContext) {
     wait_without(DOT, cx);
     press(window, keys("cmd-z", "ctrl-z"), cx);
     wait_words(DOT, cx);
+    // The button that stands in for the bar says it too.
+    size_text(200, &desk, window, cx);
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    wait_id("place", cx);
+    let label = look(window, cx, |window| {
+        window.find("place").label().map(str::to_owned)
+    });
+    assert_eq!(label.unwrap().as_deref(), Some(DOT));
 }

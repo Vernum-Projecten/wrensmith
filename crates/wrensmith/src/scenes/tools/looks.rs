@@ -8,8 +8,8 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::toolbar::Toolbar;
 use gpui_kit::{
-    Action, App, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Styled, actions,
+    Action, AnyElement, App, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, SharedString, Styled, actions,
 };
 use wrensmith_link::message::{Shading, ViewChange};
 use wrensmith_project::settings::Show;
@@ -153,16 +153,21 @@ pub(super) fn bar(
     cx: &App,
 ) -> Toolbar {
     let bar = super::row("looks", cx);
-    let Some(sight) = sight else {
-        return bar.content(show(now.show, focus, cx));
+    let Some(sight) = sight.filter(|_| !is_small) else {
+        return bar.content(one(now, sight, focus, cx));
     };
-    if is_small {
-        return bar.content(all_in_one(now, sight, focus, cx));
-    }
     bar.content(sides::bar(sight.side, focus, cx))
         .content(shading(now, focus, cx))
         .content(show(now.show, focus, cx))
         .content(speed::bar(sight.speed, focus, cx))
+}
+
+/// Makes the one button that a small view has for it.
+pub(super) fn one(now: Looks, sight: Option<Sight>, focus: &FocusHandle, cx: &App) -> AnyElement {
+    match sight {
+        Some(sight) => all_in_one(now, sight, focus, cx).into_any_element(),
+        None => show(now.show, focus, cx).into_any_element(),
+    }
 }
 
 fn all_in_one(now: Looks, sight: Sight, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {

@@ -310,7 +310,9 @@ too.
 
 Two buttons in the bar have the steps: one for moving, with those for scaling in its list, and one for turning. Their
 lists switch Snap on and off and say how large a step is, and choosing a size switches it on. The handles and the keys
-take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line, and the two buttons for the look stand below it.
+take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line and
+shows only icons, and one button "View" below it has what the bar at the end has. In a view that is also low, such as
+with a panel open below, one line has the four tools and "View", and the axes and the steps are in the Edit menu.
 
 `End` puts the selection on the ground, and the Edit menu and the right-click menu have it too. Each thing falls by
 itself, the lowest one first, until it stands on what is below it. What is in one group stays together. Without
@@ -403,16 +405,14 @@ same.
   drop it appears at that edge, and the panel opens the side.
 - A hidden panel comes back where it was. A panel keeps its content when it moves, and when you
   choose another layout.
-- The layout button at the top, which goes into the cog in 0.3.0, has the layouts, every panel and the sides, under
-  headings. A mark stands before what you see now. What cannot do anything now, such as an empty side, is not there.
-  The picture of it has no sides.
 - A tab has the icon and the name of its panel, and that of a scene has the mountain.
 - A command works on the panel with the focus, and also while its tab has the focus.
-- **When there is little room,** the middle keeps 480 by 300 pixels, or 55% of the width and 60%
+- **When there is little room,** the middle keeps 480 by 300 pixels, or 55% of the width and half
   of the height in a smaller window. The sides get smaller first. When both would become less
   than 220 pixels wide, one closes, and the one that you opened last stays, also after a restart. The bottom closes
   whole and leaves no strip, because its buttons stand in the bar at the left. These sizes grow with the text. With more
-  room everything comes back. The picture of the smallest window shows none of the sides and no bottom.
+  room everything comes back. The bottom opens by itself only when there is room for it beside 60% of the height for the
+  middle, and gets up to half. The tab in front stays in sight. The picture of the smallest window shows none of the sides and no bottom.
 
 **The command palette** lists every command of the menus with its keys and its menu, and also those
 that have no menu item. You can type words in any order. When nothing fits, one wrong letter in a
@@ -531,15 +531,18 @@ says which release brings which place.
 - The branch comes from the files of Git, and nothing of a project runs for it. Its menu is the Branches screen.
   Below Pull, Commit and Push stands in small words what each one does.
 
-**The cog** at the far top right opens a menu: Settings, Project settings, Shortcuts and AI tools, then Theme, Text size and
-Layout, which change at once, and Check for updates. Each entry also stands in one of the [menus](menus.md), so nothing
-is only there.
+**The cog** at the far top right opens a menu: Settings and Shortcuts, then Theme, Text size and Layout, which change at
+once, and Check for updates. Project settings and AI tools come with their pages. Each entry also stands in one of the
+[menus](menus.md), so nothing is only there.
 
 **In a small window** parts go in this order: the word of the project beside its badge, the branch, and then Save, Undo
-and Redo, which the menus and keys still have. Last the bars at both sides go. A button at the top then has the name of
-the place, and its menu has all places with their names and dots, and the line above Git. "…" has the panels, the branch and the rest.
+and Redo, which the menus and keys still have. Last the bars at both sides go: when the window is
+less than 480 pixels wide at 100%, or too low for the longer bar. A button at the top then has the name of the place, and
+the dot of unsaved work. Its menu has the places with a mark at the one where you are, and below a line the panels of
+all sides, with a mark at each open one. The button pushes Play aside, and the cog keeps its place. The board has "…"
+there, which is not needed, because the panels stand with the places.
 
-**In a low window** the last places go behind a button "…" below the others, and the panels below stay. Its menu has
+**In a low window** (planned with the second place) the last places go behind a button "…" below the others, and the panels below stay. Its menu has
 them with their names, dots and the line above Git. The button has a dot when one of them has one, and a field when
 one of them is chosen: blue while you work in that place, and grey while you work in a panel. All eight places and
 five panels need 541 pixels at 100%, or 671 with names. The smallest window has 426 on macOS, and about 398 where the
@@ -588,7 +591,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 
 | What | How |
 | --- | --- |
-| A panel | `panels::add(PanelKind::new(name, title, side, order, build), cx)` at the start of the app. The name stands in files, so it never changes. The View menu, the layout button and the palette get it by themselves |
+| A panel | `panels::add(PanelKind::new(name, title, side, order, build), cx)` at the start of the app. The name stands in files, so it never changes. The View menu, the bar at its side and the palette get it by themselves |
 | A tab for one kind of file | `documents::add(kind, build, cx)` at the start of the app. `documents::Open` opens a file. The layout of the project keeps the open ones, and a layout with a name leaves them out |
 | A part of a bar | `bars::add(Spot::Errors, build, cx)`, with the `Spot` that is meant for it. It redraws when its own view changes. Words at the bottom use `StatusWords`, which ends with dots when there is no room, and has all the words in its tooltip and its name |
 | A command | `item` or `item_with_keys` of `Menus`, in `add_items` of the feature. `command` and `command_with_keys` add one that stands only in the palette |

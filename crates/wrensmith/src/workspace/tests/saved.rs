@@ -351,7 +351,8 @@ fn the_focus_returns_after_a_question_from_the_layout_menu(cx: &mut TestAppConte
     act(window, toggle("inspector"), cx);
     act(window, toggle("inspector"), cx);
     for keys in ["escape", "M i n e enter"] {
-        click_label("Layout: Default", window, cx);
+        click_label("Settings", window, cx);
+        click_label("Layout", window, cx);
         click_label("Save the layout…", window, cx);
         cx.simulate_keystrokes(window, keys);
         cx.executor()
@@ -397,24 +398,4 @@ fn a_layout_that_makes_no_sense_is_copied_before_it_is_replaced(cx: &mut TestApp
         assert!(!second.exists(), "one is enough");
         cx.quit();
     }
-}
-
-/// The layout button has the headings and the panels of the designs.
-#[gpui_kit::test]
-fn the_layout_button_offers_the_panels_too(cx: &mut TestAppContext) {
-    let around = tempfile::tempdir().unwrap();
-    let window = start(around.path(), cx);
-    click_label("Layout: Default", window, cx);
-    let panels = cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let items = window.find_all_by_role(Role::MenuItem);
-        // The row of menus in the window has a "Tools" too, and the open menu comes after it.
-        let console = items.iter().rfind(|item| item.label() == Some("Tools"));
-        let at = console.unwrap().bounds().center();
-        window.pointer_down(at, MouseButton::Left, cx);
-        window.pointer_up(at, MouseButton::Left, cx);
-    });
-    panels.unwrap();
-    cx.run_until_parked();
-    assert!(on_screen(cx).contains(&"console"));
 }

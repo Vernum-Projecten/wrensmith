@@ -142,9 +142,9 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | As the system, Light, Dark | | DSK-4 | 1, in the app |
 | Strong contrast, on or off | | Q-18 | 1, in the app |
 
-The cog at the top right repeats these entries: Settings…, Project settings…, Shortcuts, AI tools…, the look and the strong
-contrast under Theme, the three sizes under Text size, the layouts under Layout, and Check for updates…. Planned for
-0.3.0. An entry comes when its feature works.
+The cog at the top right repeats these entries: Settings…, Shortcuts, the look and the strong contrast under Theme, the
+three sizes under Text size, the layouts under Layout, and Check for updates…. Project settings… and AI tools… come when
+their pages work.
 
 ## Only in the command palette
 
@@ -269,7 +269,7 @@ Commit… leads to the place Git, here and in that menu. Planned for 0.4.0.
 | Guide | Q-17 | 1 |
 | Search the help… | FST-5 | Later |
 | Tour with the example | FST-4 | Later |
-| Shortcuts | DSK-8 | 1 |
+| Shortcuts, which opens that page of the settings | DSK-8 | 1, in the app |
 | Report a problem… (the list of known problems until DSK-16 works) | DSK-16 | 1 |
 | Website | | 1 |
 | Show the logs | Q-15 | 1 |

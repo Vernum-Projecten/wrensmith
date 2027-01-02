@@ -506,26 +506,14 @@ fn the_focus_goes_with_a_dropped_panel(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_focus_stays_in_the_window_when_the_layout_button_hides_a_panel(cx: &mut TestAppContext) {
+fn the_focus_stays_in_the_window_when_a_command_hides_a_panel(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
-    let choose = |name: &str, cx: &mut TestAppContext| {
-        click_label("Layout: Default", window, cx);
-        let at = cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            let items = window.find_all_by_role(Role::MenuItem);
-            // Windows and Linux also have the menu "Edit", in the row above.
-            let item = items.iter().rfind(|item| item.label() == Some(name));
-            item.unwrap().bounds().center()
-        });
-        let at = at.unwrap();
-        drag(window, at, at, cx);
-    };
     go_to("inspector", window, cx);
-    choose("Edit", cx);
+    act(window, toggle("inspector"), cx);
     assert!(!on_screen(cx).contains(&"inspector"));
     assert_eq!(focused(window, cx), Some("view"), "the view gets the room");
-    choose("Edit", cx);
+    act(window, toggle("inspector"), cx);
     assert_eq!(focused(window, cx), Some("inspector"));
 }
 
@@ -706,6 +694,85 @@ fn the_button_for_hidden_tabs_is_there_only_when_some_are_hidden(cx: &mut TestAp
         resize_window(window, wide, 900., cx);
         assert_eq!(is_there(cx), some_are_hidden, "{wide}");
     }
+}
+
+/// The tab in front stays in sight when the window gets smaller.
+#[gpui_kit::test]
+fn the_tab_in_front_is_in_sight_in_a_smaller_window(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    for tab in ["Tools", "File", "Edit", "Task"] {
+        let tab = tab_at(tab, window, cx);
+        drag(window, tab, point(px(600.), px(400.)), cx);
+    }
+    assert_eq!(focused(window, cx), Some("agent"));
+    for wide in [1000., 500., 400.] {
+        resize_window(window, wide, 900., cx);
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.render_frame(cx);
+            let tabs = window.find_all_by_role(Role::Tab);
+            let front = tabs.iter().find(|tab| tab.label() == Some("Task")).unwrap();
+            let (front, room) = (front.bounds(), workspace_bounds(cx));
+            assert!(front.left() >= room.left(), "{wide}: {front:?}");
+            assert!(front.right() <= room.right(), "{wide}: {front:?}");
+        })
+        .unwrap();
+    }
+}
+
+/// The places to drop make the row narrower, and the tabs stay where the person scrolled them.
+#[gpui_kit::test]
+fn the_tabs_stay_while_a_person_drags_one(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    for tab in ["Tools", "File", "Edit", "Task"] {
+        let tab = tab_at(tab, window, cx);
+        drag(window, tab, point(px(600.), px(400.)), cx);
+    }
+    act(window, toggle("scene"), cx);
+    resize_window(window, 400., 900., cx);
+    // The row starts behind the place to drop.
+    let first = |window: &Window, cx: &App| {
+        let tabs = window.find_all_by_role(Role::Tab);
+        tabs[0].bounds().left() - workspace_bounds(cx).left()
+    };
+    let tab = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        let row = workspace_bounds(cx).origin + point(px(60.), px(16.));
+        assert!(first(window, cx) < px(0.), "the last tab is in front");
+        window.pointer_move(row, None, cx);
+        let far = gpui_kit::ScrollDelta::Pixels(point(px(900.), px(0.)));
+        let scroll = gpui_kit::ScrollEvent {
+            position: row,
+            delta: far,
+            ..gpui_kit::ScrollEvent::default()
+        };
+        window.dispatch_event(gpui_kit::InputEvent::to_platform_input(scroll), cx);
+        window.render_frame(cx);
+        assert_eq!(first(window, cx), px(0.));
+        row
+    });
+    let tab = tab.unwrap();
+    cx.update_window(window, |_, window, cx| {
+        window.pointer_down(tab, MouseButton::Left, cx);
+        for down in [20., 100., 120.] {
+            window.pointer_move(tab + point(px(20.), px(down)), Some(MouseButton::Left), cx);
+            window.render_frame(cx);
+        }
+        assert!(cx.has_active_drag());
+        assert!(
+            workspace_bounds(cx).size.width < px(400.),
+            "a place to drop"
+        );
+        assert_eq!(first(window, cx), px(0.));
+        window.press("escape", cx);
+        window.pointer_up(tab, MouseButton::Left, cx);
+    })
+    .unwrap();
 }
 
 /// A person can put two panels of the bottom beside each other.

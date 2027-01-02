@@ -206,6 +206,10 @@ fn the_bottom_opens_in_a_small_window_only_when_a_person_asks() {
     assert_eq!(fit(&sides, small).bottom, None);
     sides.prefer(Side::Bottom);
     assert!(fit(&sides, small).bottom.is_some());
+    // Here it gets half, and it stays away by itself although that half is large enough.
+    let low = room(1440., 400., 1.);
+    assert_eq!(fit(&all(Side::Right), low).bottom, None);
+    assert_eq!(fit(&sides, low).bottom, Some(pixels(200.)));
 }
 
 proptest! {
