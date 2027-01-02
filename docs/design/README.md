@@ -168,6 +168,12 @@ The tree shows what has these letters in its name, and what it stands in. The nu
 
 ![Search in the tree screen: three letters leave Kestrel 41 inside Creatures, and Forest sounds](tree-search.jpg)
 
+### Look from a side, and the speed of the camera
+
+The button "Perspective" has the six straight sides with their keys, and then says the name of the side. The mark with X, Y and Z shows where the axes point. A click on a letter looks from there, and on the ball without a letter from behind. A flat scene has neither the buttons nor the mark. Requirements: SCN-13.
+
+![The two open menus, the view from the top, a flat scene, the mark over a dark and a light scene, and both bars in a narrow view, in the dark and the light](view-states.jpg)
+
 ### Groups, the eye and the lock in the tree
 
 Group puts what you chose into one new group, and nothing moves in the picture. A group has the sign of a folder, because it does nothing but hold others. The eye and the lock of a row count only while you work, and players have nothing of them. They stand on a chosen row and on the one below the pointer, and always when they are on. Requirements: SCN-12, SCN-43.
