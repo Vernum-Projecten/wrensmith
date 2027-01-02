@@ -25,7 +25,8 @@ use gpui_kit::component::{ActiveTheme, SelectionChange, Sizable, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, ScrollStrategy, SharedString, Styled, Subscription, Task, Window, div,
+    KeyDownEvent, ParentElement, Render, ScrollStrategy, SharedString, Styled, Subscription, Task,
+    Window, div,
 };
 use wrensmith_link::message::{PathInProject, ReadTree, ThingNumber};
 
@@ -579,6 +580,7 @@ impl Render for SceneTree {
                     })
             }
         });
+        let keys = self.tree.focus_handle(cx);
         let finds_nothing = self.found.as_ref().is_some_and(Vec::is_empty);
         let says = self.says.clone().map(|why| {
             div()
@@ -625,7 +627,27 @@ impl Render for SceneTree {
                 let text = Text::new("scene_tree.no_match");
                 div().px_3().py_1().child(muted("no-match", text, cx))
             }))
-            .child(div().flex_1().min_h_0().child(rows))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    // NOTE: gpui-base, `TreeState::select_by_typing`: letters go to a name, and nothing says that somebody
+                    // types one. Then "chair" would go to the chair and hide it with its H. The search finds names.
+                    .capture_key_down(move |event, window, cx| {
+                        if keys.is_focused(window) && types_something(event) {
+                            cx.stop_propagation();
+                        }
+                    })
+                    .child(rows),
+            )
             .children(says)
     }
+}
+
+/// Whether a key puts a letter or a sign in a text.
+fn types_something(event: &KeyDownEvent) -> bool {
+    let key = &event.keystroke;
+    let held = key.modifiers.control || key.modifiers.alt || key.modifiers.platform;
+    let typed = key.key_char.as_deref().unwrap_or_default();
+    !held && !typed.is_empty() && !typed.chars().any(char::is_control)
 }

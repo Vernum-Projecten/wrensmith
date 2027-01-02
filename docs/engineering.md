@@ -299,15 +299,29 @@ A new page gets a decision in `pages.txt` before the version of GPUI Kit goes up
 - Each new dependency states what it does, who maintains it, its licence and what
   replacing it would cost.
 - Versions are locked. `cargo deny` checks advisories, licences and sources.
-- The shell uses GPUI Kit 1.2.0, pinned in `Cargo.toml`. A newer version comes in
-  through its own pull request.
+- The shell uses GPUI Kit, pinned in `Cargo.toml`. A newer version comes in through its own pull request.
 - Releases use published crates only. A Git dependency is allowed in a spike.
-  The owner allowed one exception on 2 January 2027: GPUI Kit from one exact commit of its `main`, until its next
-  release (#166).
+  The owner allowed one exception on 2 January 2027: [GPUI Kit from one commit](#gpui-kit-from-one-commit).
 - Bevy and GPUI Kit are upgraded in their own pull requests, one at a
   time.
 - A fix to a dependency goes to its project first, following that project's
   [AI rules](../AI_POLICY.md#work-for-other-projects).
+
+### GPUI Kit from one commit
+
+`Cargo.toml` names version 1.2.0 and takes commit `89ce3fd8b34d4e28c655976bd19fabfa6492b4d0` of the `main` of
+[GPUI Kit](https://github.com/longbridge/gpui-kit) in its place. It is from 2 January 2027, 126 changes after 1.2.0. We need
+`BottomDockSpan` of it (#166).
+
+When the first release after 1.2.0 is there, one pull request goes back to it:
+
+1. `Cargo.toml`: remove `[patch.crates-io]`, and name the new version.
+2. `deny.toml`: remove the line `allow-git`.
+3. `scripts/checks/notices.txt`: run `notices.py`. The three answers at the end, about `syntect` and `example.org`, stay only when
+   it still finds them.
+4. This part, the exception above, and the line about GPUI Kit in `.claude/rules/decisions.md`: remove them.
+5. What points here: [ADR 0010](adr/0010-gpui-shell.md), [ADR 0057](adr/0057-places-at-the-left.md),
+   [interface.md](interface.md) and [reuse.md](reuse.md).
 
 ## Logs and errors
 

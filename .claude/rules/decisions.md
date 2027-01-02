@@ -54,6 +54,6 @@ same pull request. The reasons stand in `docs/adr/`.
 - Code of others in Bevy or GPUI without a clear licence stays, and the licences page names it.
 - New files carry "2026 Wrensmith contributors" and never the name of a company.
 - GPUI Kit comes from one exact commit of its `main`, because the bottom panels below the left side need it. It goes back to
-  a published version with its next release (#166).
+  a published version with its next release. `docs/engineering.md` has the steps.
 - The website shows screens of the design and no pictures of tests.
 - Everything stays in this repository. No second one for experiments or the compiler.

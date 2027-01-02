@@ -15,11 +15,12 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::{ActiveTheme, IconName, v_flex};
 use gpui_kit::{
     AnyWindowHandle, App, Context, FocusHandle, Focusable, HeadlessAppContext, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Point, Render, Role, StatefulInteractiveElement, Styled,
-    Window, div, platform, point, px, size,
+    IntoElement, OperatingSystem, ParentElement, Pixels, Point, Render, Role,
+    StatefulInteractiveElement, Styled, Window, div, platform, point, px, size,
 };
 use serde_json::{Value, json};
 use wrensmith::bars::{self, Spot, StatusWords};
+use wrensmith::menus::{Menus, SYSTEM};
 use wrensmith::panels::{self, PanelKind, Side};
 use wrensmith::theme::{Brightness, Contrast, InterfaceSize, Look, TextSizes, set_look};
 use wrensmith::{MainWindow, Text};
@@ -175,6 +176,14 @@ fn fill(cx: &mut App) {
 }
 
 fn open(prepare: fn(&mut App)) -> Result<(HeadlessAppContext, AnyWindowHandle), Box<dyn Error>> {
+    open_on(SYSTEM, prepare)
+}
+
+/// Opens the window with the menus of a system. Only macOS has them outside the window.
+fn open_on(
+    system: OperatingSystem,
+    prepare: fn(&mut App),
+) -> Result<(HeadlessAppContext, AnyWindowHandle), Box<dyn Error>> {
     let text = platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(
         text,
@@ -183,7 +192,10 @@ fn open(prepare: fn(&mut App)) -> Result<(HeadlessAppContext, AnyWindowHandle), 
     );
     // The panels belong to a project, and this one is only its name.
     let root = ProjectRoot::open(env!("CARGO_MANIFEST_DIR"))?;
-    cx.update(wrensmith::start);
+    cx.update(|cx| {
+        cx.set_global(Menus::new(system));
+        wrensmith::start(cx);
+    });
     cx.update(|cx| {
         cx.set_reduce_motion(true);
         prepare(cx);
@@ -352,6 +364,38 @@ pub(crate) fn bottom(to: &Path) -> Made {
             &to.join(format!("bottom-small-left-{look}.png")),
         )?;
         run(&mut cx, window, "layout::Reset", None)?;
+    }
+    drop(cx);
+    bottom_menu(to)
+}
+
+/// Draws the menu with the places, as on Windows and Linux.
+#[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+fn bottom_menu(to: &Path) -> Made {
+    let (mut cx, window) = open_on(OperatingSystem::Linux, fill)?;
+    // Only the window in front has its checks in the menus.
+    cx.update_window(window, |_, window, _| window.activate_window())?;
+    cx.run_until_parked();
+    for (brightness, look) in [(Brightness::Light, "light"), (Brightness::Dark, "dark")] {
+        show(brightness, 100, &mut cx);
+        resize(&mut cx, window, size(px(1440.), px(900.)))?;
+        for name in ["View", "Place of the bottom"] {
+            cx.update_window(window, |_, window, cx| {
+                use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+                window.render_frame(cx);
+                let at = window.find_by_label(name).bounds().center();
+                window.pointer_move(at, None, cx);
+                window.pointer_down(at, gpui_kit::MouseButton::Left, cx);
+                window.pointer_up(at, gpui_kit::MouseButton::Left, cx);
+            })?;
+            cx.run_until_parked();
+            cx.advance_clock(Duration::from_secs(1));
+            cx.run_until_parked();
+        }
+        picture(&mut cx, window, &to.join(format!("bottom-menu-{look}.png")))?;
+        for _ in 0..2 {
+            type_keys(&mut cx, window, "escape");
+        }
     }
     Ok(())
 }

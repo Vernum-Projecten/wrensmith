@@ -3,8 +3,8 @@
 
 //! The field of a colour, with the code, the sliders and the ready colours that open below it.
 //!
-//! NOTE: gpui-component 1.2.0, `ColorSelect`: its popover has no largest height, and it shows the colour below the
-//! pointer in the code as if somebody had typed it. So these are its parts in a popover of ours.
+//! NOTE: gpui-component, `ColorSelect`: its popover has no largest height, and the colour that was below the pointer stays
+//! in the code until the popover closes. So these are its parts in a popover of ours.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{ColorSwatch, LogicalStyledExt, TestSupportExt};

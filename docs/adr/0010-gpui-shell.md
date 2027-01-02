@@ -26,7 +26,8 @@ needs a live 3D view drawn by Bevy.
 
 Two programs that look like one app:
 
-- **The shell** is a GPUI app on GPUI Kit 1.2.0. It draws every panel, menu and the terminal.
+- **The shell** is a GPUI app on GPUI Kit, for now from
+  [one commit](../engineering.md#gpui-kit-from-one-commit). It draws every panel, menu and the terminal.
 - **The engine** is a Bevy process of our own
   ([ADR 0013](0013-own-engine.md)). It has no window.
   It draws the 3D view, sends the frames to the shell and receives input.

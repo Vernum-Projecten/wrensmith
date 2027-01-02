@@ -168,22 +168,70 @@ fn the_place_of_the_bottom_stays_with_the_layout(cx: &mut TestAppContext) {
     assert_below(BottomPlace::Everything, window, &mut cx);
 }
 
-/// A layout without the place, as somebody saved it before there was a choice.
+/// A layout without the place, as somebody saved it before there was a choice, and one with a place that we do not know.
 #[gpui_kit::test]
-fn a_layout_without_the_place_keeps_every_panel(cx: &mut TestAppContext) {
+fn a_layout_without_a_place_that_we_know_keeps_every_panel(cx: &mut TestAppContext) {
+    for place in ["", r#","bottom_place":"above""#] {
+        let around = tempfile::tempdir().unwrap();
+        let mut first = cx.new_app();
+        let window = start(around.path(), &mut first);
+        resize_window(window, 1440., 900., &mut first);
+        act(window, toggle("agent"), &mut first);
+        act(window, panels::MoveLeft, &mut first);
+        act(window, CloseWindow, &mut first);
+        first.quit();
+        let file = layout_file(around.path());
+        let text = fs::read_to_string(&file).unwrap();
+        let other = text.replace(r#","bottom_place":"left_and_middle""#, place);
+        assert_ne!(other, text, "{text}");
+        fs::write(&file, other).unwrap();
+        let mut second = cx.new_app();
+        start(around.path(), &mut second);
+        assert_eq!(side("agent", &second), Some(Side::Left), "{place}");
+        let usual = &*BottomPlace::LeftAndMiddle.action();
+        assert!(state(usual, &second).checked, "{place}");
+        second.quit();
+    }
+}
+
+/// A panel that fills the window goes back, so that the person sees what they chose.
+#[gpui_kit::test]
+fn a_panel_that_fills_the_window_goes_back_for_another_place(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
     resize_window(window, 1440., 900., cx);
-    act(window, toggle("agent"), cx);
-    act(window, panels::MoveLeft, cx);
-    act(window, CloseWindow, cx);
-    cx.quit();
-    let file = layout_file(around.path());
-    let text = fs::read_to_string(&file).unwrap();
-    let without = text.replace(r#","bottom_place":"left_and_middle""#, "");
-    assert_ne!(without, text, "{text}");
-    fs::write(&file, without).unwrap();
-    let mut cx = cx.new_app();
-    start(around.path(), &mut cx);
-    assert_eq!(side("agent", &cx), Some(Side::Left));
+    go_to("view", window, cx);
+    act(window, panels::FillWindow, cx);
+    assert_eq!(on_screen(cx).len(), 1);
+    put(BottomPlace::Everything, window, cx);
+    assert_below(BottomPlace::Everything, window, cx);
+}
+
+/// The smallest window with the largest text, and everything that the person opens.
+#[gpui_kit::test]
+fn every_place_fits_in_the_smallest_window_with_large_text(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let look = Look {
+        size: InterfaceSize::new(200),
+        ..Look::default()
+    };
+    cx.update(|cx| set_look(look, cx));
+    resize_window(window, 800., 500., cx);
+    if width(Side::Bottom, cx).is_none() {
+        act(window, panels::ToggleBottom, cx);
+    }
+    for side in [Side::Left, Side::Right] {
+        if width(side, cx).is_none() {
+            run(side.toggle().unwrap(), window, cx);
+        }
+        for place in BottomPlace::ALL {
+            put(place, window, cx);
+            let all = places(window, cx);
+            assert_no_overlap(&all, 800., 500.);
+            assert!(all.contains_key("Game"), "{place:?}: {all:?}");
+            assert!(all.contains_key("File"), "{place:?}: {all:?}");
+            assert!(width(side, cx).is_some(), "{place:?}");
+        }
+    }
 }

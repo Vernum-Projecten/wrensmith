@@ -84,11 +84,13 @@ impl Side {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum BottomPlace {
-    /// The files get the width, and the inspector the height.
-    #[default]
-    LeftAndMiddle,
     Middle,
     Everything,
+    /// The files get the width, and the inspector the height. A file with a place that we do not know gets this one, and
+    /// keeps its panels where they are.
+    #[default]
+    #[serde(other)]
+    LeftAndMiddle,
 }
 
 impl BottomPlace {

@@ -353,6 +353,8 @@ with its name. When other things are in it, the note adds that they can stand el
 The eye at the end of a row hides a thing in the 3D view with everything in it, and the lock lets a click there go past
 it. Both show on a selected row, below the pointer, and always when they are on. The names of what is hidden along with
 a thing are grey too, and only the thing that hides them shows its eye. `H` and `L` do the same for what is selected.
+Letters in the tree are only commands. It does not go to a name that you type there, because "chair" has an `H` in it. The
+field above it finds names.
 They change how you see a scene while you work: the file, the list of undo and the game have nothing of it. A hidden or
 locked thing can still be chosen in the tree, and it has no handles.
 
@@ -722,8 +724,8 @@ menus stand in the window. When not even three places and "…" fit, such as in 
 the button at the top takes the place of the bar.
 
 **What GPUI Kit has for it.** `DockArea` holds the panels. Its `BottomDockSpan` says
-what the bottom stands below. It is not in a release yet, so we take one exact commit of its `main`
-([#166](https://github.com/Vernum-Projecten/wrensmith/issues/166)). The bars stand outside the dock, so a layout never
+what the bottom stands below. It is not in a release yet, so we take
+[one commit](engineering.md#gpui-kit-from-one-commit). The bars stand outside the dock, so a layout never
 moves them.
 
 ### The agent

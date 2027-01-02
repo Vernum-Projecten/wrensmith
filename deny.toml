@@ -52,6 +52,6 @@ deny = [{ crate = "wrensmith_windows", wrappers = ["wrensmith_desktop", "wrensmi
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# Only until its next release, as the owner decided (#166).
+# Only until its next release, as the owner decided. docs/engineering.md has the steps.
 allow-git = ["https://github.com/longbridge/gpui-kit"]
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -69,8 +69,8 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
   watches `on_focus_lost` and gives the focus to `focus_lost_restore_target`.
 - `remove_window()` closes without a question. Anything that closes a window with work in it
   asks first, and `on_window_should_close` asks for the close button of the system.
-- A dialog with its own buttons gives the focus to the first one, and Enter presses it. Set
-  the focus on the safe button and test it.
+- A dialog with its own buttons gives the focus to its primary button, or to the first one without it, and Enter presses
+  it. So a button that loses work is `danger` and never `primary`. Set the focus on the safe button and test it.
 - `Tree::set_items` clears the selection. Put it back by id.
 - A field that changes the project sends its command when the person is done (Enter, leaving
   the field, letting go of a slider), so that one change is one step to undo.

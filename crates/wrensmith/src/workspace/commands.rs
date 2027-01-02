@@ -254,6 +254,9 @@ impl Workspace {
     fn put_bottom(&mut self, place: BottomPlace, window: &mut Window, cx: &mut Context<Self>) {
         self.learn(cx);
         self.bottom_place = place;
+        // One panel over the whole window would hide what changed.
+        self.area
+            .update(cx, |area, cx| area.set_zoomed_out(window, cx));
         self.changed(window, cx);
     }
 

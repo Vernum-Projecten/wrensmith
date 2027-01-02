@@ -205,7 +205,8 @@ impl AboutWindow {
     }
 
     fn footer(&self, cx: &Context<Self>) -> Div {
-        // NOTE: gpui-component 1.2.0, `clipboard.rs`: `Clipboard` always looks like plain text.
+        // NOTE: gpui-component, `clipboard.rs`: `Clipboard` shows only with another icon that it copied, so a screen reader
+        // hears nothing of it, and it takes no description.
         let names = (Text::new("about.copy"), Text::new("about.copied"));
         let copy = copy_button("copy", names, self.copied.is_some(), cx)
             .described(Text::new("about.copy_tip"))
