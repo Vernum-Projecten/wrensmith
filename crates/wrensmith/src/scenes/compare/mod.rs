@@ -22,6 +22,7 @@ use wrensmith_link::message::{
 pub(super) use self::window::show;
 use super::open::{OpenScenes, Opened};
 use super::reasons;
+use crate::language::Text;
 use crate::messages::{self, Topic};
 
 /// What a comparison is about. With another revision or another time of the file it is old.
@@ -46,10 +47,19 @@ pub(super) struct Comparing {
     asks: Option<Task<()>>,
     /// Waits for a pause of the person, and then compares this moment.
     waits: Option<(Moment, Task<()>)>,
-    /// The person wants both while the comparison is an old one. The next one decides whether that goes.
-    keeps_next: bool,
+    /// What the person pressed in the bar while the comparison was an old one. The next one decides whether that goes.
+    next: Option<Next>,
     keeps: Option<Task<()>>,
     _changes: Subscription,
+}
+
+/// What waits for the next comparison.
+enum Next {
+    Keep,
+    /// The person knows their own edits, so it goes as long as the file has the contents that were compared.
+    SaveOver {
+        file: String,
+    },
 }
 
 /// How long the person does nothing before their scene is compared again.
@@ -77,14 +87,9 @@ impl Comparing {
             is_open: false,
             asks: None,
             waits: None,
-            keeps_next: false,
+            next: None,
             keeps: None,
         }
-    }
-
-    /// Returns what differs, or nothing before the first answer and when the file cannot be read.
-    pub(super) fn found(&self) -> Option<&Rc<ComparedScene>> {
-        self.found.as_ref()
     }
 
     /// Whether the desk said that it cannot compare them.
@@ -93,7 +98,7 @@ impl Comparing {
     }
 
     pub(super) const fn is_keeping(&self) -> bool {
-        self.keeps.is_some() || self.keeps_next
+        self.keeps.is_some() || self.next.is_some()
     }
 
     /// Whether both changed something in another way, also when the person chose already.
@@ -120,7 +125,7 @@ impl Comparing {
         let Some(now) = self.now(cx) else {
             self.waits = None;
             if self.of.take().is_some() || self.asks.take().is_some() {
-                (self.found, self.is_again, self.keeps_next) = (None, false, false);
+                (self.found, self.is_again, self.next) = (None, false, None);
                 self.chosen.clear();
                 cx.notify();
             }
@@ -131,7 +136,7 @@ impl Comparing {
             return;
         }
         // Behind a closed window nobody waits for it, and a large scene takes a while.
-        if self.found.is_none() || self.is_open || self.keeps_next {
+        if self.found.is_none() || self.is_open || self.next.is_some() {
             self.ask(now, cx);
         } else if self.waits.as_ref().is_none_or(|(of, _)| *of != now) {
             let waits = cx.spawn(async move |this, cx| {
@@ -185,13 +190,16 @@ impl Comparing {
         let chosen = clashes.filter_map(|clash| Some(choice(clash, clash.chosen?)));
         self.chosen = chosen.collect();
         cx.notify();
-        if self.keeps_next && self.now(cx) == Some(of) {
-            self.keeps_next = false;
-            if self.left_to_choose() == 0 {
-                self.keep(cx);
-            } else {
-                // There is something to choose now.
-                cx.emit(LookAgain);
+        if self.now(cx) == Some(of)
+            && let Some(next) = self.next.take()
+        {
+            match next {
+                Next::Keep if self.left_to_choose() == 0 => self.keep(cx),
+                Next::SaveOver { file } if self.file() == Some(&file) => {
+                    self.answer(FileAnswer::KeepScene, cx);
+                }
+                // There is something to choose now, or another file.
+                _ => cx.emit(LookAgain),
             }
         }
         self.follow(cx);
@@ -216,15 +224,35 @@ impl Comparing {
         self.ask(of, cx);
     }
 
+    /// Whether the bar shows what was there before the last change. The window asks at once.
+    fn is_old(&self, cx: &App) -> bool {
+        !self.is_open && self.of != self.now(cx)
+    }
+
+    /// Returns which contents of the file were compared.
+    fn file(&self) -> Option<&String> {
+        self.found.as_ref().map(|found| &found.moment.file)
+    }
+
+    fn wait_for(&mut self, next: Next, cx: &mut Context<Self>) {
+        self.next = Some(next);
+        cx.notify();
+        self.follow(cx);
+    }
+
+    /// Returns why nothing can be decided yet. When they cannot be compared, the two other ways stay.
+    pub(super) fn looks(&self) -> Option<Text> {
+        let is_first = self.found.is_none() && !self.has_failed();
+        is_first.then(|| Text::new("scene.compare.looks"))
+    }
+
     /// Takes the changes of the file beside those of the scene. The bar goes when it worked.
     pub(super) fn keep(&mut self, cx: &mut Context<Self>) {
         let Some(found) = &self.found else {
             return;
         };
-        if !self.is_open && self.of != self.now(cx) {
-            self.keeps_next = true;
-            cx.notify();
-            return self.follow(cx);
+        if self.is_old(cx) {
+            return self.wait_for(Next::Keep, cx);
         }
         let question = KeepBoth {
             scene: self.scene.clone(),
@@ -236,6 +264,14 @@ impl Comparing {
 
     /// Takes the file, or keeps the scene and saves it. It counts only for what the person saw here.
     pub(super) fn answer(&mut self, answer: FileAnswer, cx: &mut Context<Self>) {
+        // The last press counts.
+        self.next = None;
+        if answer == FileAnswer::KeepScene
+            && self.is_old(cx)
+            && let Some(file) = self.file().cloned()
+        {
+            return self.wait_for(Next::SaveOver { file }, cx);
+        }
         let question = AnswerFileChange {
             scene: self.scene.clone(),
             answer,

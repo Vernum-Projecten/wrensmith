@@ -150,12 +150,13 @@ impl SceneView {
         }
         let comparing = self.comparing.read(cx);
         let has_choices = comparing.has_choices();
+        // Nobody knows yet which contents of the file it would replace.
+        let save = save.off_because(comparing.looks());
         let keep = Text::new("scene.file_changed.keep");
-        let why_not = match comparing.found() {
-            Some(_) => None,
-            None if comparing.has_failed() => Some(Text::new("scene.compare.cannot")),
-            None => Some(Text::new("scene.compare.looks")),
-        };
+        let cannot = || Text::new("scene.compare.cannot");
+        let why_not = comparing
+            .looks()
+            .or_else(|| comparing.has_failed().then(cannot));
         let keep = button_with_icon("keep-both-in-line", IconName::Merge, keep, cx)
             .loading(comparing.is_keeping())
             .off_because(why_not)

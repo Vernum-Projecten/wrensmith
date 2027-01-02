@@ -515,8 +515,14 @@ impl Render for Buttons {
         let comparing = shown.comparing.read(cx);
         let missing = u64::try_from(comparing.left_to_choose()).unwrap_or(u64::MAX);
         let why_not = match &comparing.found {
-            None if comparing.has_failed() => Some(Text::new("scene.compare.cannot").into()),
-            None => Some(Text::new("scene.compare.looks").into()),
+            None => {
+                let looks = comparing.looks();
+                Some(
+                    looks
+                        .unwrap_or_else(|| Text::new("scene.compare.cannot"))
+                        .into(),
+                )
+            }
             Some(_) => {
                 (missing > 0).then(|| Text::new("scene.compare.choose_first").count(missing, &[]))
             }
@@ -533,7 +539,8 @@ impl Render for Buttons {
         // A second answer would come before the first one is through.
         let is_busy = comparing
             .is_keeping()
-            .then(|| SharedString::from(Text::new("scene.compare.is_busy")));
+            .then(|| Text::new("scene.compare.is_busy"))
+            .or_else(|| comparing.looks());
         let save = button("save-over", Text::new("scene.file_changed.save"))
             .off_because(is_busy.clone())
             .on_click(on(FileAnswer::KeepScene));

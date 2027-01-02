@@ -320,13 +320,7 @@ fn the_window_takes_one_answer_at_a_time(cx: &mut TestAppContext) {
     wait_words("1 left to choose", cx);
     activate(window, cx);
     read(cx);
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let place = window.find("use-the-file").bounds().center();
-        window.pointer_down(place, MouseButton::Left, cx);
-        window.pointer_up(place, MouseButton::Left, cx);
-    })
-    .unwrap();
+    press_at_once("use-the-file", window, cx);
     // No task ran since, so the answer is still on its way.
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
@@ -337,4 +331,63 @@ fn the_window_takes_one_answer_at_a_time(cx: &mut TestAppContext) {
     .unwrap();
     wait_until_gone("file-changed", cx);
     assert_eq!(fs::read_to_string(&file).unwrap(), scene(5, 1));
+}
+
+/// Presses a button, and lets no task run. What the press asks for has no answer yet.
+fn press_at_once(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let place = window.find(id).bounds().center();
+        window.pointer_down(place, MouseButton::Left, cx);
+        window.pointer_up(place, MouseButton::Left, cx);
+    })
+    .unwrap();
+}
+
+/// The person knows their own edit, so nothing is asked.
+#[gpui_kit::test]
+fn saving_over_the_file_right_after_an_edit_asks_nothing(cx: &mut TestAppContext) {
+    let (_desk, file, window) = both_changed(&scene(1, 5), cx);
+    delete("Hut", window, cx);
+    press_at_once("save-again", window, cx);
+    wait_words("herd.bsn is saved.", cx);
+    assert!(
+        !is_there("compare", cx),
+        "only the person changed something"
+    );
+    let text = fs::read_to_string(&file).unwrap();
+    assert_eq!(text.trim(), "#Tower\nvillage::Size(1)");
+}
+
+#[gpui_kit::test]
+fn of_two_presses_the_last_one_counts(cx: &mut TestAppContext) {
+    let (_desk, file, window) = both_changed(&scene(1, 5), cx);
+    delete("Hut", window, cx);
+    press_at_once("keep-both-in-line", window, cx);
+    press_at_once("save-again", window, cx);
+    wait_words("herd.bsn is saved.", cx);
+    let text = fs::read_to_string(&file).unwrap();
+    assert_eq!(text.trim(), "#Tower\nvillage::Size(1)", "the file had 5");
+}
+
+#[gpui_kit::test]
+fn nothing_replaces_the_file_before_the_first_comparison(cx: &mut TestAppContext) {
+    let (_desk, assets, window) = with_work(&["herd.bsn"], cx);
+    fs::write(assets.join("herd.bsn"), scene(1, 5)).unwrap();
+    let is_off = |window: &Window, id: &'static str| {
+        let button = window.try_find(id);
+        button.map(|button| button.disabled() == Some(true))
+    };
+    // In each picture from the first one with the bar.
+    wait_so("the comparison", cx, |cx| {
+        let seen = look(window, cx, |window| {
+            (
+                is_off(window, "keep-both-in-line"),
+                is_off(window, "save-again"),
+            )
+        });
+        let (keep, save) = seen.unwrap();
+        assert_eq!(keep, save);
+        keep == Some(false)
+    });
 }
