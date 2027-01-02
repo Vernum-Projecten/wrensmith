@@ -192,13 +192,13 @@ Group puts what you chose into one new group, and nothing moves in the picture. 
 
 A changed value has a name in the normal colour, and a button beside it that brings the start back. The room for that button is always there, so nothing moves or changes its size when a value changes, also while you type. The arrow that folds a part is at the right. Requirements: SCN-8, SCN-37, SCN-40.
 
-![The inspector in the dark and the light: the same lamp as at the start and changed, with everything in the same place, no number, several things, what you can only see, and a scene that the 3D view does not have](inspector-states.jpg)
+![The inspector in the dark and the light: the same lamp as at the start and changed, with everything in the same place, no number, several things, what you can only see, a scene that the 3D view does not have, and the text that says what a component does](inspector-states.jpg)
 
 A value that can be left out says "Not set" and has a switch. The switch stays in its place, and the field comes in the same row. Values inside a choice stand below it with their names moved in, and every field begins at the same line. Only what stands below makes room for them. Requirements: SCN-37 to SCN-41.
 
 ![Choices with values, ranges and values that are not set, in the dark and the light: the same part with and without its values, two choices of fog, values without a name in the code, and a range that Bevy does not take](value-states.jpg)
 
-A right-click on the title of a component has "Remove". When it has to stay, "Remove" is grey and a line below it says why. Requirements: SCN-8.
+A right-click on the title of a component has "Remove". When it has to stay, "Remove" is grey and a line below it says why. A component of Bevy also has "Open the documentation", and one of the game has no page. Requirements: SCN-8.
 
 ![Take a component off a thing, in the dark and the light: the menu on a title, a component that another one needs, one from another scene, a locked thing, several things, the palette, and the smallest window with text at 200%](component-remove.jpg)
 
@@ -222,7 +222,7 @@ A camera is selected, with its own values and a small picture of what it sees. R
 
 ![Looking through a camera screen: the view shows what Game camera sees, in a blue frame, with a line that says so and the button Back to my view](camera-through.jpg)
 
-![What a camera sees, every state in the dark and the light: the small picture, a camera that is off, one that draws on top of another, the entry in the menu Show, looking through a camera and through a locked one, and the smallest window with text at 200%](camera-states.jpg)
+![What a camera sees, every state in the dark and the light: the small picture, a camera that is off, one that draws on top of another, the entry in the menu Show, looking through a camera and through a locked one, and the smallest window with text at 200%, also with its short warnings](camera-states.jpg)
 
 ![What the line below the small picture says, in the dark and the light: a camera that draws on top of another one or below it, with and without a name, one that draws in a part of the window, and one that draws into an image or another window](camera-notes.jpg)
 
@@ -273,6 +273,8 @@ The sun with the sharpness of its shadows and its size in the sky. The air of th
 What a field shows when you click it: a colour, a file, another thing, layers, a number, a ready curve or a choice. Requirements: SCN-37.
 
 ![Fields that open screen: a colour, a file, another thing, layers, a number, a ready curve and a choice](fields-that-open.jpg)
+
+![Pointing at another thing for a value, in the dark and the light: the line over the 3D view while the next click answers the field, the pressed button beside it, the same when another scene is in the view, the list with Nothing first, a search, and the smallest window with text at 200%](point-at.jpg)
 
 ### Choose a colour
 

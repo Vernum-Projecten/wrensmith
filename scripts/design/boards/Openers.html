@@ -155,19 +155,19 @@
 					<span style="width: 100px; flex: none; color: #a8a8a8; display: flex; align-items: center; gap: 5px">Follows</span>
 					<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
 						<button type="button" style="flex: 1; min-width: 0; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
-							<icon name="kind-model" size="16" color="#93c5fd"/>
-							<span style="flex: 1">Kestrel 41</span></button>
-						<button type="button" aria-label="Pick another in the view" title="Pick another in the view"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
-							<icon name="target" size="18" color="currentColor"/></button></div></div>
+							<span style="flex: 1">Kestrel 41</span><icon name="down" size="14" color="#a8a8a8"/></button>
+						<button type="button" aria-label="Follows, point at it in the 3D view" title="Point at it in the 3D view"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+							<icon name="target" size="16" color="currentColor"/></button></div></div>
 				<div style="padding: 4px 12px 10px 14px">
 					<div role="dialog" aria-label="Choose another thing" style="box-sizing: border-box; width: auto; border: 1px solid #4a4a4a; border-radius: 9px; background: #171717; box-shadow: 0 16px 40px rgba(0,0,0,.55); padding: 10px; display: flex; flex-direction: column; gap: 9px">
-						<button type="button"  style="height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">
-							<icon name="target" size="16" color="currentColor"/>Point at it in the 3D view</button>
 						<div style="display: flex">
 							<label style="flex: 1; min-width: 0; height: 26px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid #2e2e2e; border-radius: 5px; background: #0f0f0f">
 								<icon name="find" size="16" color="#a8a8a8"/>
 								<input type="search" aria-label="Search things" placeholder="Search things" style="flex: 1; min-width: 0; width: 100%; border: 0; background: transparent; padding: 0"></label></div>
 						<div role="listbox" style="display: flex; flex-direction: column">
+							<button type="button" role="option" aria-selected="false" style="width: 100%; height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; text-align: left">
+								<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Nothing</span>
+								<span style="color: #a8a8a8; font-size: 12px"></span></button>
 							<button type="button" role="option" aria-selected="false" style="width: 100%; height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; text-align: left">
 								<span style="width: 0px; flex: none"></span>
 								<icon name="kind-folder" size="16" color="#d6b26a"/>
@@ -193,10 +193,7 @@
 								<span style="width: 0px; flex: none"></span>
 								<icon name="kind-camera" size="16" color="#7dd3fc"/>
 								<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Game camera</span>
-								<span style="color: #a8a8a8; font-size: 12px"></span></button></div>
-						<div style="display: flex; gap: 6px; padding-top: 8px; border-top: 1px solid #2e2e2e">
-							<button type="button"  style="height: 24px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; flex: 1">
-								<icon name="close" size="16" color="currentColor"/>Nothing</button></div></div></div>
+								<span style="color: #a8a8a8; font-size: 12px"></span></button></div></div></div>
 				<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
 					<span style="width: 100px; flex: none; color: #a8a8a8; display: flex; align-items: center; gap: 5px">Shows in</span>
 					<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">

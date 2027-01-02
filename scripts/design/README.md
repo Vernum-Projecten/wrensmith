@@ -51,6 +51,9 @@ screen. A space at the end of a line counts.
 A new board needs its file, a place in `canvas.json` (with `V2` behind its name) and the `picture` line when its
 picture belongs in `docs/design/`.
 
+`<label>` stands only around a real `<input>`, `<select>` or `<textarea>`. For a drawn value take `<span>`, because
+SonarQube counts a label without a field as a fault.
+
 ## Where the pictures come from
 
 We made all of them ourselves, with no model, texture or picture of somebody else.
