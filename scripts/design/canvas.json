@@ -2154,6 +2154,36 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "LineUpV2.dc.html": {
+   "x": 23520,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.15 Line up several things",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "LineUpStatesV2.dc.html": {
+   "x": 25200,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.16 Line up, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "MixedStatesV2.dc.html": {
+   "x": 26880,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.17 Values of several things, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2370,7 +2400,10 @@
   "CameraThroughV2.dc.html",
   "CameraStatesV2.dc.html",
   "CameraPlaceV2.dc.html",
-  "ValueStatesV2.dc.html"
+  "ValueStatesV2.dc.html",
+  "LineUpV2.dc.html",
+  "LineUpStatesV2.dc.html",
+  "MixedStatesV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2434,7 +2467,7 @@
    "y": 9820,
    "text": "Work faster",
    "kind": "title1",
-   "maxW": 23440,
+   "maxW": 28480,
    "page": "updated"
   },
   "t8u": {

@@ -128,18 +128,9 @@
 				<span style="flex: 1"></span>
 				<button type="button" aria-label="Hide Inspector" title="Hide" style="width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #a8a8a8; padding: 0">
 					<icon name="minus" size="16" color="currentColor"/></button></div>
-			<div style="flex: none; padding: 10px 12px; border-bottom: 1px solid #2e2e2e; display: flex; flex-direction: column; gap: 8px">
+			<div style="flex: none; padding: 10px 12px; border-bottom: 1px solid #2e2e2e; display: flex; flex-direction: column; gap: 4px">
 				<span style="font-weight: 600; font-size: 14px">4 things selected</span>
-				<div style="display: flex; gap: 6px">
-					<span style="position: relative; display: block; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 3px; background: #262626">
-						<img src="pictures/thumbs.jpg" alt="" style="position: absolute; left: 0px; top: 0px; width: 240px; height: 80px"></span>
-					<span style="position: relative; display: block; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 3px; background: #262626">
-						<img src="pictures/thumbs.jpg" alt="" style="position: absolute; left: -40px; top: 0px; width: 240px; height: 80px"></span>
-					<span style="position: relative; display: block; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 3px; background: #262626">
-						<img src="pictures/thumbs.jpg" alt="" style="position: absolute; left: -40px; top: 0px; width: 240px; height: 80px"></span>
-					<span style="position: relative; display: block; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 3px; background: #262626">
-						<img src="pictures/thumbs.jpg" alt="" style="position: absolute; left: -80px; top: 0px; width: 240px; height: 80px"></span></div>
-				<span style="color: #a8a8a8">You see what they share. A change is made to all four.</span></div>
+				<span style="color: #a8a8a8">A change goes to all of them.<br>3 parts are not in all of them.</span></div>
 			<div style="flex: 1; min-height: 0">
 				<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
 					<part name="more-for-transform"/>
@@ -148,13 +139,13 @@
 						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
 								<span style="color: #f87171; font-size: 12px">X</span>
-								<input type="text" aria-label="Position X" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+								<input type="text" aria-label="Position X" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: #a8a8a8; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
 								<span style="color: #4ade80; font-size: 12px">Y</span>
-								<input type="text" aria-label="Position Y" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+								<input type="text" aria-label="Position Y" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: #a8a8a8; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
 								<span style="color: #60a5fa; font-size: 12px">Z</span>
-								<input type="text" aria-label="Position Z" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
+								<input type="text" aria-label="Position Z" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: #a8a8a8; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
 					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
 						<span style="width: 100px; flex: none; color: #a8a8a8">Rotation
 							<button type="button" title="Shown in degrees. Choose the four numbers of Bevy" aria-label="Unit of the rotation" style="height: 18px; margin-left: 5px; padding: 0 4px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; color: #a8a8a8; font-size: 12px; line-height: 14px">&#176;</button></span>
@@ -164,7 +155,7 @@
 								<input type="text" aria-label="Rotation X" value="0" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
 								<span style="color: #4ade80; font-size: 12px">Y</span>
-								<input type="text" aria-label="Rotation Y" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+								<input type="text" aria-label="Rotation Y" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: #a8a8a8; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
 								<span style="color: #60a5fa; font-size: 12px">Z</span>
 								<input type="text" aria-label="Rotation Z" value="0" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div>
@@ -173,19 +164,17 @@
 						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
 								<span style="color: #f87171; font-size: 12px">X</span>
-								<input type="text" aria-label="Scale X" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+								<input type="text" aria-label="Scale X" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: #a8a8a8; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
 								<span style="color: #4ade80; font-size: 12px">Y</span>
-								<input type="text" aria-label="Scale Y" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+								<input type="text" aria-label="Scale Y" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: #a8a8a8; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
 								<span style="color: #60a5fa; font-size: 12px">Z</span>
-								<input type="text" aria-label="Scale Z" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div></section>
+								<input type="text" aria-label="Scale Z" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: #a8a8a8; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div></section>
 				<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
 					<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
 						<icon name="flat" size="16" color="#a8a8a8"/>
 						<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">Line up</h3>
-						<button type="button" aria-label="More for Line up" title="More for Line up"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
-							<icon name="more" size="18" color="currentColor"/></button>
 						<icon name="up" size="14" color="#a8a8a8"/></div>
 					<div style="padding: 4px 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
 						<button type="button"  style="height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Left</button>
@@ -205,7 +194,7 @@
 						<span style="width: 100px; flex: none; color: #a8a8a8">Species</span>
 						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
 							<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
-								<span style="flex: 1">Mixed</span>
+								<span style="flex: 1; color: #a8a8a8">Mixed</span>
 								<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
 					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
 						<span style="width: 100px; flex: none; color: #a8a8a8">Eats</span>
@@ -217,7 +206,7 @@
 						<span style="width: 100px; flex: none; color: #a8a8a8">Behaviour</span>
 						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
 							<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
-								<span style="flex: 1">Mixed</span>
+								<span style="flex: 1; color: #a8a8a8">Mixed</span>
 								<icon name="down" size="14" color="#a8a8a8"/></button></div></div></section>
 				<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
 					<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
@@ -230,7 +219,7 @@
 						<span style="width: 100px; flex: none; color: #a8a8a8">Now / max</span>
 						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
-								<input type="text" aria-label="Different " value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+								<input type="text" aria-label="Energy now" value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: #a8a8a8; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
 								<input type="text" aria-label="Energy max " value="100" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div></section>
 				<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
@@ -250,10 +239,10 @@
 						<span style="width: 100px; flex: none; color: #a8a8a8">Weight</span>
 						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
-								<input type="text" aria-label="Weight " value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div></section></div>
+								<input type="text" aria-label="Weight " value="Mixed" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: #a8a8a8; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div></div></section></div>
 			<div style="flex: none; padding: 8px; border-top: 1px solid #2e2e2e; display: flex; gap: 6px">
 				<button type="button"  style="height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; flex: 1">
-					<icon name="plus" size="16" color="currentColor"/>Add to all four</button></div></aside>
+					<icon name="plus" size="16" color="currentColor"/>Add component</button></div></aside>
 		<part name="panels"/></main>
 	<part name="background-work-nothing-running"/>
 </div>

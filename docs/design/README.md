@@ -692,9 +692,23 @@ Actions for the thing under the pointer, in the tree as in the 3D view. Requirem
 
 ### Several things
 
-Four things selected, with the values that they share. A change goes to all four. Requirements: SCN-21.
+Four things selected, with the values that they share. A change goes to all of them. Parts that only some of them have are counted at the top, so nobody thinks that they are lost. Requirements: SCN-21.
 
 ![Several things screen: four things selected, with their shared values](several-things.jpg)
+
+A value that differs says "Mixed" in grey, and X, Y and Z do so each by itself. A switch has a line in its middle, and a colour shows two halves. Nothing moves when the value becomes the same. While you drag a number, it shows how far all of them go. When one of them cannot take a value, nothing changes and the line at the bottom names it.
+
+![Values of several things, every state in the dark and the light: each kind of value mixed and the same, a drag, things without a part in common, a thing that cannot take the value, and the smallest window with text at 200%](mixed-states.jpg)
+
+### Line up several things
+
+"Left" is left as you look at the scene, along the nearest axis. While the pointer or the focus is on a button, a line in the view shows where the edges or the middles will be. Each button is one step to undo. Requirements: SCN-21.
+
+![Line up screen: the pointer is on Left, its tip says what happens, and a line in the view shows where the left edges will be](line-up.jpg)
+
+"Left" and "Right" use the outermost edge of all of them, and "Middle" the middle between the two. "Even gaps" leaves the outer two where they are and needs three things. "Same turn" takes the turn of the last one that you chose. The menu Edit and a right-click have "Line up" too, beside "Put on the ground".
+
+![Line up, every state in the dark and the light: three things before and after each button, the menus, the palette, two things, the tip of Same turn, a thing that cannot move, and the smallest window with text at 200%](line-up-states.jpg)
 
 ### Template
 

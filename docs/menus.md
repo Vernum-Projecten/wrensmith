@@ -76,7 +76,7 @@ The name of the project at the top left opens a menu of its own.
 | Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
 | Put this camera where I look, Put this light where I look. Only the one that fits the chosen thing works. A point light has neither, because it shines the same in every direction | | SCN-60 | 1 |
 | Group, Ungroup | `Mod+G`, `Mod+Shift+G` in the 3D view and the tree | SCN-43 | 1, in the app |
-| Line up and spread out | | SCN-21 | 1 |
+| Line up: Left, Middle, Right, Even gaps, Same turn | | SCN-21 | 1 |
 | Snap, on or off, and the size of its steps. `Mod` during a drag does the opposite | | SCN-7 | 1, in the app |
 | Put on the ground | `End` in the 3D view. The menu bar of macOS has it without its key | SCN-7 | 1, in the app |
 | Put this camera where I look, Put this light where I look. Each is grey for other things | | SCN-60 | 1, in the app |
@@ -371,7 +371,7 @@ In the bars at the sides `Shift+F10` opens the menu of the system at the top of 
 | The bar with the places | Show names |
 | The title or the tab of a panel | Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel. Where it stands already is not in the list. Also with `Shift+F10` |
 | A tab of the terminal | New terminal, Rename, End |
-| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Put this camera (or light) where I look, Hide or show, Lock or unlock, Rename, Delete. In the app. Add a component, Ask about this and Open its code are planned |
+| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Put this camera (or light) where I look, Hide or show, Lock or unlock, Rename, Delete. In the app. Line up, Add a component, Ask about this and Open its code are planned |
 | A place without a thing in the 3D view | Paste, Add something…. In the app. Play from here and Reset the view are planned |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |
