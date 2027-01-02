@@ -168,6 +168,11 @@ impl File {
         &self.path
     }
 
+    /// Returns where it is, seen from the project.
+    pub(super) fn in_project(&self) -> Option<PathInProject> {
+        PathInProject::try_from(format!("{}/{}", scenes::ASSETS, self.path)).ok()
+    }
+
     /// Whether it is still on the disk.
     fn is_in(&self, game: &ProjectRoot) -> bool {
         scenes::are_there(game, [self.path.as_str()]) == [IsThere::Yes]

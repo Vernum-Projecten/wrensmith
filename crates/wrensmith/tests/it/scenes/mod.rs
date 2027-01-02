@@ -22,6 +22,7 @@ mod manage;
 mod refused;
 mod saving;
 mod small;
+mod small_shown;
 pub(crate) mod tools;
 mod tree;
 mod unsaved;

@@ -76,6 +76,7 @@ pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
 pub use small::small_picture;
+pub(crate) use small::{NoPicture, picture_from};
 pub(crate) use viewing::{Aim, Eye, Looks, Sight, Tools, steps_of};
 
 /// The engine of one project, as its window sees it.

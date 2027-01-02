@@ -18,12 +18,13 @@ use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
+    AnyElement, App, Context, Div, Focusable, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, rems, uniform_list,
+    div, img, rems, rgb, uniform_list,
 };
 
 use super::browse::{Browser, COLUMNS, Hand, Way};
+use super::pictures::of_shape;
 use super::things::Group;
 use super::{Chosen, about_files, nothing};
 use crate::language::Text;
@@ -39,7 +40,7 @@ const WIDE: f32 = 50.;
 const HIGH: f32 = 26.;
 
 /// How high a picture with its name is, and in a small window.
-const PICTURE: f32 = 96.;
+const PICTURE: f32 = 104.;
 const PICTURE_SMALL: f32 = 70.;
 
 impl Render for Browser {
@@ -47,6 +48,7 @@ impl Render for Browser {
         let (size, root) = (window.viewport_size(), window.rem_size());
         self.is_large = size.width >= root * WIDE && size.height >= root * HIGH;
         self.follow_the_focus(window);
+        self.pictures.look_again();
         // It keeps its height, so that nothing jumps from one group to another.
         let height = (size.height - palette::top(window, cx) * 2.).min(scaled(466., cx));
         let is_searching = self.is_searching(cx);
@@ -162,7 +164,7 @@ impl Browser {
         let rows = self.groups().enumerate().map(|(row, group)| {
             let is_open = group == self.group;
             let name = SharedString::from(group.name());
-            self.row(row, is_open, group.icon(), name, cx)
+            self.row(row, is_open, (group.icon(), group.colour(cx)), name, cx)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_group(group, window, cx);
                 }))
@@ -211,8 +213,14 @@ impl Browser {
 
     fn row_of_the_empty_thing(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (empty, last) = (Chosen::Empty, self.groups().count());
-        self.row(last, false, empty.icon(), empty.name(), cx)
-            .on_click(cx.listener(|this, _, window, cx| this.take(Chosen::Empty, window, cx)))
+        self.row(
+            last,
+            false,
+            (empty.icon(), empty.colour(cx)),
+            empty.name(),
+            cx,
+        )
+        .on_click(cx.listener(|this, _, window, cx| this.take(Chosen::Empty, window, cx)))
     }
 
     /// What a flat scene gets.
@@ -230,7 +238,7 @@ impl Browser {
         &self,
         row: usize,
         is_open: bool,
-        icon: IconName,
+        (icon, colour): (IconName, Hsla),
         name: SharedString,
         cx: &App,
     ) -> impl StatefulInteractiveElement + IntoElement + use<> {
@@ -263,14 +271,14 @@ impl Browser {
                 it.hover(|style| style.bg(under_the_mouse(cx)))
             })
             .edge_of_choice(is_chosen, cx)
-            .child(Icon::new(icon).small().flex_shrink_0())
+            .child(Icon::new(icon).small().flex_shrink_0().text_color(colour))
             .child(div().flex_1().min_w_0().truncate().child(name))
     }
 
     fn small(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
         let name = SharedString::from(self.group.name());
         let opener = button("add-group", name.clone())
-            .icon(self.group.icon())
+            .icon(Icon::new(self.group.icon()).text_color(self.group.colour(cx)))
             .dropdown_caret(true)
             .track_focus(&self.on_groups)
             .accessibility_label(Text::new("add.group").with(&[("name", &name)]));
@@ -321,6 +329,11 @@ impl Browser {
         }
         let rows = self.shown.len().div_ceil(COLUMNS);
         let draw = cx.processor(move |this: &mut Self, range: Range<usize>, _, cx| {
+            for at in range.start * COLUMNS..range.end * COLUMNS {
+                if let Some(chosen) = this.shown.get(at).cloned() {
+                    this.want_picture(&chosen, cx);
+                }
+            }
             range.map(|row| this.pictures_in(row, height, cx)).collect()
         });
         let field = self.field.clone();
@@ -388,9 +401,14 @@ impl Browser {
     ) -> impl StatefulInteractiveElement + IntoElement + use<> {
         let is_chosen = self.hand == Hand::Pictures && self.picture == at;
         let (name, whole) = (chosen.short_name(), chosen.name());
-        let (says, theme) = (whole.clone(), cx.theme());
+        let theme = cx.theme();
+        let why = self.pictures.why_not(chosen);
+        let says = match &why {
+            Some(why) => format!("{whole}\n{why}").into(),
+            None => whole.clone(),
+        };
         let taken = chosen.clone();
-        let is_cut = name != whole || name.chars().count() > LONG;
+        let has_more = why.is_some() || name != whole || name.chars().count() > LONG;
         v_flex()
             .id(("picture", at))
             .test_support()
@@ -417,14 +435,13 @@ impl Browser {
                 it.hover(|style| style.bg(under_the_mouse(cx)))
             })
             .edge_of_choice(is_chosen, cx)
-            .when(is_cut, |it| {
+            .when_some(why, StatefulInteractiveElement::aria_description)
+            .when(has_more, |it| {
                 it.tooltip(move |window, cx| tip(says.clone()).build(window, cx))
             })
             .child(
-                h_flex()
-                    .size(room_of_picture(height, cx))
-                    .justify_center()
-                    .child(Icon::new(chosen.icon()).size(scaled(28., cx))),
+                self.picture_or_icon(at, chosen, cx)
+                    .size(room_of_picture(height, cx)),
             )
             // It always has room for two lines, so that the pictures of a row stand at one height.
             .child(
@@ -442,12 +459,30 @@ impl Browser {
             }))
     }
 
+    /// A file of the project has a field behind it. It is dark behind a picture, as the 3D view is.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a model has the same field in light and dark"
+    )]
+    fn picture_or_icon(&self, at: usize, chosen: &Chosen, cx: &App) -> Div {
+        let is_file = matches!(chosen, Chosen::File(_));
+        let room = h_flex().justify_center().overflow_hidden();
+        let room = room.when(is_file, |it| it.rounded(cx.theme().radius));
+        if let Some(picture) = self.pictures.of(chosen) {
+            let drawn = img(picture).id(("drawn", at)).test_support().size_full();
+            return room.when(is_file, |it| it.bg(rgb(BEHIND))).child(drawn);
+        }
+        let icon = Icon::new(chosen.icon()).size(scaled(28., cx));
+        room.when(is_file, |it| it.bg(cx.theme().secondary))
+            .child(icon.text_color(chosen.colour(cx)))
+    }
+
     /// The list while somebody types. It has the same field at its top.
     fn found(&self, cx: &Context<Self>) -> AnyElement {
         let typed = self.field.read(cx).value();
         let groups = self.sections.iter().map(|found| {
             let rows = found.found.iter();
-            let items = rows.map(|chosen| self.item(chosen, typed.clone()));
+            let items = rows.map(|chosen| self.item(chosen, typed.clone(), cx));
             CommandGroup::new()
                 .label(found.group.name())
                 .items(items.collect::<Vec<_>>())
@@ -519,8 +554,12 @@ impl Browser {
         }
     }
 
-    fn item(&self, chosen: &Chosen, typed: SharedString) -> CommandItem {
-        let (name, icon) = (chosen.name(), chosen.icon());
+    fn item(&self, chosen: &Chosen, typed: SharedString, cx: &App) -> CommandItem {
+        let (name, icon, colour) = (chosen.name(), chosen.icon(), chosen.colour(cx));
+        let picture = match chosen {
+            Chosen::Thing(thing) => of_shape(*thing),
+            _ => None,
+        };
         let is_chosen = self.choice.as_ref() == Some(chosen);
         CommandItem::new().label(name.clone()).child(move |_, cx| {
             h_flex()
@@ -531,7 +570,19 @@ impl Browser {
                 .gap_2()
                 .text_normal()
                 .when(is_chosen, |row| row.child(palette::chosen_row(cx)))
-                .child(Icon::new(icon).small().flex_shrink_0())
+                .child(
+                    h_flex()
+                        .size(scaled(18., cx))
+                        .flex_shrink_0()
+                        .justify_center()
+                        .child(match picture.clone() {
+                            Some(picture) => img(picture).size_full().into_any_element(),
+                            None => Icon::new(icon)
+                                .small()
+                                .text_color(colour)
+                                .into_any_element(),
+                        }),
+                )
                 .child(Label::new(name.clone()).highlights(typed.clone()).min_w_0())
         })
     }
@@ -568,12 +619,15 @@ impl Browser {
 /// A name with more letters can be cut, so its tip has all of them.
 const LONG: usize = 22;
 
+/// The colour behind the picture of a model, in light and dark.
+const BEHIND: u32 = 0x0026_2626;
+
 /// How high a line of a name is.
 const LINE: f32 = 16.;
 
-/// The room for a picture above its name. The icon stands in the middle of it.
+/// The room for a picture above its name. A picture is as large as the engine draws it, or smaller.
 fn room_of_picture(height: f32, cx: &App) -> Pixels {
-    scaled(height - 40., cx)
+    scaled((height - 40.).min(56.), cx)
 }
 
 fn way_of(key: &str, cx: &App) -> Option<Way> {

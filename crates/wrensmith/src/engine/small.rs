@@ -148,7 +148,7 @@ impl Engine {
                 asked.ok().flatten().ok_or(NoPicture::NotNow)?;
                 answer.recv().await.unwrap_or(Err(NoPicture::NotNow))?
             };
-            let image = cx.background_spawn(async move { decode(&png) });
+            let image = cx.background_spawn(async move { picture_from(&png) });
             image.await.ok_or(NoPicture::NotNow)
         })
     }
@@ -192,8 +192,8 @@ fn known(
     }
 }
 
-/// GPUI has blue first, as in `screen.rs`.
-fn decode(png: &[u8]) -> Option<Arc<RenderImage>> {
+/// Reads a PNG. GPUI has blue first, as in `screen.rs`.
+pub(crate) fn picture_from(png: &[u8]) -> Option<Arc<RenderImage>> {
     let picture = image::load_from_memory_with_format(png, ImageFormat::Png).ok()?;
     let mut picture = picture.into_rgba8();
     for pixel in picture.pixels_mut() {

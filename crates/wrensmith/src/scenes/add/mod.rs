@@ -8,6 +8,7 @@ mod browse;
 mod draw;
 mod files;
 mod lately;
+mod pictures;
 #[cfg(test)]
 mod tests;
 mod things;
@@ -27,8 +28,8 @@ use gpui_kit::component::notification::NotificationType;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
     Action, AnyElement, App, AppContext, AsyncApp, Div, Entity, FocusHandle, FutureExt, Global,
-    InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity, Window,
-    WindowId, actions, div,
+    Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity,
+    Window, WindowId, actions, div,
 };
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
@@ -53,7 +54,7 @@ use crate::{tasks, tools};
 pub(super) use another::choose_another;
 pub(crate) use files::about;
 use files::{File, Shelf};
-use things::{Ground, Thing};
+use things::{Ground, Group, Thing};
 pub(super) use things::{cube, material};
 
 actions!(
@@ -145,6 +146,16 @@ impl Chosen {
             Self::File(file) => file.icon(),
             Self::Empty => IconName::Box,
             Self::FlatCamera => Thing::Camera.icon(),
+        }
+    }
+
+    /// Returns the colour of its icon, which is the one of the tree.
+    fn colour(&self, cx: &App) -> Hsla {
+        match self {
+            Self::Thing(thing) => thing.group().colour(cx),
+            Self::File(_) => cx.theme().blue,
+            Self::Empty => Group::Others.colour(cx),
+            Self::FlatCamera => Group::Cameras.colour(cx),
         }
     }
 
@@ -240,6 +251,7 @@ fn open(
     }
     let view = link.as_ref().map(|link| link.ask(ReadView {}, ANSWERS));
     let files = look_for_files(project, &scene, cx);
+    let engine = project.read(cx).engine().downgrade();
     let lately = lately::read(project.read(cx).game_folder(), scene.clone(), cx);
     let project = project.downgrade();
     window
@@ -276,6 +288,7 @@ fn open(
                     height,
                 };
                 let offer = browse::Offer {
+                    engine,
                     files,
                     lately: lately.unwrap_or_default(),
                     is_flat: view.is_some_and(|view| view.is_flat),

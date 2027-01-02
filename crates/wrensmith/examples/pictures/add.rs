@@ -3,11 +3,13 @@
 
 //! The window "Add something" in each of its states.
 
+use std::error::Error;
 use std::fs;
 use std::path::Path;
 
 use gpui_kit::test::{TestEventExt, TestWindowExt};
 use gpui_kit::{MouseButton, point};
+use serde_json::{Map, Value, json};
 
 use crate::frame::type_keys;
 use crate::messages::Made;
@@ -15,14 +17,57 @@ use crate::projects::Scene;
 use crate::sample;
 use crate::scenes::{HUT, game, open, pointer, show, wait_for_the_picture};
 
-/// Models of a project, one with a name that is too long for its place.
-const MODELS: [&str; 6] = [
-    "creatures/fast_creature",
-    "creatures/slow_creature",
-    "creatures/the_oldest_creature_of_the_island",
-    "plants/cactus",
-    "plants/pine",
-    "rocks/rock_large",
+/// A box of a model: its colour, its middle and its size.
+type Part = ([f32; 3], [f32; 3], [f32; 3]);
+
+const LEAF: [f32; 3] = [0.1, 0.35, 0.12];
+const BARK: [f32; 3] = [0.3, 0.17, 0.08];
+const FUR: [f32; 3] = [0.75, 0.3, 0.1];
+const STONE: [f32; 3] = [0.4, 0.4, 0.42];
+
+/// Models of a project, one with a name that is too long for its place, and one that is broken.
+const MODELS: [(&str, &[Part]); 6] = [
+    (
+        "creatures/fast_creature",
+        &[
+            (FUR, [0.0, 0.7, 0.0], [0.5, 0.5, 1.4]),
+            (FUR, [0.0, 1.1, 0.8], [0.4, 0.4, 0.5]),
+            (FUR, [0.0, 0.25, 0.5], [0.4, 0.5, 0.15]),
+            (FUR, [0.0, 0.25, -0.5], [0.4, 0.5, 0.15]),
+        ],
+    ),
+    (
+        "creatures/slow_creature",
+        &[
+            (LEAF, [0.0, 0.5, 0.0], [1.4, 0.7, 1.6]),
+            (FUR, [0.0, 0.3, 1.0], [0.4, 0.35, 0.5]),
+        ],
+    ),
+    ("creatures/the_oldest_creature_of_the_island", &[]),
+    (
+        "plants/cactus",
+        &[
+            (LEAF, [0.0, 1.0, 0.0], [0.4, 2.0, 0.4]),
+            (LEAF, [0.5, 1.0, 0.0], [0.7, 0.3, 0.3]),
+            (LEAF, [0.7, 1.4, 0.0], [0.3, 0.7, 0.3]),
+        ],
+    ),
+    (
+        "plants/pine",
+        &[
+            (BARK, [0.0, 0.4, 0.0], [0.3, 0.8, 0.3]),
+            (LEAF, [0.0, 1.0, 0.0], [1.5, 0.5, 1.5]),
+            (LEAF, [0.0, 1.5, 0.0], [1.0, 0.5, 1.0]),
+            (LEAF, [0.0, 2.0, 0.0], [0.5, 0.5, 0.5]),
+        ],
+    ),
+    (
+        "rocks/rock_large",
+        &[
+            (STONE, [0.0, 0.4, 0.0], [1.6, 0.8, 1.2]),
+            (STONE, [0.2, 1.0, 0.0], [0.9, 0.6, 0.8]),
+        ],
+    ),
 ];
 
 pub(crate) fn draw_all(to: &Path) -> Made {
@@ -49,6 +94,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         window,
         "left down down down right right right",
     );
+    wait_for_the_models(&mut scene)?;
     scene.draw("add-from-the-project", to)?;
     type_keys(&mut scene.cx, window, "c a");
     scene.draw("add-search", to)?;
@@ -108,12 +154,36 @@ fn write_models(folder: &Path) -> Made {
     let models = folder.join("assets");
     fs::create_dir_all(models.join("models"))?;
     sample::write_cube(&models, [0.3, 0.6, 0.2])?;
-    for model in MODELS {
+    for (model, parts) in MODELS {
         let file = models.join("models").join(format!("{model}.gltf"));
-        fs::create_dir_all(file.parent().ok_or("no folder")?)?;
-        fs::write(file, "")?;
+        let beside = file.parent().ok_or("no folder")?;
+        fs::create_dir_all(beside)?;
+        fs::copy(models.join("models/cube.bin"), beside.join("cube.bin"))?;
+        fs::write(&file, of_boxes(&models, parts)?)?;
     }
     Ok(())
+}
+
+/// Returns a model of boxes, which are the cube of the project in other places, sizes and colours.
+fn of_boxes(models: &Path, parts: &[Part]) -> Result<String, Box<dyn Error>> {
+    let cube = fs::read_to_string(models.join("models/cube.gltf"))?;
+    let mut model: Map<String, Value> = serde_json::from_str(&cube)?;
+    let (mut nodes, mut meshes, mut materials) = (Vec::new(), Vec::new(), Vec::new());
+    for (at, ([red, green, blue], middle, size)) in parts.iter().enumerate() {
+        nodes.push(json!({ "mesh": at, "translation": middle, "scale": size }));
+        meshes.push(json!({ "primitives": [{
+            "attributes": { "POSITION": 0, "NORMAL": 1 }, "indices": 2, "material": at
+        }] }));
+        materials.push(json!({ "pbrMetallicRoughness": {
+            "baseColorFactor": [red, green, blue, 1.0], "metallicFactor": 0.0
+        } }));
+    }
+    let all: Vec<usize> = (0..parts.len()).collect();
+    model.insert("scenes".into(), json!([{ "nodes": all }]));
+    model.insert("nodes".into(), nodes.into());
+    model.insert("meshes".into(), meshes.into());
+    model.insert("materials".into(), materials.into());
+    Ok(serde_json::to_string(&model)?)
 }
 
 /// The smallest window with large text, where one button has the groups.
@@ -133,5 +203,14 @@ fn small(to: &Path) -> Made {
     scene.draw_now("add-button", to)?;
     let window = scene.window().ok_or("no window")?;
     type_keys(&mut scene.cx, window, "down down down down enter");
+    wait_for_the_models(&mut scene)?;
     scene.draw("add-button-from-the-project", to)
+}
+
+/// All but the broken one have a picture then.
+fn wait_for_the_models(scene: &mut Scene) -> Made {
+    scene.wait("the pictures of the models", &|window| {
+        let drawn = (0..=MODELS.len()).filter(|at| window.try_find(("drawn", *at)).is_some());
+        drawn.count() == MODELS.len()
+    })
 }

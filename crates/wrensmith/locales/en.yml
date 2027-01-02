@@ -1746,6 +1746,8 @@ add:
   lamp: "Lamp"
   spotlight: "Spotlight"
   camera: "Camera"
+  # Below the name of a model without a picture.
+  ended_the_engine: "This file has no picture, because the 3D engine stopped while it drew one."
   nothing: "Nothing here has this name."
   only_with_depth: "Shapes, lights and everything else are for a scene in 3D, and this one is in 2D."
   arrows: "Arrow keys choose"

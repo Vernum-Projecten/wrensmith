@@ -84,6 +84,7 @@ fn show(
     cx.update_window(window, |_, window, cx| {
         let then = Rc::new(move |chosen, _: &mut _, _: &mut _| adds.borrow_mut().push(chosen));
         let offer = browse::Offer {
+            engine: gpui_kit::WeakEntity::new_invalid(),
             files: shown,
             lately: lately.to_vec(),
             is_flat,

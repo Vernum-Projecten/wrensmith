@@ -6,6 +6,8 @@
 use std::fmt;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::{App, Hsla};
 use wrensmith_link::message::{CameraStand, Position, SceneText, ViewState};
 use wrensmith_project::shapes;
 
@@ -60,6 +62,17 @@ impl Group {
             Self::Cameras => IconName::Video,
             Self::Sky => IconName::CloudSun,
             Self::Project => IconName::Folder,
+        }
+    }
+
+    /// Returns the colour of its icon, which is the one of the tree.
+    pub(super) fn colour(self, cx: &App) -> Hsla {
+        let theme = cx.theme();
+        match self {
+            Self::Shapes => theme.blue,
+            Self::Lights | Self::Project => theme.yellow,
+            Self::Cameras | Self::Sky => theme.cyan,
+            Self::Lately | Self::Others => theme.muted_foreground,
         }
     }
 }

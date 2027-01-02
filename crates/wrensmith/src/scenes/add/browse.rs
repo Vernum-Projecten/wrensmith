@@ -9,15 +9,18 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::command::CommandState;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::component::{IndexPath, Side};
+use gpui_kit::component::{Icon, IndexPath, Side};
 use gpui_kit::{
     App, AppContext, Context, DismissEvent, Entity, FocusHandle, Focusable, ParentElement,
-    ScrollStrategy, SharedString, Styled, Subscription, UniformListScrollHandle, Window,
+    ScrollStrategy, SharedString, Styled, Subscription, UniformListScrollHandle, WeakEntity,
+    Window,
 };
 
 use super::Chosen;
 use super::files::Shelf;
+use super::pictures::Pictures;
 use super::things::{Group, Thing};
+use crate::engine::Engine;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::palette::{self, search};
@@ -34,6 +37,8 @@ pub(super) type Then = Rc<dyn Fn(Chosen, &mut Window, &mut App)>;
 
 /// What the window has, and for which place.
 pub(super) struct Offer {
+    /// It makes the pictures of the models.
+    pub(super) engine: WeakEntity<Engine>,
     pub(super) files: Entity<Shelf>,
     pub(super) lately: Vec<Chosen>,
     /// Nearly everything here is for a scene with depth, so a flat one gets only the empty thing.
@@ -101,6 +106,7 @@ pub(super) struct Browser {
     pub(super) on_groups: FocusHandle,
     pub(super) on_pictures: FocusHandle,
     pub(super) scroll: UniformListScrollHandle,
+    pub(super) pictures: Pictures,
     /// The groups, where a button has them.
     pub(super) menu: Option<Entity<PopupMenu>>,
     /// What a screen reader hears about the choice while the field has the focus.
@@ -129,6 +135,7 @@ pub(super) fn show(then: Then, offer: Offer, window: &mut Window, cx: &mut App) 
 impl Browser {
     fn new(then: Then, offer: Offer, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let Offer {
+            engine,
             files,
             lately,
             is_flat,
@@ -150,6 +157,11 @@ impl Browser {
                 }
             }),
             cx.observe(&files, |this, _, cx| this.sort(cx)),
+            cx.on_release_in(window, |this, window, cx| {
+                for picture in this.pictures.take_all() {
+                    cx.drop_image(picture, Some(window));
+                }
+            }),
         ];
         let group = if lately.is_empty() {
             Group::Shapes
@@ -177,6 +189,7 @@ impl Browser {
             on_groups,
             on_pictures,
             scroll: UniformListScrollHandle::new(),
+            pictures: Pictures::new(engine),
             menu: None,
             news: SharedString::default(),
             _hears: hears,
@@ -514,7 +527,7 @@ impl Browser {
     pub(super) fn open_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (this, open, button) = (cx.weak_entity(), self.group, self.on_groups.clone());
         let groups: Vec<_> = self.groups().collect();
-        let menu = PopupMenu::build(window, cx, move |menu, _, _| {
+        let menu = PopupMenu::build(window, cx, move |menu, _, cx| {
             // Without a choice, the button gets the focus back.
             let menu = menu
                 .action_context(button)
@@ -523,7 +536,7 @@ impl Browser {
             let menu = groups.into_iter().fold(menu, |menu, group| {
                 let this = this.clone();
                 let item = PopupMenuItem::new(group.name())
-                    .icon(group.icon())
+                    .icon(Icon::new(group.icon()).text_color(group.colour(cx)))
                     .checked(group == open);
                 menu.item(item.on_click(move |_, window, cx| {
                     // Fails when the window closed in the meantime.
@@ -533,7 +546,8 @@ impl Browser {
                     }));
                 }))
             });
-            let empty = PopupMenuItem::new(Chosen::Empty.name()).icon(Chosen::Empty.icon());
+            let empty = PopupMenuItem::new(Chosen::Empty.name())
+                .icon(Icon::new(Chosen::Empty.icon()).text_color(Chosen::Empty.colour(cx)));
             menu.separator().item(empty.on_click(move |_, window, cx| {
                 drop(this.update(cx, |this, cx| this.take(Chosen::Empty, window, cx)));
             }))
