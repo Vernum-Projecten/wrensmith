@@ -7,14 +7,14 @@ use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     Button, ChangeShown, ChangeView, CompleteValues, DescribeTypes, Dragged, EndDrag, FindPlaces,
     FollowDrag, ForgetScene, HandleSpace, HandleTool, Input, InputNumber, PixelSize, Position,
-    ReadValues, Refusal, Select, SelectHow, SelectWhat, ThingMove, ThingNumber, ViewChange,
-    ViewSize,
+    ReadSelection, ReadValues, Refusal, Select, SelectHow, SelectWhat, ThingMove, ThingNumber,
+    ViewChange, ViewSize,
 };
 use wrensmith_scene::{Author, Command, Edit, ThingId};
 
 use super::Asker;
 use super::copy::Held;
-use crate::desk::{Outcome, scene};
+use crate::desk::{LONG, Outcome, scene};
 use crate::input;
 use crate::pace::tests::{hear, round, settle};
 use crate::tools::table::{button, camera, thing, to};
@@ -104,6 +104,35 @@ fn a_question_about_the_copy_draws_when_it_changes_something_to_see() -> Outcome
     assert_eq!(pictures, 0, "a change that does not fit");
     assert!(asker.pictures(forget.clone())? > 0, "ForgetScene");
     assert_eq!(asker.pictures(forget)?, 0, "it is gone already");
+    Ok(())
+}
+
+/// The app asks right behind the click. Each button has a round of its own.
+#[test]
+fn what_is_selected_is_told_after_the_click_before_the_question() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let mut asker = Asker::in_project(around.path())?;
+    let held = held(&mut asker)?;
+    for piece in held.pieces() {
+        asker.pictures(piece)?;
+    }
+    settle(&mut asker.app);
+    let click = [
+        to((400.0, 300.0).into()),
+        button(Button::Left, true),
+        button(Button::Left, false),
+    ];
+    for (number, given) in (1_u64..).zip(click) {
+        input::add(asker.app.world_mut(), number.into(), Some(given));
+    }
+    let answer = asker.editor.ask(ReadSelection { scene: scene() }, LONG);
+    super::hear(&asker.link, &mut asker.app)?;
+    for _ in 0..5 {
+        input::give_round(asker.app.world_mut());
+        super::work(asker.app.world_mut());
+        round(&mut asker.app);
+    }
+    assert_eq!(answer.wait()?.things, [number(one(&held)?)]);
     Ok(())
 }
 

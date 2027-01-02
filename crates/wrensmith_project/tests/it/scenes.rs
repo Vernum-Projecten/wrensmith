@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use wrensmith_project::scenes::SceneFile;
+use wrensmith_project::scenes::{HiddenOrLocked, SceneFile};
 use wrensmith_project::{Build, Folders};
 
 use crate::Outcome;
@@ -31,5 +31,29 @@ fn a_scene_stays_closed_until_it_may_open_again() -> Outcome {
     file.leave_closed(flock, "assets/c.bsn", false)?;
     assert_eq!(names(herd)?, ["assets/b.bsn"]);
     assert_eq!(names(flock)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn what_is_hidden_or_locked_is_remembered_beside_the_closed_scenes() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folders = Folders::inside(around.path(), Build::Release);
+    let (file, herd) = (SceneFile::new(&folders), Path::new("/games/herd"));
+    let things = HiddenOrLocked {
+        hidden: vec![vec![(0, "House".to_owned()), (2, String::new())]],
+        locked: vec![vec![(3, "Ground \"old\"".to_owned())]],
+    };
+    let none = HiddenOrLocked::default();
+    file.leave_closed(herd, "assets/a.bsn", true)?;
+    for scene in ["assets/a.bsn", "assets/b.bsn"] {
+        file.keep_hidden_or_locked(herd, scene, &things)?;
+    }
+    file.leave_closed(herd, "assets/a.bsn", false)?;
+    file.keep_hidden_or_locked(herd, "assets/b.bsn", &none)?;
+    let all: Vec<_> = file.hidden_or_locked(herd)?.into_iter().collect();
+    assert_eq!(all, [("assets/a.bsn".to_owned(), things)]);
+    file.keep_hidden_or_locked(herd, "assets/a.bsn", &none)?;
+    let text = std::fs::read_to_string(folders.data().join("scenes.toml"))?;
+    assert!(!text.contains("herd"), "{text}");
     Ok(())
 }

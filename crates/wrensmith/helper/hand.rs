@@ -10,8 +10,8 @@ use std::time::Duration;
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Asked, Button, DescribedTypes, Done, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces,
-    HandleTool, Input, InputNumber, Key, PathInProject, Select, SelectWhat, Selection, ThingAt,
-    ThingMove, ThingNumber, ThingValues, ViewChange, ViewState,
+    HandleTool, HideAndLock, Input, InputNumber, Key, PathInProject, ReadSelection, Select,
+    SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ThingValues, ViewChange, ViewState,
 };
 
 use crate::sample;
@@ -22,8 +22,7 @@ const FIRST: ThingNumber = ThingNumber(1);
 #[derive(Default)]
 pub(crate) struct Hand {
     scene: Option<PathInProject>,
-    /// How many things are selected.
-    selected: usize,
+    selected: Vec<ThingNumber>,
     state: ViewState,
     press: InputNumber,
     is_held: bool,
@@ -34,10 +33,14 @@ pub(crate) struct Hand {
     /// How many steps the app asked for.
     steps: u8,
     asked: Option<(FollowDrag, Reply<FollowDrag>)>,
-    /// Each `Select` of a scene with "gap" in its name, until the next click.
+    /// Each `Select` of a scene with "gap" or "hush" in its name, until the next click.
     unanswered: Vec<(Selection, Reply<Select>)>,
     /// Each step in a scene with "stuck" in its name, which never gets an answer.
     stuck: Vec<Reply<FindPlaces>>,
+    /// Each step in a scene with "behind" in its name, until somebody asks what a click chose, and a moment longer.
+    behind: Vec<(FoundPlaces, Reply<FindPlaces>)>,
+    /// Each question what a click chose in a scene with "numb" in its name, which never gets an answer.
+    numb: Vec<Reply<ReadSelection>>,
 }
 
 impl Hand {
@@ -46,6 +49,16 @@ impl Hand {
         self.scene = Some(scene.clone());
         self.state.is_flat = scene.as_str().contains("flat");
         self.tell(Some(scene.clone()), link)
+    }
+
+    /// Writes down what is hidden or locked, and whether the scene was in the view already.
+    pub(crate) fn hide(&self, question: &HideAndLock, reply: Reply<HideAndLock>) {
+        if let Ok(program) = std::env::current_exe() {
+            let is_shown = self.scene.as_ref() == Some(&question.scene);
+            let heard = format!("{question:?}, is shown: {is_shown}");
+            drop(super::add_line(&program, "inputs", &heard));
+        }
+        reply.give(Done::new());
     }
 
     fn tell(&self, scene: Option<PathInProject>, link: &Link) -> Result<(), NotSent> {
@@ -76,7 +89,7 @@ impl Hand {
             FromApp::Asked(Asked::MoveCamera(question, reply)) => {
                 // A test reads where the camera went, and with how many things selected.
                 if let Ok(program) = std::env::current_exe() {
-                    let to = format!("{:?} {}", question.to, self.selected);
+                    let to = format!("{:?} {}", question.to, self.selected.len());
                     drop(std::fs::write(program.with_file_name("camera"), to));
                 }
                 reply.give(self.state);
@@ -87,10 +100,14 @@ impl Hand {
                     drop(super::add_line(&program, "selected", &what));
                 }
                 if let SelectWhat::Things(things) = question.what {
+                    self.selected.clone_from(&things);
                     if question.scene.as_str().contains("late") {
                         thread::sleep(Duration::from_millis(300));
                         let (scene, selection) = (question.scene, Selection::new(things.clone()));
                         link.tell(Event::SelectionChanged { scene, selection })?;
+                    } else if question.scene.as_str().contains("hush") {
+                        self.unanswered.push((Selection::new(things), reply));
+                        return Ok(None);
                     } else if question.scene.as_str().contains("gap") {
                         let (scene, selection) = (question.scene, Selection::new(things.clone()));
                         link.tell(Event::SelectionChanged { scene, selection })?;
@@ -108,6 +125,9 @@ impl Hand {
             }
             // As the real engine. Without this answer the app shows the whole scene anew after each edit.
             FromApp::Asked(Asked::ChangeShown(_, reply)) => reply.give(Done::new()),
+            FromApp::Asked(Asked::ReadSelection(question, reply)) => {
+                self.say_what_is_selected(&question, reply);
+            }
             FromApp::Asked(Asked::FindPlaces(question, reply))
                 if question.scene.as_str().contains("stuck") =>
             {
@@ -115,8 +135,15 @@ impl Hand {
             }
             FromApp::Asked(Asked::FindPlaces(question, reply)) => {
                 self.steps = self.steps.saturating_add(1);
+                let is_behind = question.scene.as_str().contains("behind");
                 let mut found = FoundPlaces::default();
-                found.places.push(self.after_a_step(question.by));
+                for thing in question.things {
+                    found.places.push(self.after_a_step(thing, question.by));
+                }
+                if is_behind {
+                    self.behind.push((found, reply));
+                    return Ok(None);
+                }
                 reply.give(found);
             }
             FromApp::Asked(Asked::FindPlacesIn(question, reply)) => {
@@ -136,31 +163,39 @@ impl Hand {
             }
             FromApp::Input { number, input } => {
                 self.take(number, &input);
-                if matches!(
-                    input,
-                    Input::Button {
-                        button: Button::Left,
-                        down: true
-                    }
-                ) && let Some(scene) = self.scene.clone()
-                {
-                    let things = if scene.as_str().contains("several") {
-                        vec![ThingNumber(2), FIRST]
-                    } else {
-                        vec![FIRST]
-                    };
-                    self.selected = things.len();
-                    let selection = Selection::new(things);
-                    link.tell(Event::SelectionChanged { scene, selection })?;
-                    for (selection, reply) in self.unanswered.drain(..) {
-                        reply.give(selection);
-                    }
-                }
+                self.select_with(&input, link)?;
                 return Ok(Some(FromApp::Input { number, input }));
             }
             other => return Ok(Some(other)),
         }
         Ok(None)
+    }
+
+    /// Selects the first thing when the left button goes down.
+    fn select_with(&mut self, input: &Input, link: &Link) -> Result<(), NotSent> {
+        if matches!(
+            input,
+            Input::Button {
+                button: Button::Left,
+                down: true
+            }
+        ) && let Some(scene) = self.scene.clone()
+        {
+            self.selected = if scene.as_str().contains("several") {
+                vec![ThingNumber(2), FIRST]
+            } else {
+                vec![FIRST]
+            };
+            // The news of it is not there yet when the app needs it, however slow this computer is.
+            if !scene.as_str().contains("lazy") {
+                let selection = Selection::new(self.selected.clone());
+                link.tell(Event::SelectionChanged { scene, selection })?;
+            }
+            for (selection, reply) in self.unanswered.drain(..) {
+                reply.give(selection);
+            }
+        }
+        Ok(())
     }
 
     fn take(&mut self, number: InputNumber, input: &Input) {
@@ -216,11 +251,27 @@ impl Hand {
         }
     }
 
+    fn say_what_is_selected(&mut self, question: &ReadSelection, reply: Reply<ReadSelection>) {
+        if question.scene.as_str().contains("numb") {
+            self.numb.push(reply);
+        } else {
+            // The person is quicker than such a view.
+            if question.scene.as_str().contains("lazy") {
+                thread::sleep(Duration::from_millis(300));
+            }
+            reply.give(Selection::new(self.selected.clone()));
+            for (found, reply) in self.behind.drain(..) {
+                thread::sleep(Duration::from_millis(300));
+                reply.give(found);
+            }
+        }
+    }
+
     /// Goes to another place with each step, and never to one where a drag ends.
-    fn after_a_step(&self, by: ThingMove) -> ThingAt {
+    fn after_a_step(&self, thing: ThingNumber, by: ThingMove) -> ThingAt {
         let far = 10.0 + f32::from(self.steps);
         ThingAt {
-            thing: FIRST,
+            thing,
             translation: matches!(by, ThingMove::Move(_)).then_some([far, 0.0, 0.0]),
             rotation: matches!(by, ThingMove::Turn { .. }).then_some([1.0, 0.0, 0.0, 0.0]),
             scale: matches!(by, ThingMove::Scale(_)).then_some([far, 1.0, 1.0]),

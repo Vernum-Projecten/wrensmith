@@ -31,7 +31,8 @@ use wrensmith_project::Foreign;
 
 use super::gone;
 use super::name;
-use super::open::{Deciding, NotSaved, OpenScenes, Opened, send_typed};
+use super::open::{Deciding, NotSaved, OpenScenes, Opened, send_typed, until_done};
+use crate::engine::when_all_went;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::pieces::{WithTip, button, mark, muted, text};
@@ -213,6 +214,9 @@ fn open(
         let sent = send_typed(&scenes, is_here.then_some(&mut *window), cx);
         waits.extend(sent.wait);
         no_value.extend(sent.no_value);
+        // What the person did right behind a click belongs to their work too.
+        let engine = project.read(cx).engine().clone();
+        waits.extend(until_done(vec![when_all_went(&engine, cx)], cx));
         let deciding = scenes.read(cx).deciding()?;
         Some(Asked {
             project,

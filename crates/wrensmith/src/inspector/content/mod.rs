@@ -281,11 +281,7 @@ fn part(now: &PartNow, thing: &ThingContent, types: &Types) -> Part {
     let kind = now.name.as_str();
     let name = names::part(kind);
     let info = types.get(kind);
-    let written = thing
-        .parts
-        .iter()
-        .rev()
-        .find_map(|part| of_type(part.text.as_str(), kind));
+    let written = written_part(thing, kind);
     let mut rows = Rows {
         part: kind,
         types,
@@ -657,8 +653,22 @@ fn of_type<'t>(text: &'t str, kind: &str) -> Option<Fields<'t>> {
     (found == kind || is_choice).then_some(fields)
 }
 
+fn written_part<'t>(thing: &'t ThingContent, kind: &str) -> Option<Fields<'t>> {
+    let mut parts = thing.parts.iter().rev();
+    parts.find_map(|part| of_type(part.text.as_str(), kind))
+}
+
+/// Returns the text of a value in the file, when it is there.
+pub(super) fn written_value(thing: &ThingContent, kind: &str, way: &str) -> Option<String> {
+    written(&written_part(thing, kind)?, way).map(|value| value.text.to_owned())
+}
+
 /// Whether the file says this value, or one inside it.
 fn is_written(fields: &Fields<'_>, way: &str) -> bool {
+    written(fields, way).is_some()
+}
+
+fn written<'f, 't>(fields: &'f Fields<'t>, way: &str) -> Option<&'f Value<'t>> {
     let (step, rest) = way
         .split_once('.')
         .map_or((way, None), |(step, rest)| (step, Some(rest)));
@@ -674,12 +684,11 @@ fn is_written(fields: &Fields<'_>, way: &str) -> bool {
             .and_then(|at| values.get(at))
             .map(|value| &value.value),
     };
-    match (value, rest) {
-        (None, _) => false,
-        (Some(_), None) => true,
-        (Some(value), Some(rest)) => match &value.kind {
-            Written::Type { fields, .. } => is_written(fields, rest),
-            _ => false,
+    match (value?, rest) {
+        (value, None) => Some(value),
+        (value, Some(rest)) => match &value.kind {
+            Written::Type { fields, .. } => written(fields, rest),
+            _ => None,
         },
     }
 }

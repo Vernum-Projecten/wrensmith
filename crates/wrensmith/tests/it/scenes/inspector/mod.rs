@@ -4,9 +4,11 @@
 //! The inspector beside the view (SCN-4). The engine that stands in says the same about the thing after each edit,
 //! so the file shows what an edit did.
 
+mod dragged;
+
 use super::kept::wait_without;
 use super::*;
-use gpui_kit::{Bounds, Pixels};
+use gpui_kit::{Bounds, Pixels, Point};
 
 const NOT_SAVED: &str = "valued.bsn, Not saved yet";
 
@@ -739,5 +741,72 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
             all == Some(false)
         });
         assert_eq!(places(window, cx), changed, "after Escape, {what}");
+    }
+}
+
+/// Redo in the bar brings the typing back, as the keys do.
+#[gpui_kit::test]
+fn the_button_for_redo_brings_the_typing_back(cx: &mut TestAppContext) {
+    let is_off = |window, cx: &mut TestAppContext| {
+        look(window, cx, |window| {
+            window.find("bar-redo").disabled() == Some(true)
+        })
+        .unwrap()
+    };
+    let (_desk, _file, window) = open("valued.bsn", cx);
+    type_in("Position X", "5", window, cx);
+    assert!(is_off(window, cx), "nothing was taken back");
+    click("bar-undo", cx);
+    assert_eq!(value("Position X", window, cx), "2");
+    assert!(!is_off(window, cx));
+    click("bar-redo", cx);
+    assert_eq!(value("Position X", window, cx), "5");
+    assert!(is_off(window, cx), "it is all there again");
+}
+
+/// Types one colour after another in the open picker.
+fn type_colours(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    for colour in ["#00FF00", "#0000FF"] {
+        press(window, keys("cmd-a", "ctrl-a"), cx);
+        cx.update_window(window, |_, window, cx| window.input(colour, cx))
+            .unwrap();
+        step(cx);
+    }
+}
+
+/// The picker is still open, so the scene follows the colours in it.
+#[gpui_kit::test]
+fn a_colour_changes_the_scene_while_its_picker_is_open(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open("valued.bsn", cx);
+    for ends in ["beside", "escape", "save", "save and escape"] {
+        click("value-paint", cx);
+        wait_id("colour-parts", cx);
+        type_colours(window, cx);
+        wait_words(NOT_SAVED, cx);
+        match ends {
+            "beside" => {
+                beside(window, cx);
+                holds_one_step(&file, INN, "blue: 1.0", window, cx);
+            }
+            "escape" => {
+                press(window, "escape", cx);
+                wait_without(NOT_SAVED, cx);
+                assert!(words(window, cx).iter().any(|it| it == "Paint, #FF0000"));
+            }
+            "save and escape" => {
+                assert!(save(&file, window, cx).contains("blue: 1.0"));
+                press(window, "escape", cx);
+                wait_words(NOT_SAVED, cx);
+                assert!(words(window, cx).iter().any(|it| it == "Paint, #FF0000"));
+                assert_eq!(save(&file, window, cx), INN);
+            }
+            _ => {
+                assert!(save(&file, window, cx).contains("blue: 1.0"));
+                beside(window, cx);
+                click("bar-undo", cx);
+                wait_words(NOT_SAVED, cx);
+                assert_eq!(save(&file, window, cx), INN, "one step");
+            }
+        }
     }
 }

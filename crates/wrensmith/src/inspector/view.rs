@@ -26,6 +26,8 @@ use wrensmith_project::Foreign;
 use super::colour_field::colour_field;
 use super::content::{Field, MATERIAL, Note, Part, Row, Shown as Words, Why};
 use super::editing::{Editor, Key};
+use super::live::with_drag;
+use super::typed::Way;
 use super::{CONTEXT, Inspector, Shown, Shows, texts};
 use crate::language::Text;
 use crate::pieces::{Flat, WithTip, mark, muted, text, tip};
@@ -59,6 +61,12 @@ impl Render for Inspector {
             .test_support()
             .track_focus(&self.focus)
             .key_context(CONTEXT)
+            .capture_action(cx.listener(|this, _: &Undo, window, cx| {
+                this.goes_through_typing(Way::Back, window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &Redo, window, cx| {
+                this.goes_through_typing(Way::On, window, cx);
+            }))
             .size_full()
             .min_h_0()
             .bg(cx.theme().sidebar)
@@ -320,6 +328,10 @@ impl Inspector {
             .when_some(help, |label, help| {
                 label.tooltip(move |window, cx| tip(foreign(&help)).build(window, cx))
             });
+        let label = match &row.field {
+            Field::Number(_) => with_drag(&key, label, cx),
+            _ => label.into_any_element(),
+        };
         let inside = f32::from(u8::try_from(row.depth).unwrap_or(u8::MAX)) * STEP;
         let line = div().id(id).test_support().w_full().ps(rems(inside), cx);
         if row.field == Field::Heading {
@@ -486,7 +498,10 @@ impl Inspector {
             _ => cx.theme().muted_foreground,
         };
         let has_letter = letter.is_some();
-        let letter = letter.map(|letter| div().text_color(colour).child(letter));
+        let letter = letter.map(|letter| {
+            let letter = div().id("letter").text_color(colour).child(letter);
+            with_drag(key, letter, cx)
+        });
         let sign = unit.map(|unit| texts::sign_of(unit).to_owned());
         let sign = sign.filter(|_| !has_letter);
         let field = NumberInput::new(input)
@@ -541,7 +556,7 @@ fn with_escape(key: &Key, field: Stateful<Div>, cx: &Context<Inspector>) -> AnyE
         .on_action(
             cx.listener(move |this: &mut Inspector, _: &Escape, window, cx| {
                 this.refused = None;
-                if !this.put_back(&key, window, cx) {
+                if !this.live_is_called_off(&key, window, cx) && !this.put_back(&key, window, cx) {
                     cx.propagate();
                 }
                 cx.notify();

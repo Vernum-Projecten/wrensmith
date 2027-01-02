@@ -15,6 +15,7 @@ use wrensmith_link::message::{
 
 use super::SceneTree;
 use super::rows::id;
+use crate::engine::{Needs, in_order_with, refuse};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::scenes::reasons;
@@ -299,5 +300,22 @@ pub(super) fn hears(
     does: fn(&mut SceneTree, &mut Window, &mut Context<SceneTree>),
 ) -> impl Fn(&mut Window, &mut App) + Clone + 'static {
     let tree = tree.clone();
-    move |window, cx| tree.update(cx, |tree, cx| does(tree, window, cx))
+    move |window, cx| {
+        let (now, tree) = (tree.read(cx), tree.clone());
+        let (engine, Some(scene)) = (now.engine.clone(), now.scene.clone()) else {
+            return;
+        };
+        let needs = Needs::Choice(scene.clone());
+        in_order_with(&engine.clone(), needs, window, cx, move |window, cx| {
+            if tree.read(cx).scene.as_ref() != Some(&scene) {
+                // Another tab came, and only the rows of its scene are left.
+                return refuse(&engine, reasons::CLICK_UNCLEAR, cx);
+            }
+            let chosen = engine.read(cx).selected(&scene).to_vec();
+            tree.update(cx, |tree, cx| {
+                tree.chosen = chosen;
+                does(tree, window, cx);
+            });
+        });
+    }
 }

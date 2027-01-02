@@ -33,6 +33,12 @@ const VILLAGE: &str = "#Village bevy_ecs::hierarchy::Children [ #Ball \
 /// The bracket in its third line has no end.
 const MISTAKE: &str = "#Hut\nChildren [\n    #Door(\n";
 
+const EVERYTHING: &str = if cfg!(target_os = "macos") {
+    "cmd-a"
+} else {
+    "ctrl-a"
+};
+
 const FIND: &str = if cfg!(target_os = "macos") {
     "cmd-f"
 } else {
@@ -328,6 +334,34 @@ pub(crate) fn tree(to: &Path) -> Made {
         scene.settle()?;
     }
     scene.draw("tree", to)?;
+    // The group is hidden with everything in it, and the rocks are locked.
+    for (row, key) in [("Creatures", "h"), ("Rocks", "l")] {
+        let at = place(&mut scene, row)?;
+        pointer(&mut scene, |window, cx| {
+            window.pointer_down(at, MouseButton::Left, cx);
+            window.pointer_up(at, MouseButton::Left, cx);
+            window.press(key, cx);
+        })?;
+    }
+    scene.wait("the marks", &|window| {
+        let buttons = window.find_all_by_role(Role::Button);
+        let is_locked = |label: &str| label.contains(" is locked");
+        buttons.iter().any(|it| it.label().is_some_and(is_locked))
+    })?;
+    scene.draw("tree-hidden", to)?;
+    let sun = place(&mut scene, "Sun")?;
+    pointer(&mut scene, |window, cx| window.pointer_move(sun, None, cx))?;
+    scene.draw_now("tree-eye", to)?;
+    for (row, key) in [("Rocks", "l"), ("Creatures", "h"), ("Kestrel 41", "")] {
+        let at = place(&mut scene, row)?;
+        pointer(&mut scene, |window, cx| {
+            window.pointer_down(at, MouseButton::Left, cx);
+            window.pointer_up(at, MouseButton::Left, cx);
+            if !key.is_empty() {
+                window.press(key, cx);
+            }
+        })?;
+    }
     pointer(&mut scene, |window, cx| window.press("f2", cx))?;
     scene.draw("tree-rename", to)?;
     pointer(&mut scene, |window, cx| window.press("escape", cx))?;
@@ -366,6 +400,16 @@ pub(crate) fn tree(to: &Path) -> Made {
     pointer(&mut scene, |window, cx| window.press("z", cx))?;
     scene.draw_usual("tree-search-nothing", to)?;
     pointer(&mut scene, |window, cx| window.press("escape", cx))?;
+    let sun = place(&mut scene, "Sun")?;
+    pointer(&mut scene, |window, cx| {
+        window.pointer_down(sun, MouseButton::Left, cx);
+        window.pointer_up(sun, MouseButton::Left, cx);
+        window.press(EVERYTHING, cx);
+    })?;
+    scene.settle()?;
+    pointer(&mut scene, |window, cx| window.press("h", cx))?;
+    scene.wait_for("show-all")?;
+    scene.draw("tree-all-hidden", to)?;
     show(&mut scene, "new.bsn")?;
     scene.wait_for("add-first")?;
     scene.draw_usual("tree-empty", to)
@@ -375,7 +419,9 @@ pub(crate) fn tree(to: &Path) -> Made {
 fn place(scene: &mut Scene, row: &str) -> Result<Point<Pixels>, Box<dyn Error>> {
     let place = |window: &Window| {
         let rows = window.find_all_by_role(Role::TreeItem);
-        let row = rows.iter().find(|it| it.label() == Some(row));
+        // A hidden or a locked one says so behind its name.
+        let is_it = |label: &str| label.split(", ").next() == Some(row);
+        let row = rows.iter().find(|it| it.label().is_some_and(is_it));
         row.map(|row| row.bounds().center())
     };
     scene.wait(row, &|window| place(window).is_some())?;
@@ -440,7 +486,7 @@ fn stop_of(window: &Window) -> Option<Point<Pixels>> {
 }
 
 /// The file of an open scene goes, and the save of it fails at first.
-fn gone(to: &Path) -> Made {
+pub(crate) fn gone(to: &Path) -> Made {
     let cubes = sample::deep_scene(49)?;
     let scenes = [("creatures/herd.bsn", HUT), ("island.bsn", cubes.as_str())];
     let (desk, folder) = game("wrensmith_engine", &scenes)?;

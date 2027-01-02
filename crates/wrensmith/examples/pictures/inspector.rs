@@ -7,7 +7,7 @@ use std::error::Error;
 use std::path::Path;
 
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
-use gpui_kit::{MouseButton, Role};
+use gpui_kit::{AnyWindowHandle, MouseButton, Role, point, rems};
 use wrensmith_project::{ProjectRoot, colours};
 
 use crate::desk;
@@ -136,7 +136,34 @@ fn colour(to: &Path) -> Made {
     })?;
     scene.settle()?;
     scene.draw("inspector-colour", to)?;
+    drag(&mut scene, window, to)?;
     troubles(&mut scene, &assets.join("materials/d8593b.gltf"), to)
+}
+
+/// Drags the cube up by the letter of its height. The view has the new place while the button is still down.
+fn drag(scene: &mut Scene, window: AnyWindowHandle, to: &Path) -> Made {
+    let at = scene.cx.update_window(window, |_, window, _| {
+        let all = window.elements();
+        let field = all.iter().rfind(|it| it.label() == Some("Position Y"))?;
+        Some((field.bounds(), rems(0.6).to_pixels(window.rem_size())))
+    })?;
+    let (field, way) = at.ok_or("no Position Y")?;
+    let mut at = point(field.left() + way, field.center().y);
+    scene.cx.update_window(window, |_, window, cx| {
+        window.pointer_down(at, MouseButton::Left, cx);
+    })?;
+    for _ in 0..13 {
+        at.x += way;
+        scene.cx.update_window(window, |_, window, cx| {
+            window.pointer_move(at, Some(MouseButton::Left), cx);
+        })?;
+        scene.settle()?;
+    }
+    scene.draw("inspector-drag", to)?;
+    scene.cx.update_window(window, |_, window, cx| {
+        window.pointer_up(at, MouseButton::Left, cx);
+    })?;
+    Ok(())
 }
 
 /// Another program takes the file of the colour away and changes it, and a text that is no value meets the end.

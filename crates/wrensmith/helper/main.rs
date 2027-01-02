@@ -5,7 +5,7 @@
 //! name of a scene can say what goes wrong.
 //!
 //! It writes its run and the number of its process in the file `starts` beside it, see [`begin_run`], and each
-//! size of the view in `sizes`, every scene that it gets in `scenes`, what it should select in `selected`, and every other input in `inputs`. With a file
+//! size of the view in `sizes`, every scene that it gets in `scenes`, what it should select in `selected`, and every other input in `inputs`, with what is hidden or locked. With a file
 //! `dies` there, it ends before it joins. With `mute` it never joins, and `bevy` has another version
 //! of Bevy for it. The file `ends` has a word for each start and says when and how that one ends, see
 //! `end_as_wanted`. A scene with `flat` in its name has no handles. In one
@@ -118,6 +118,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 writeln!(sizes, "{} {}", pixels.width(), pixels.height())?;
                 link.show(drawing(pixels, number)?);
             }
+            FromApp::Asked(Asked::HideAndLock(asked, reply)) => hand.hide(&asked, reply),
             FromApp::Input { input, .. } => {
                 writeln!(inputs, "{input:?}")?;
                 if shown.is_none() && matches!(input, Input::AllReleased {}) {

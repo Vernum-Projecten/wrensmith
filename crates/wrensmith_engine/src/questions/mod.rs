@@ -35,7 +35,11 @@ impl Plugin for QuestionPlugin {
         app.init_resource::<Questions>()
             .init_resource::<Following>()
             .init_resource::<Values>()
-            .add_systems(Last, (held::tell_drag, held::tell_values));
+            .init_resource::<held::Selections>()
+            .add_systems(
+                Last,
+                (held::tell_drag, held::tell_values, held::tell_selections),
+            );
     }
 }
 
@@ -106,9 +110,10 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             answer(reply, || viewing::move_camera(world, &question.to));
         }
         Asked::Select(question, reply) => answer(reply, || viewing::select(world, question)),
-        Asked::ReadSelection(question, reply) => {
-            answer(reply, || viewing::selection(world, &question));
-        }
+        Asked::HideAndLock(question, reply) => answer(reply, || {
+            viewing::hide_and_lock(world, question);
+            Ok(Done::new())
+        }),
         asked => held::begin(world, asked),
     }
 }

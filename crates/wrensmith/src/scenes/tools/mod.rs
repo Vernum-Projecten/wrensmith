@@ -112,6 +112,11 @@ pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
         .or_else(|| camera::why_not(action))
 }
 
+/// Says why one of them does nothing with what is selected, although the window hears it.
+pub(crate) fn why_not_now(action: &dyn Action, engine: &Engine) -> Option<Text> {
+    steps::why_not_now(action, engine)
+}
+
 /// Lets a window hear the commands for the scene in its view. Only the camera moves where no handles are.
 pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project>, cx: &App) -> E {
     let engine = project.read(cx).engine();

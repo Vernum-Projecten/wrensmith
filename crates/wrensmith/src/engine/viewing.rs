@@ -218,6 +218,7 @@ impl Engine {
         things: Vec<ThingNumber>,
         cx: &mut Context<Self>,
     ) {
+        self.is_clear_again(scene);
         self.note_the_selection(scene.clone(), things, cx);
         if self.in_view.as_ref() == Some(scene) {
             self.give_selection(cx);
@@ -285,6 +286,7 @@ impl Engine {
         cx: &mut Context<Self>,
     ) {
         let Some(own) = self.own_selects.get_mut(&scene) else {
+            self.is_clear_again(&scene);
             return self.note_the_selection(scene, things, cx);
         };
         if own.things == things {
@@ -292,6 +294,21 @@ impl Engine {
         } else if own.is_told {
             own.later = Some(things);
         }
+    }
+
+    /// Takes over what a click chose.
+    pub(super) fn hear_of_a_click(
+        &mut self,
+        scene: PathInProject,
+        things: Vec<ThingNumber>,
+        cx: &mut Context<Self>,
+    ) {
+        // A choice from before the click can have come behind it, such as with a scene that was shown anew.
+        if self.own_selects.contains_key(&scene) {
+            return self.select(&scene, things, cx);
+        }
+        self.is_clear_again(&scene);
+        self.note_the_selection(scene, things, cx);
     }
 
     fn note_the_selection(

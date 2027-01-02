@@ -14,23 +14,28 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::label::Label;
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme, Disableable, FocusableExt, Icon, Sizable, StyledExt, h_flex, v_flex,
 };
 use gpui_kit::{
     Action, AnyElement, App, Context, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
-    Interactivity, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Window, div, rems,
+    Interactivity, IntoElement, ParentElement, Rems, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, rems,
 };
 
 use crate::language::Text;
 use crate::theme::{TextSizes, has_chosen_colours};
+use crate::window::reading;
 
 pub(crate) use change::change;
 
 /// The width of a tip, in root sizes. With the largest text it still fits in the smallest window.
 const TIP: f32 = 20.;
+
+/// A window with less room than this, in root sizes, is tight.
+const TIGHT: f32 = 40.;
 
 /// Makes the words of a tip, which continue on the next line when they are long.
 pub(crate) fn tip(words: impl Into<SharedString>) -> Tooltip {
@@ -341,6 +346,14 @@ pub(crate) fn text(id: impl Into<ElementId>, words: impl Into<SharedString>) -> 
     Label::new(words).id(id).w_full().min_w_0().flex_shrink_0()
 }
 
+/// Makes words that only a screen reader says, each time when they change.
+pub(crate) fn spoken(id: impl Into<ElementId>, words: SharedString) -> LiveRegion {
+    LiveRegion::new(id, words)
+        .absolute()
+        .size_0()
+        .overflow_hidden()
+}
+
 /// Makes the same text in the grey for what is beside the point.
 pub(crate) fn muted(id: impl Into<ElementId>, words: impl Into<SharedString>, cx: &App) -> Label {
     text(id, words).text_color(cx.theme().muted_foreground)
@@ -416,6 +429,72 @@ pub(crate) fn path(id: &'static str, path: impl Into<SharedString>, cx: &App) ->
 /// Cuts a path after each separator. Nothing of it gets lost.
 fn parts_of_path(path: &str) -> impl Iterator<Item = &str> {
     path.split_inclusive(['/', '\\'])
+}
+
+/// Whether the window has so little room for its text that a line shows its buttons as pictures.
+fn is_tight(window: &Window) -> bool {
+    window.viewport_size().width < rems(TIGHT).to_pixels(window.rem_size())
+}
+
+/// Returns the most room that a [`line`] takes. Between two panels a button can go below the words.
+pub(crate) fn line_room(window: &Window) -> Rems {
+    rems(if is_tight(window) { 3.75 } else { 5.75 })
+}
+
+/// Makes a button for a [`line`]. Its name is a tip where there is no room for it.
+pub(crate) fn line_button(
+    id: impl Into<ElementId>,
+    icon: IconName,
+    name: Text,
+    window: &Window,
+    cx: &App,
+) -> Button {
+    if !is_tight(window) {
+        return button_with_icon(id, icon, name, cx);
+    }
+    Button::new(id)
+        .icon(icon)
+        .accessibility_label(name)
+        .with_tip(name)
+}
+
+/// Makes a line that says what is wrong, with the buttons that repair it. Put it over something, so that nothing moves
+/// when it comes. Words that are long scroll, and what is behind it hears no pointer.
+pub(crate) fn line(
+    id: &'static str,
+    (colour, icon): (Hsla, IconName),
+    words: LiveRegion,
+    scroll: &ScrollHandle,
+    buttons: impl IntoIterator<Item = Button>,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let is_tight = is_tight(window);
+    let words = reading::text("line-words", scroll, [words.w_full().into_any_element()]);
+    let words = h_flex()
+        .flex_row_dir(cx)
+        .flex_1()
+        .min_w(rems(if is_tight { 4. } else { 10. }))
+        .max_w_full()
+        .gap_2()
+        .child(mark(icon).text_color(colour))
+        .child(v_flex().flex_1().min_w_0().max_h(rems(3.)).child(words));
+    let line = h_flex()
+        .id(id)
+        .test_support()
+        .occlude()
+        .flex_row_dir(cx)
+        .when(!is_tight, Styled::flex_wrap)
+        .w_full()
+        .gap_2()
+        .px_3()
+        .py_1()
+        .bg(cx.theme().background.blend(colour.opacity(0.1)))
+        .border_t_1()
+        .border_color(colour)
+        .child(words)
+        .children(buttons);
+    reading::scrolls_with_keys(line, scroll).into_any_element()
 }
 
 /// Makes a mark at the start of a row, as wide as every other one.

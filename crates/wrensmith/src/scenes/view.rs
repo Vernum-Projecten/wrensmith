@@ -41,6 +41,8 @@ pub(super) struct SceneView {
     pub(super) held: Held,
     /// Where the words about the file are, when they need more room than there is.
     pub(super) words: ScrollHandle,
+    /// The same for the words about what is hidden.
+    pub(super) about_hidden: ScrollHandle,
     _changes: Vec<Subscription>,
 }
 
@@ -107,6 +109,7 @@ impl SceneView {
             picture: None,
             held: Held::default(),
             words: ScrollHandle::default(),
+            about_hidden: ScrollHandle::default(),
         }
     }
 
@@ -213,8 +216,11 @@ impl Render for SceneView {
         let engine = self.engine.read(cx);
         let has_handles = is_live && engine.tool(&self.scene).is_some();
         let tools = has_handles.then(|| engine.tools());
-        let card = self.card(window, cx);
-        let file = self.about_the_file(cx);
+        // Two of them would cover a small view.
+        let line = self
+            .about_the_file(window, cx)
+            .or_else(|| self.about_the_hidden(window, cx));
+        let card = self.card(line.is_some(), window, cx);
         let view = things::handle_clipboard(div(), &self.project, cx)
             .key_context("SceneView")
             .track_focus(&self.focus)
@@ -244,12 +250,20 @@ impl Render for SceneView {
             .min_h_0()
             .relative()
             .child(view)
-            .children(tools.map(|now| tools::bar(now, &self.focus, cx)));
+            .children(tools.map(|now| tools::bar(now, &self.focus, cx)))
+            .child(
+                // It lies over the picture, so nothing moves when a line comes or goes.
+                v_flex()
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .w_full()
+                    .children(line),
+            );
         v_flex()
             .relative()
             .size_full()
             .child(self.save_news(cx))
-            .children(file)
             .child(view)
     }
 }

@@ -167,8 +167,14 @@ bars at the sides, and the project and the branch at the top left, are planned.
   that the game adds by itself. Enter, or leaving a field, makes one step for undo. Escape brings the old value back. A comma counts as the
   point, and the unit can stand behind the number. Saving and closing take a text or a colour along that is still in a field, and closing
   says which text is no value. When the 3D view is too busy to take a change, closing waits two seconds and then says that
-  it is still on its way. A change that the scene refuses meanwhile keeps the question open, with its name. A value that differs from its start has a brighter name, and beside it a button that brings the start back.
-  The room for that button is always there, so a change moves nothing. What has no field yet, such
+  it is still on its way. A change that the scene refuses meanwhile keeps the question open, with its name.
+  A value that differs from its start has a brighter name, and beside it a button that brings the start back.
+  The room for that button is always there, so a change moves nothing.
+  A drag to the side on the letter or the name of a number changes it, and the 3D view follows. `Shift` goes ten times as
+  fast and `Alt` ten times as slow, and the whole drag is one step for undo. `Escape` brings back
+  the value from before, also after a save in the middle. A save, or an edit by an AI tool, splits the drag into more steps.
+  A colour follows in the same way while its picker is open, but that of a simple shape comes when the picker closes.
+  What has no field yet, such
   as a list, a file or another thing, shows its value with a lock and the reason. While the 3D view does not have the
   scene, the panel shows what the file says, and nothing can change.
   A simple shape has the row "Colour" below "Mesh". Each colour is a small file of the game, such as
@@ -204,15 +210,15 @@ While there is no picture, a card in the tab says why:
 | The disk of the project gives no answer for a minute | "Start it again" |
 | Another scene is in the 3D view | "Show this one" |
 
-When another program removes the file of an open scene, the picture stays and a bar above it says so, with "Save it
-again". When that fails, the reason stands there. When the file comes back with a mistake in it, the bar says that the app
+When another program removes the file of an open scene, the picture stays and a line at the bottom of it says so, with "Save it
+again". When that fails, the reason stands there. When the file comes back with a mistake in it, the line says that the app
 still has the scene from before. The scene stays in the list with "Not on the disk", also after its tab
 closed, and the bar at the bottom names it. All of it goes when the file is back.
 
 Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
 view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. When a save
-fails, the same bar above the picture gives the reason. When another program changed the file and the scene has work that
-nobody saved, the bar asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
+fails, the same line over the picture gives the reason. When another program changed the file and the scene has work that
+nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
 writes the scene. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
 too. "Save all" in the File menu writes every open
 scene with unsaved work, also one without a tab.
@@ -242,10 +248,31 @@ So without the view such a move stays undone, and the panel gives the reason bel
 thing looks different in its new place, which happens to a turned one in something that is scaled unevenly. Each of these changes is one
 step of undo.
 
+`Delete` right behind a click in the view is for what that click chose. Until the view says what that is, everything that
+a person does to a scene waits, and then it goes in its order. When the view does not say it within two seconds, a
+command for the chosen things does nothing and a message says so, until the person chooses something again. A click on a
+dim view is the same. What was pressed behind that command does not happen
+either, such as undo, but a save always does. Closing waits in the same way before it asks about unsaved work.
+
 The field above the tree finds things by their names, or by what they are when they have none. The tree then shows what
 it found with everything around that. `Enter` chooses the first one, and `Escape` shows the whole tree again.
 Meanwhile only what it found can be chosen, so `Delete` and the other commands never reach a thing that you do not see,
 apart from what is inside a thing that it found. The search ends when you choose something else in the 3D view, or when another scene comes to the front.
+
+The eye at the end of a row hides a thing in the 3D view with everything in it, and the lock lets a click there go past
+it. Both show on a selected row, below the pointer, and always when they are on. The names of what is hidden along with
+a thing are grey too, and only the thing that hides them shows its eye. `H` and `L` do the same for what is selected.
+They change how you see a scene while you work: the file, the list of undo and the game have nothing of it. A hidden or
+locked thing can still be chosen in the tree, and it has no handles.
+
+The 3D view does not delete, cut, duplicate or move a thing that is hidden itself or sits in something hidden, and it
+pastes nothing beside one. It says why. Copy works. A thing that shows can have something hidden inside, and that goes
+along when you move or copy it. When you delete or cut it, a message says that something hidden is gone too, and has a
+button for undo.
+
+When you hid everything, a line at the bottom of the picture says so and has a button that shows it all. Everything is
+as you left it when you open the scene again. When a thing has another name or place by then, it shows and is not
+locked.
 
 Cut, copy, paste, duplicate, rename and delete are about what is selected, in the 3D view as in the tree. What you paste
 comes behind the thing that was selected last, or at the end of the scene, and is selected then. It can come from another

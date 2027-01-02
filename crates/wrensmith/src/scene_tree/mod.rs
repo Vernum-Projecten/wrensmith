@@ -29,7 +29,7 @@ use gpui_kit::{
 };
 use wrensmith_link::message::{PathInProject, ReadTree, ThingNumber};
 
-use crate::engine::Engine;
+use crate::engine::{Apart, Engine, Needs, in_order};
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::pieces::muted;
@@ -37,7 +37,8 @@ use crate::project::Project;
 use crate::scenes::name;
 use crate::scenes::open::{OpenScenes, Opened, Sent};
 use crate::scenes::things::{
-    self, Delete, DeleteFromMenu, Duplicate, Rename, RenameFromMenu, Wants,
+    self, Delete, DeleteFromMenu, Duplicate, HideOrShow, LockOrUnlock, Rename, RenameFromMenu,
+    Wants,
 };
 use crate::theme::TextSizes;
 use commands::{KEY_CONTEXT, MoveDown, MoveIn, MoveOut, MoveUp, Renaming};
@@ -78,6 +79,8 @@ struct SceneTree {
     search: Entity<InputState>,
     /// What these words find, or nothing without words.
     found: Option<Vec<ThingNumber>>,
+    /// What the rows say is hidden and locked.
+    apart: Option<[BTreeSet<ThingNumber>; 2]>,
     /// The frame around the panel takes this one, and the rows get the focus from it.
     focus: FocusHandle,
     renaming: Option<Renaming>,
@@ -161,6 +164,7 @@ impl SceneTree {
                 project: project.clone(),
                 search,
                 found: None,
+                apart: None,
                 focus,
                 renaming: None,
                 drop: None,
@@ -196,6 +200,14 @@ impl SceneTree {
             self.read(window, cx);
         }
         self.hear_of_the_choice(window, cx);
+        let apart = self
+            .scene
+            .as_ref()
+            .map(|scene| self.engine.read(cx).all_apart(scene));
+        if self.apart != apart {
+            self.apart = apart;
+            self.fill(cx);
+        }
     }
 
     fn read(&mut self, window: &Window, cx: &Context<Self>) {
@@ -296,6 +308,18 @@ impl SceneTree {
         }
     }
 
+    /// Returns what a screen reader hears for a row.
+    fn says(&self, thing: ThingNumber, name: SharedString, cx: &App) -> SharedString {
+        let is_apart = |how| self.is_apart(thing, how, cx);
+        let words = match (is_apart(Apart::Hidden), is_apart(Apart::Locked)) {
+            (false, false) => return name,
+            (true, false) => Text::new("scene_tree.row_hidden"),
+            (false, true) => Text::new("scene_tree.row_locked"),
+            (true, true) => Text::new("scene_tree.row_both"),
+        };
+        words.with(&[("name", &name)])
+    }
+
     /// Gives the rows to GPUI Kit, and chooses the same ones again.
     fn fill(&mut self, cx: &mut Context<Self>) {
         self.found = self.find(cx);
@@ -304,8 +328,12 @@ impl SceneTree {
         let scene = self.scene.clone().filter(|_| !finds_nothing);
         let items = scene.map(|scene| {
             let open = self.open_rows().clone();
-            self.rows
-                .items(name(&scene).into(), &open, self.found.as_deref())
+            self.rows.items(
+                name(&scene).into(),
+                &open,
+                self.found.as_deref(),
+                |thing, name| self.says(thing, name, cx),
+            )
         });
         let ids: Vec<_> = self.chosen.iter().map(|thing| rows::id(*thing)).collect();
         // A search does not find the scene itself, and choosing it there would fill the rows again without end.
@@ -414,9 +442,12 @@ impl SceneTree {
 
     fn tell(&mut self, things: Vec<ThingNumber>, cx: &mut Context<Self>) {
         self.chosen.clone_from(&things);
-        if let Some(scene) = &self.scene {
-            self.engine
-                .update(cx, |engine, cx| engine.select(scene, things, cx));
+        if let Some(scene) = self.scene.clone() {
+            let engine = self.engine.clone();
+            // The later choice counts, also when a click in the view has no answer yet.
+            in_order(&self.engine, Needs::Nothing, cx, move |cx| {
+                engine.update(cx, |engine, cx| engine.select(&scene, things, cx));
+            });
         }
     }
 }
@@ -456,6 +487,8 @@ impl Render for SceneTree {
                     .menu(Text::new("menu.edit.copy"), Box::new(Copy))
                     .menu(Text::new("menu.edit.paste"), Box::new(Paste))
                     .menu(Text::new("things.duplicate"), Box::new(Duplicate))
+                    .menu(Text::new("things.hide_or_show"), Box::new(HideOrShow))
+                    .menu(Text::new("things.lock_or_unlock"), Box::new(LockOrUnlock))
                     .separator()
                     .menu(Text::new("things.rename"), Box::new(Rename))
                     .menu(Text::new("things.delete"), Box::new(Delete))
@@ -471,8 +504,10 @@ impl Render for SceneTree {
                 .border_color(cx.theme().warning)
                 .child(LiveRegion::new("why", why).assertive())
         });
+        let can_be_chosen = |scene| self.engine.read(cx).can_be_chosen(scene);
+        let has_things = !self.chosen.is_empty() || self.scene.as_ref().is_some_and(can_be_chosen);
         things::handle_clipboard(panel, &self.project, cx)
-            .when(!self.chosen.is_empty(), |panel| {
+            .when(has_things, |panel| {
                 let rename = commands::hears(&this, Self::begin_to_rename);
                 let delete = commands::hears(&this, |this, _, cx| this.delete(cx));
                 let (rename_too, delete_too) = (rename.clone(), delete.clone());

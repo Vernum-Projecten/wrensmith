@@ -1260,6 +1260,19 @@ scene_tree:
   no_match: "Nothing here has this name."
   # A thing without a name that says nothing about itself.
   no_name: "Thing"
+  # The eye and the lock of a row. They change only what a person sees and clicks while they work.
+  hide: "Hide this in the 3D view. Players still see it"
+  hidden: "Hidden here. Players still see it"
+  lock: "Lock this, so a click in the 3D view goes past it"
+  locked: "Locked. A click in the 3D view goes past it"
+  # The same for a screen reader.
+  hide_it: "Hide %{name} in the 3D view. Players still see it"
+  hidden_it: "%{name} is hidden here. Players still see it"
+  lock_it: "Lock %{name}, so a click in the 3D view goes past it"
+  locked_it: "%{name} is locked. A click in the 3D view goes past it"
+  row_hidden: "%{name}, hidden"
+  row_locked: "%{name}, locked"
+  row_both: "%{name}, hidden and locked"
   move_up: "Move up in the scene"
   move_down: "Move down in the scene"
   move_in: "Move into the thing above"
@@ -1268,6 +1281,11 @@ scene_tree:
 # The commands for the selected things of a scene, in the menu Edit and in the tree.
 things:
   find: "Find in this scene"
+  one_is_hidden: "Something that is selected is hidden here. Show it first."
+  hidden_is_gone: "Something hidden was in it and is gone too."
+  one_is_locked: "Something that is selected is locked here. Unlock it first."
+  hide_or_show: "Hide or show"
+  lock_or_unlock: "Lock or unlock"
   duplicate: "Duplicate"
   rename: "Rename"
   delete: "Delete"
@@ -1351,7 +1369,12 @@ scenes:
   search: "Search scenes"
   loading: "Looking for scenes…"
   no_match: "No scene has this name."
+  # Only a screen reader says the next two, after "Look again".
+  looks: "Wrensmith looks for the scenes again."
+  complete: "Wrensmith found all scenes."
   incomplete: "A folder could not be read, so a scene can be missing here."
+  too_long: "Wrensmith did not finish its look at the scenes, because this computer was busy or its disk is slow. One can be missing here."
+  too_much: "There is too much in the folder assets to look at all of it, so a scene can be missing here."
   # Below the name of a scene that only the app still has.
   gone: "Not on the disk"
   # Below one that the app has newer than the disk.
@@ -1372,7 +1395,11 @@ add:
   # The models and scenes in the folder of the game.
   from_project: "From this project"
   looks: "Wrensmith still looks for the files of this project."
+  # Only a screen reader says this, after "Look again".
+  complete: "Wrensmith found all files."
   incomplete: "A folder could not be read, so a file can be missing."
+  too_long: "Wrensmith did not finish its look at the files, because this computer was busy or its disk is slow. One can be missing."
+  too_much: "There is too much in the folder assets to look at all of it, so a file can be missing."
   cube: "Cube"
   ball: "Ball"
   capsule: "Capsule"
@@ -1463,9 +1490,15 @@ unsaved:
 scene:
   view: "3D view of %{name}"
   save: "Save"
+  # While everything in a scene is hidden. Players see it all.
+  all_hidden:
+    text: "Everything in this scene is hidden here. Players still see it."
+    show: "Show everything"
   not_changed:
     title: "Nothing was changed"
     try_again: "The scene did not take it. Try again."
+    # After a key that came right behind a click.
+    click_unclear: "The 3D view was too busy to say what you clicked on. Click on it again."
   save_all: "Save all"
   # Why a command can do nothing now.
   no_scene: "Open a scene first."

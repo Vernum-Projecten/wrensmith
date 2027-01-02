@@ -7,14 +7,14 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
-    Asked, Done, FindPlaces, FindPlacesIn, FollowDrag, FoundPlaces, ReadValues, Refusal,
-    ThingNumber,
+    Asked, Done, FindPlaces, FindPlacesIn, FollowDrag, FoundPlaces, ReadSelection, ReadValues,
+    Refusal, ThingNumber,
 };
 use wrensmith_scene::ThingId;
 
 use super::{answer, viewing, wanted};
 use crate::scene::Files;
-use crate::{scene, tools, values};
+use crate::{input, scene, tools, values};
 
 /// The question about a drag that waits for something new. The app has one at a time.
 #[derive(Default, Resource)]
@@ -23,6 +23,10 @@ pub(super) struct Following(Option<(FollowDrag, Reply<FollowDrag>)>);
 /// The questions about values that wait until Bevy worked out what follows from the last edit.
 #[derive(Default, Resource)]
 pub(super) struct Values(Vec<(ReadValues, Reply<ReadValues>)>);
+
+/// The questions about what is selected that wait for the inputs before them. A click selects with those.
+#[derive(Default, Resource)]
+pub(super) struct Selections(Vec<(ReadSelection, Reply<ReadSelection>)>);
 
 /// Answers a question about the scene in the view. The app answers those about its scenes itself, so the others are
 /// refused.
@@ -47,6 +51,9 @@ pub(super) fn begin(world: &mut World, asked: Asked) {
         }
         Asked::ReadValues(question, reply) => {
             world.resource_mut::<Values>().0.push((question, reply));
+        }
+        Asked::ReadSelection(question, reply) => {
+            world.resource_mut::<Selections>().0.push((question, reply));
         }
         Asked::FollowDrag(question, reply) => {
             let mut following = world.resource_mut::<Following>();
@@ -82,6 +89,17 @@ pub(super) fn tell_values(world: &mut World) {
     let waiting = std::mem::take(&mut world.resource_mut::<Values>().0);
     for (question, reply) in waiting {
         answer(reply, || scene::read_values(world, &question));
+    }
+}
+
+/// Tells what is selected, after the clicks before the question.
+pub(super) fn tell_selections(world: &mut World) {
+    if input::is_waiting(world) {
+        return;
+    }
+    let waiting = std::mem::take(&mut world.resource_mut::<Selections>().0);
+    for (question, reply) in waiting {
+        answer(reply, || viewing::selection(world, &question));
     }
 }
 

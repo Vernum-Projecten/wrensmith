@@ -13,7 +13,7 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, AppContext, ClickEvent, Context, DragMoveEvent, Entity, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, Point, Render, SharedString,
+    IntoElement, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, div, rems,
 };
 use wrensmith_link::message::{ThingNumber, ThingPlace};
@@ -21,7 +21,13 @@ use wrensmith_link::message::{ThingNumber, ThingPlace};
 use super::SceneTree;
 use super::commands::into;
 use super::rows::{self, Look, Rows, SCENE};
+use crate::engine::Apart;
+use crate::language::Text;
+use crate::pieces::tip;
 use crate::theme::TextSizes;
+
+/// The name of a row for the parts in it that show below the pointer.
+const ROW: &str = "row";
 
 /// The thing that a person took. What is chosen with it goes along.
 struct Carried(ThingNumber);
@@ -127,16 +133,26 @@ pub(super) fn row(
     let field = renaming.filter(|it| Some(it.thing) == thing);
     let is_free = field.is_none();
     let has_name = thing.is_none_or(|thing| this.rows.own_name(thing).is_some());
+    let is_apart = |how| thing.is_some_and(|thing| this.is_apart(thing, how, cx));
+    let is_hidden = is_apart(Apart::Hidden);
     let words = match field {
         Some(field) => field_for(tree, &field.input),
         None => div()
             .flex_1()
             .min_w_0()
             .truncate()
-            .when(!has_name, |it| it.text_color(theme.muted_foreground))
-            .child(entry.item().label.clone())
+            .when(!has_name || is_hidden, |it| {
+                it.text_color(theme.muted_foreground)
+            })
+            .child(thing.map_or_else(|| entry.item().label.clone(), |thing| this.rows.name(thing)))
             .into_any_element(),
     };
+    let marks = thing.filter(|_| is_free).map(|thing| {
+        [
+            mark(tree, thing, Apart::Locked, is_chosen, cx),
+            mark(tree, thing, Apart::Hidden, is_chosen, cx),
+        ]
+    });
     let count = (id == SCENE).then(|| {
         div()
             .text_small()
@@ -154,6 +170,7 @@ pub(super) fn row(
     let depth = u16::try_from(entry.depth()).unwrap_or(u16::MAX);
     let content = h_flex()
         .id("row")
+        .group(ROW)
         .relative()
         .flex_row_dir(cx)
         .w_full()
@@ -167,6 +184,7 @@ pub(super) fn row(
         .child(Icon::new(icon).small().flex_shrink_0().text_color(colour))
         .child(words)
         .children(count)
+        .children(marks.into_iter().flatten())
         .when(side == Some(Side::Into), |it| it.bg(theme.drop_target))
         .children(line.map(|line| line.bg(theme.drag_border)))
         .when(is_free, |it| {
@@ -180,15 +198,76 @@ pub(super) fn row(
         })
         .on_mouse_down(MouseButton::Right, move |_, _, cx| {
             // The menu is about what is chosen.
-            if !is_chosen && let Some(thing) = thing {
+            if let Some(thing) = thing {
                 right.update(cx, |tree, cx| {
-                    if tree.can_choose(thing) {
+                    if is_chosen {
+                        // It is clear again what is chosen, also behind a click in a view that gave no answer.
+                        tree.tell(tree.chosen.clone(), cx);
+                    } else if tree.can_choose(thing) {
                         tree.choose(vec![thing], cx);
                     }
                 });
             }
         })
         .child(content)
+}
+
+/// Makes the eye or the lock of a row. It shows below the pointer, on a chosen row, and always when it is on. It is about the thing itself,
+/// so that a person sees which one hides what is in it.
+fn mark(
+    tree: &Entity<SceneTree>,
+    thing: ThingNumber,
+    how: Apart,
+    is_chosen: bool,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let is_on = tree.read(cx).is_itself(thing, how, cx);
+    let name = tree.read(cx).rows.name(thing);
+    let named = |label: Text| label.with(&[("name", &name)]);
+    let (id, icon, says, label) = match (how, is_on) {
+        (Apart::Hidden, false) => (
+            "hide",
+            IconName::Eye,
+            Text::new("scene_tree.hide"),
+            named(Text::new("scene_tree.hide_it")),
+        ),
+        (Apart::Hidden, true) => (
+            "hide",
+            IconName::EyeOff,
+            Text::new("scene_tree.hidden"),
+            named(Text::new("scene_tree.hidden_it")),
+        ),
+        (Apart::Locked, false) => (
+            "lock",
+            IconName::LockOpen,
+            Text::new("scene_tree.lock"),
+            named(Text::new("scene_tree.lock_it")),
+        ),
+        (Apart::Locked, true) => (
+            "lock",
+            IconName::Lock,
+            Text::new("scene_tree.locked"),
+            named(Text::new("scene_tree.locked_it")),
+        ),
+    };
+    let tree = tree.clone();
+    div()
+        .id(id)
+        .test_support()
+        .role(Role::Button)
+        .aria_label(label)
+        .flex_shrink_0()
+        .text_color(cx.theme().muted_foreground)
+        .hover(|it| it.text_color(cx.theme().foreground))
+        .when(!is_on && !is_chosen, |it| {
+            it.invisible().group_hover(ROW, gpui_kit::Styled::visible)
+        })
+        .child(Icon::new(icon).small())
+        .tooltip(move |window, cx| tip(says).build(window, cx))
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            tree.update(cx, |tree, cx| tree.turn(thing, how, cx));
+        })
 }
 
 /// Makes the field for a new name. The keys of the rows do nothing in it.
@@ -289,6 +368,29 @@ fn carries<E: StatefulInteractiveElement + FluentBuilder>(
 }
 
 impl SceneTree {
+    /// Whether a thing is hidden or locked, also because of what it is in.
+    pub(super) fn is_apart(&self, thing: ThingNumber, how: Apart, cx: &App) -> bool {
+        let engine = self.engine.read(cx);
+        let is_apart = |scene| {
+            let mut way = std::iter::once(thing).chain(self.rows.around(thing));
+            way.any(|thing| engine.is_apart(scene, thing, how))
+        };
+        self.scene.as_ref().is_some_and(is_apart)
+    }
+
+    fn is_itself(&self, thing: ThingNumber, how: Apart, cx: &App) -> bool {
+        let scene = self.scene.as_ref();
+        scene.is_some_and(|scene| self.engine.read(cx).is_apart(scene, thing, how))
+    }
+
+    fn turn(&self, thing: ThingNumber, how: Apart, cx: &mut Context<Self>) {
+        if let Some(scene) = &self.scene {
+            self.engine.update(cx, |engine, cx| {
+                engine.turn_one_apart(scene, thing, how, cx);
+            });
+        }
+    }
+
     /// Returns what goes along with a thing. One that is not chosen goes alone.
     fn carried(&self, thing: ThingNumber) -> Vec<ThingNumber> {
         if self.chosen.contains(&thing) {

@@ -133,12 +133,13 @@ impl Rows {
 
     /// Makes the rows for GPUI Kit, with the scene around them.
     ///
-    /// After a search only what it `found` is there, with everything around that, and all of it is open.
+    /// `label` is what a screen reader hears for a name. After a search only what it `found` is there, with everything around that, and all of it is open.
     pub(super) fn items(
         &self,
         scene: SharedString,
         open: &BTreeSet<SharedString>,
         found: Option<&[ThingNumber]>,
+        label: impl Fn(ThingNumber, SharedString) -> SharedString,
     ) -> TreeItem {
         let stays = found.map(|found| {
             let around = found.iter().flat_map(|thing| self.around(*thing));
@@ -155,7 +156,7 @@ impl Rows {
             close(&mut waiting, Some(row.depth));
             let id = id(row.info.thing);
             let is_open = is_open(&id);
-            let item = TreeItem::new(id, name(row)).expanded(is_open);
+            let item = TreeItem::new(id, label(row.info.thing, name(row))).expanded(is_open);
             waiting.push((Some(row.depth), item));
         }
         close(&mut waiting, None);
@@ -308,12 +309,12 @@ mod tests {
             format!("{sign}{}({})", item.id, inside.join(" "))
         }
         let open = BTreeSet::from([SCENE.into(), id(ThingNumber(2))]);
-        let root = rows().items("Island".into(), &open, None);
+        let root = rows().items("Island".into(), &open, None, |_, name| name);
         assert_eq!(write(&root), "+scene(1(+2(3()) 4()) 5())");
         let found = rows().find(" light d");
         assert_eq!(found, things(&[5]));
         let found = rows().find("SPRITE");
-        let root = rows().items("Island".into(), &open, Some(&found));
+        let root = rows().items("Island".into(), &open, Some(&found), |_, name| name);
         assert_eq!(write(&root), "+scene(+1(+2(+3())))");
     }
 }

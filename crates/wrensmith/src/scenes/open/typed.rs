@@ -31,6 +31,8 @@ pub(crate) struct Sent {
 struct Fields {
     /// The scene that a text in them is for.
     scene: Option<PathInProject>,
+    /// Undo took typing in one of them back.
+    can_redo: bool,
     send: Option<Send>,
 }
 
@@ -60,6 +62,24 @@ impl OpenScenes {
             fields.scene = scene;
             cx.notify();
         }
+    }
+
+    /// Notes whether redo can bring typing back in a field of this part.
+    pub(crate) fn can_redo_in(
+        &mut self,
+        part: &'static str,
+        can_redo: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let fields = self.typed.0.entry(part).or_default();
+        if fields.can_redo != can_redo {
+            fields.can_redo = can_redo;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn can_redo_typing(&self) -> bool {
+        self.typed.0.values().any(|fields| fields.can_redo)
     }
 
     /// Whether a field has a text that this scene does not have yet.

@@ -5,12 +5,13 @@
 
 use gpui_kit::{Action, App, Entity, InteractiveElement, actions};
 use wrensmith_link::message::{
-    HandleTool, MoveThings, Position, SceneAuthor, SnapSteps, ThingMove,
+    HandleTool, MoveThings, PathInProject, Position, SceneAuthor, SnapSteps, ThingMove,
 };
 
-use crate::engine::{Engine, steps_of};
+use crate::engine::{Apart, Engine, Needs, in_order, refuse, steps_of};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
+use crate::scenes::hidden;
 use crate::scenes::view::KEY_CONTEXT;
 
 actions!(
@@ -123,6 +124,18 @@ pub(super) fn why_not(action: &dyn Action) -> Option<Text> {
     is_step.then(|| Text::new("tools.why_no_step"))
 }
 
+/// Says why a step leaves what is selected where it is.
+fn why_still(engine: &Engine, scene: &PathInProject) -> Option<Text> {
+    hidden::why_not(engine, scene, &[Apart::Hidden, Apart::Locked])
+}
+
+/// Says why a step that the window hears does nothing.
+pub(super) fn why_not_now(action: &dyn Action, engine: &Engine) -> Option<Text> {
+    let is_step = all().iter().any(|step| step.action.partial_eq(action));
+    let scene = engine.scene_in_view().filter(|_| is_step)?;
+    why_still(engine, scene)
+}
+
 /// Returns what a step does with a tool. Nothing for one that changes nothing.
 fn by(tool: HandleTool, way: Way, steps: SnapSteps) -> Option<ThingMove> {
     let (tool, way) = match way {
@@ -157,7 +170,7 @@ pub(super) fn handle<E: InteractiveElement>(
 ) -> E {
     let now = engine.read(cx);
     let scene = now.scene_in_view();
-    if scene.is_none_or(|scene| now.selected(scene).is_empty()) {
+    if scene.is_none_or(|scene| now.selected(scene).is_empty() && !now.can_be_chosen(scene)) {
         return element;
     }
     all().into_iter().fold(element, |element, step| {
@@ -168,17 +181,31 @@ pub(super) fn handle<E: InteractiveElement>(
             let Some(scene) = engine.scene_in_view().cloned() else {
                 return;
             };
-            let gesture = engine.gesture(cx);
-            let question = MoveThings {
-                things: engine.selected(&scene).to_vec(),
-                scene,
-                by,
-                space: engine.tools().space,
-                author: SceneAuthor::Person,
-                gesture: Some(gesture),
-            };
-            let scenes = engine.scenes().clone();
-            scenes.update(cx, |scenes, cx| scenes.change(question, cx));
+            let (gesture, space) = (engine.gesture(cx), engine.tools().space);
+            let (own, needs) = (cx.entity(), Needs::Choice(scene.clone()));
+            // The engine is busy until then.
+            cx.defer(move |cx| {
+                in_order(&own.clone(), needs, cx, move |cx| {
+                    let engine = own.read(cx);
+                    let things = engine.selected(&scene).to_vec();
+                    if things.is_empty() {
+                        return;
+                    }
+                    if let Some(why) = why_still(engine, &scene) {
+                        return refuse(&own, why, cx);
+                    }
+                    let question = MoveThings {
+                        things,
+                        scene,
+                        by,
+                        space,
+                        author: SceneAuthor::Person,
+                        gesture: Some(gesture),
+                    };
+                    let scenes = engine.scenes().clone();
+                    scenes.update(cx, |scenes, cx| scenes.change(question, cx));
+                });
+            });
         })
     })
 }

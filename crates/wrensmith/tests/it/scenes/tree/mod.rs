@@ -3,11 +3,15 @@
 
 //! The panel with the things of a scene (SCN-4).
 
+mod hidden;
+mod keys;
+
 use std::fmt::Write as _;
 use std::time::Instant;
 
 use gpui_kit::{Pixels, Point};
 
+use super::tools::can_undo;
 use super::*;
 use crate::menus::unhandled;
 
@@ -29,6 +33,15 @@ fn open(text: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
 }
 
 fn open_as(scene: &str, text: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
+    let (desk, _, window) = open_with_its_file(scene, text, cx);
+    (desk, window)
+}
+
+fn open_with_its_file(
+    scene: &str,
+    text: &str,
+    cx: &mut TestAppContext,
+) -> (Desk, PathBuf, AnyWindowHandle) {
     let (desk, folder) = prepare(&["other.bsn"]);
     write(&folder.join("assets").join(scene), text).unwrap();
     start(&desk, cx);
@@ -37,7 +50,7 @@ fn open_as(scene: &str, text: &str, cx: &mut TestAppContext) -> (Desk, AnyWindow
     choose(scene, window, cx);
     wait_for("the picture", cx, draws(scene));
     wait_for("the tree", cx, |window| !rows(window).is_empty());
-    (desk, window)
+    (desk, folder.join("assets").join(scene), window)
 }
 
 /// Returns the rows as a person reads them. A chosen one has a star.
@@ -183,7 +196,7 @@ fn closing_asks_about_what_a_person_still_drags(cx: &mut TestAppContext) {
     press(window, "w", cx);
     wait_for("move", cx, super::tools::is_chosen("move"));
     super::tools::begin_a_drag(window, cx);
-    wait_for("the drag", cx, super::tools::can_undo);
+    wait_for("the drag", cx, can_undo);
     act(window, "panel::CloseTab", cx);
     wait_id("unsaved-question", cx);
 }
@@ -391,13 +404,17 @@ fn the_keys_for_the_chosen_things_count_in_the_view_too(cx: &mut TestAppContext)
     wait_rows("island.bsn Sun PointLight", cx);
 }
 
-/// The engine answers the choice of the tree only after the click, and the click counts.
-#[gpui_kit::test]
-fn a_click_in_the_view_counts_after_a_choice_in_the_tree(cx: &mut TestAppContext) {
-    let (_desk, window) = open_as("island-gap.bsn", TEXT, cx);
+fn can_redo(window: &Window) -> bool {
+    let redo = window.find_all("bar-redo");
+    redo.iter().any(|it| it.disabled() != Some(true))
+}
+
+/// Chooses the sun, then clicks on the house in the view, and presses a key before the engine said what that chose.
+fn quick(key: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     click_row("Sun", Modifiers::default(), window, cx);
+    wait_for("the sun", cx, |window| rows(window).contains("*Sun"));
     click("view", cx);
-    wait_rows("island-gap.bsn *House Sun PointLight", cx);
+    press(window, key, cx);
 }
 
 #[gpui_kit::test]
@@ -566,7 +583,16 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     person.simulate_mouse_down(at, MouseButton::Right, none);
     person.simulate_mouse_up(at, MouseButton::Right, none);
     wait_rows("island.bsn House *Sun PointLight", cx);
-    let wanted = ["Cut", "Copy", "Paste", "Duplicate", "Rename", "Delete"];
+    let wanted = [
+        "Cut",
+        "Copy",
+        "Paste",
+        "Duplicate",
+        "Hide or show",
+        "Lock or unlock",
+        "Rename",
+        "Delete",
+    ];
     let items = wait_for("the menu", cx, |window| {
         let items = window.find_all_by_role(Role::MenuItem);
         // The names in the menu bar of the window have the same role.
@@ -581,7 +607,7 @@ fn a_right_click_chooses_the_thing_for_its_menu(cx: &mut TestAppContext) {
     wait_rows("island.bsn House *PointLight", cx);
     // The keyboard opens the same menu.
     press(window, "shift-f10", cx);
-    for _ in 0..5 {
+    for _ in 0..7 {
         press(window, "down", cx);
     }
     press(window, "enter", cx);

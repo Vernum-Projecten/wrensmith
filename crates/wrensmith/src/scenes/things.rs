@@ -19,10 +19,11 @@ use wrensmith_link::message::{
 
 use super::commands::is_in_text;
 use super::open::{OpenScenes, Opened};
-use super::{reasons, view};
-use crate::engine::Engine;
+use super::{hidden, reasons, view};
+use crate::engine::{Apart, Engine, Needs, in_order_with, refuse};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
+use crate::messages::{self as corner, Topic};
 use crate::panels::documents::Open;
 use crate::project::Project;
 use crate::scene_tree;
@@ -38,6 +39,10 @@ actions!(
         Delete,
         /// Goes to the field that finds a thing by its name.
         FindThing,
+        /// Hides the selected things while a person works, or shows them again.
+        HideOrShow,
+        /// Lets the mouse go past the selected things in the 3D view, or not any more.
+        LockOrUnlock,
         /// The same as Rename, without a key beside it in the menu of a Mac.
         RenameFromMenu,
         /// The same as Delete, without a key beside it in the menu of a Mac.
@@ -53,6 +58,8 @@ pub(crate) fn add_items(menus: &mut Menus) {
         menus.shortcut("mod-d", Box::new(Duplicate), part);
         menus.shortcut("mod-f", Box::new(FindThing), part);
         menus.shortcut("f2", Box::new(Rename), part);
+        menus.shortcut("h", Box::new(HideOrShow), part);
+        menus.shortcut("l", Box::new(LockOrUnlock), part);
         menus.shortcut("delete", Box::new(Delete), part);
         // The large key of a Mac is this one.
         menus.shortcut("backspace", Box::new(Delete), part);
@@ -61,6 +68,16 @@ pub(crate) fn add_items(menus: &mut Menus) {
         Place(MenuName::Edit, 45, 5),
         Text::new("things.find"),
         FindThing,
+    );
+    menus.command(
+        Place(MenuName::Edit, 45, 50),
+        Text::new("things.hide_or_show"),
+        HideOrShow,
+    );
+    menus.command(
+        Place(MenuName::Edit, 45, 60),
+        Text::new("things.lock_or_unlock"),
+        LockOrUnlock,
     );
     let place = |order| Place(MenuName::Edit, 25, order);
     menus.item(place(10), Text::new("things.duplicate"), Duplicate);
@@ -81,7 +98,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
 
 /// Says why one of the commands can do nothing now.
 pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
-    let all: [&dyn Action; 3] = [&Duplicate, &Rename, &Delete];
+    let all: [&dyn Action; 5] = [&Duplicate, &Rename, &Delete, &HideOrShow, &LockOrUnlock];
     let is_ours = all.iter().any(|own| own.partial_eq(action));
     if action.partial_eq(&FindThing) {
         return Some(Text::new("scene_tree.no_scene"));
@@ -112,9 +129,46 @@ impl Selected {
         })
     }
 
+    /// Whether the commands for things can do something, or a click that has no answer yet can choose one.
+    fn can_have_things(&self, cx: &App) -> bool {
+        !self.things.is_empty() || self.engine.read(cx).can_be_chosen(&self.scene)
+    }
+
+    /// Returns a command for what is chosen when its turn comes.
+    fn hears(
+        &self,
+        needs: fn(PathInProject) -> Needs,
+        does: fn(Self, &mut Window, &mut App),
+    ) -> impl Fn(&mut Window, &mut App) + Clone + 'static {
+        let selected = self.clone();
+        move |window, cx| {
+            if is_in_text(window) {
+                return;
+            }
+            let mut selected = selected.clone();
+            let needs = needs(selected.scene.clone());
+            let is_for_things = matches!(needs, Needs::Choice(_));
+            in_order_with(
+                &selected.engine.clone(),
+                needs,
+                window,
+                cx,
+                move |window, cx| {
+                    let engine = selected.engine.read(cx);
+                    selected.things = engine.selected(&selected.scene).to_vec();
+                    if !is_for_things || !selected.things.is_empty() {
+                        does(selected, window, cx);
+                    }
+                },
+            );
+        }
+    }
+
     /// Changes the scene as one step of undo, and selects what is new in it.
-    fn change(self, name: Option<&str>, edit: SceneEdit, cx: &App) {
-        let leaves_something = !matches!(edit, SceneEdit::Remove { .. });
+    fn change(self, name: Option<&str>, edit: SceneEdit, cx: &mut App) {
+        let removes = matches!(edit, SceneEdit::Remove { .. });
+        let engine = self.engine.read(cx);
+        let takes_hidden = removes && engine.has_hidden_inside(&self.scene, &self.things);
         let command = SceneCommand {
             name: name.map(message::Text::shortened),
             author: SceneAuthor::Person,
@@ -125,20 +179,40 @@ impl Selected {
         let Some(changed) = self.scenes.read(cx).ask(EditScene { scene, command }) else {
             return;
         };
+        // The next key is for what this leaves chosen.
+        let until = self.engine.update(cx, |engine, _| engine.hold_the_row());
         cx.spawn(async move |cx| {
             let changed = changed.answer().await;
             cx.update(|cx| match changed {
-                Ok(mut edited) => self.engine.update(cx, |engine, cx| {
-                    edited.things.retain(|_| leaves_something);
-                    engine.select(&self.scene, edited.things, cx);
-                }),
+                Ok(mut edited) => {
+                    edited.things.retain(|_| !removes);
+                    self.engine.update(cx, |engine, cx| {
+                        engine.select(&self.scene, edited.things, cx);
+                    });
+                    corner::withdraw(Topic::NotChanged, cx);
+                    if let Some(step) = edited.step.filter(|_| takes_hidden) {
+                        hidden::say_gone(self.scenes, self.scene, step, cx);
+                    }
+                }
                 Err(error) => reasons::tell_not_changed(&error, cx),
             });
+            drop(until);
         })
         .detach();
     }
 
-    fn copy(self, is_cut: bool, cx: &App) {
+    fn turn(self, how: Apart, cx: &mut App) {
+        self.engine.update(cx, |engine, cx| {
+            engine.turn_apart(&self.scene, self.things, how, cx);
+        });
+    }
+
+    /// Whether the person has to show something first.
+    fn is_hidden(&self, window: &Window, cx: &mut App) -> bool {
+        hidden::has_to_show_first(&self.engine, &self.scene, window, cx)
+    }
+
+    fn copy(self, is_cut: bool, cx: &mut App) {
         let question = CopyThings {
             scene: self.scene.clone(),
             things: self.things.clone(),
@@ -146,6 +220,12 @@ impl Selected {
         let Some(copied) = self.scenes.read(cx).ask(question) else {
             return;
         };
+        let until = self.engine.update(cx, |engine, _| engine.hold_the_row());
+        if is_cut {
+            // Right behind the copy, so that undo never comes between them.
+            let things = self.things.clone();
+            self.change(Some("cut"), SceneEdit::Remove { things }, cx);
+        }
         cx.spawn(async move |cx| {
             let copied = copied.answer().await;
             cx.update(|cx| match copied {
@@ -154,19 +234,16 @@ impl Selected {
                     let text = copied.text.as_str().to_owned();
                     let item = ClipboardItem::new_string_with_metadata(text, THINGS.into());
                     cx.write_to_clipboard(item);
-                    if is_cut {
-                        let things = self.things.clone();
-                        self.change(Some("cut"), SceneEdit::Remove { things }, cx);
-                    }
                 }
                 Err(error) => reasons::tell_not_changed(&error, cx),
             });
+            drop(until);
         })
         .detach();
     }
 
     /// Puts what was copied behind the thing that was selected last, or at the end of the scene.
-    fn paste(self, cx: &App) {
+    fn paste(self, cx: &mut App) {
         let Some(things) = copied_things(cx) else {
             return;
         };
@@ -195,18 +272,21 @@ pub(crate) fn handle_clipboard<E: InteractiveElement + FluentBuilder>(
     let Some(selected) = Selected::of(project, cx) else {
         return element;
     };
-    let has_things = !selected.things.is_empty();
-    let on = |does: fn(Selected, &App)| {
-        let selected = selected.clone();
-        move |window: &Window, cx: &mut App| {
-            if !is_in_text(window) {
-                does(selected.clone(), cx);
+    let has_things = selected.can_have_things(cx);
+    let paste = selected.hears(
+        |_| Needs::TheText,
+        |it, window, cx| {
+            if !it.is_hidden(window, cx) {
+                it.paste(cx);
             }
+        },
+    );
+    let copy = selected.hears(Needs::Choice, |it, _, cx| it.copy(false, cx));
+    let cut = selected.hears(Needs::Choice, |it, window, cx| {
+        if !it.is_hidden(window, cx) {
+            it.copy(true, cx);
         }
-    };
-    let paste = on(Selected::paste);
-    let copy = on(|it, cx| it.copy(false, cx));
-    let cut = on(|it, cx| it.copy(true, cx));
+    });
     element
         .on_action(move |_: &Paste, window, cx| paste(window, cx))
         .when(has_things, |element| {
@@ -225,32 +305,47 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
     let Some(selected) = Selected::of(project, cx) else {
         return element;
     };
-    let has_things = !selected.things.is_empty();
-    let on = |does: fn(Selected, &mut Window, &mut App)| {
-        let selected = selected.clone();
-        move |window: &mut Window, cx: &mut App| {
-            if !is_in_text(window) {
-                does(selected.clone(), window, cx);
-            }
+    let has_things = selected.can_have_things(cx);
+    let on = |does| selected.hears(Needs::Choice, does);
+    let find = selected.hears(
+        |_| Needs::TheOneBefore,
+        |it, window, cx| {
+            ask_the_tree(Wants::ToFind, it.engine, window, cx);
+        },
+    );
+    let duplicate = on(|it, window, cx| {
+        if it.is_hidden(window, cx) {
+            return;
         }
-    };
-    let find = on(|it, window, cx| ask_the_tree(Wants::ToFind, it.engine, window, cx));
-    let duplicate = on(|it, _, cx| {
         let things = it.things.clone();
         it.change(None, SceneEdit::Duplicate { things }, cx);
     });
-    let delete = on(|it, _, cx| {
+    let delete = on(|it, window, cx| {
+        if it.is_hidden(window, cx) {
+            return;
+        }
         let things = it.things.clone();
         it.change(None, SceneEdit::Remove { things }, cx);
     });
     let delete_too = delete.clone();
-    let rename = on(|it, window, cx| ask_the_tree(Wants::ToRename, it.engine, window, cx));
+    let hide = on(|it, _, cx| it.turn(Apart::Hidden, cx));
+    let lock = on(|it, _, cx| it.turn(Apart::Locked, cx));
+    let rename = on(|it, window, cx| {
+        if it.engine.read(cx).scene_in_view() == Some(&it.scene) {
+            ask_the_tree(Wants::ToRename, it.engine, window, cx);
+        } else {
+            // Another tab came, and the tree has its things.
+            refuse(&it.engine, reasons::CLICK_UNCLEAR, cx);
+        }
+    });
     let rename_too = rename.clone();
     element
         .on_action(move |_: &FindThing, window, cx| find(window, cx))
         .when(has_things, |element| {
             element
                 .on_action(move |_: &Duplicate, window, cx| duplicate(window, cx))
+                .on_action(move |_: &HideOrShow, window, cx| hide(window, cx))
+                .on_action(move |_: &LockOrUnlock, window, cx| lock(window, cx))
                 .on_action(move |_: &Delete, window, cx| delete(window, cx))
                 .on_action(move |_: &DeleteFromMenu, window, cx| delete_too(window, cx))
                 .on_action(move |_: &Rename, window, cx| rename(window, cx))
