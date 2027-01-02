@@ -1207,6 +1207,7 @@ reason:
   picture_too_large: "This picture needs more than %{value} MB, so the 3D view leaves it out."
   picture_too_long: "A side of this picture is longer than %{value} pixels, which is the most that the graphics card takes."
   picture_of_wrong_shape: "This picture has another form than %{value} needs."
+  picture_without_six_sides: "%{value} needs a picture with the six sides of a cube, such as a KTX2 file that was made as a cube map. This one does not have them, and a game would stop with it."
   file_takes_long: "This file takes longer than %{value} seconds. The rest of the scene is there already."
   file_never_ends: "The 3D view could not stop reading %{value}, so it stopped."
   world_of_bevy: "This file is a world of Bevy, which the 3D view does not show."

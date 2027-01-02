@@ -79,7 +79,7 @@ pub(crate) fn note(reason: &Reason) -> SharedString {
 /// Says a reason in plain words. A newer engine can have one that this app does not know, and then
 /// its own words stand here.
 pub(crate) fn words(reason: Option<&Reason>, english: &message::Text) -> String {
-    let known = reason.and_then(|reason| Some((reason, sentence(reason.code)?)));
+    let known = reason.and_then(|reason| Some((reason, sentence_of(reason)?)));
     let Some((reason, sentence)) = known else {
         return shown(english);
     };
@@ -106,6 +106,16 @@ pub(crate) fn words(reason: Option<&Reason>, english: &message::Text) -> String 
 
 fn shown(text: &message::Text) -> String {
     Foreign::from(text.as_str().to_owned()).to_string()
+}
+
+fn sentence_of(reason: &Reason) -> Option<Text> {
+    let needs = reason.values.get(1).map(message::Text::as_str);
+    match (reason.code, needs) {
+        (ReasonCode::PictureOfWrongShape, Some("cube")) => {
+            Some(Text::new("reason.picture_without_six_sides"))
+        }
+        (code, _) => sentence(code),
+    }
 }
 
 fn sentence(code: ReasonCode) -> Option<Text> {
@@ -188,6 +198,14 @@ mod tests {
 
     use super::{path_outside, words};
     use crate::engine::Problem;
+
+    #[test]
+    fn a_picture_that_does_not_fit_says_which_one_does() {
+        let reason = Reason::new(ReasonCode::PictureOfWrongShape).with("EnvironmentMapLight");
+        let needs = |shape: &str| words(Some(&reason.clone().with(shape)), &Text::shortened(""));
+        assert!(needs("cube").contains("the six sides of a cube"));
+        assert!(!needs("flat").contains("six sides"));
+    }
 
     #[test]
     fn a_file_without_a_place_in_the_project_has_its_path() {

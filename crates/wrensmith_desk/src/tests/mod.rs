@@ -12,6 +12,7 @@ mod folder;
 mod gestures;
 mod inside;
 mod reading;
+mod sky;
 mod turns;
 mod view;
 

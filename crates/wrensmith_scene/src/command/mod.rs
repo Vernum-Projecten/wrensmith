@@ -3,6 +3,7 @@
 
 //! What an editor does to a scene. Every edit is one of these, whoever makes it.
 
+mod pictures;
 mod run;
 
 use std::collections::BTreeSet;
