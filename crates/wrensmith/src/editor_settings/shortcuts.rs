@@ -13,7 +13,7 @@ use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, StyledExt, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Div, Entity, Focusable, InteractiveElement, IntoElement,
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
@@ -464,8 +464,7 @@ impl Render for Question {
         let hint = self.hint(cx);
         let muted = cx.theme().muted_foreground;
         let mark = hint.is_warning.then(|| {
-            Icon::new(IconName::TriangleAlert)
-                .small()
+            beside_words(IconName::TriangleAlert)
                 .flex_shrink_0()
                 .text_color(cx.theme().warning)
         });
