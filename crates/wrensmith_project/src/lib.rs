@@ -13,6 +13,7 @@
 //!
 //! What a project says comes as [`Foreign`], so a screen cannot show it with signs that mislead.
 
+pub mod assets;
 pub mod bevy;
 pub mod colours;
 pub mod create;

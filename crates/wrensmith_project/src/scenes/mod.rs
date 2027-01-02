@@ -10,7 +10,7 @@ mod file;
 mod kinds;
 
 use std::collections::BTreeSet;
-use std::fs;
+use std::fs::{self, DirEntry};
 use std::io::{self, ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -20,7 +20,7 @@ use crate::look::read::is_folder;
 use crate::{Access, SaveError, Saving, move_to_free_place, save_in_project};
 use wrensmith_place::{PathError, ProjectRoot};
 
-pub use file::{HiddenOrLocked, SceneFile, WayToThing};
+pub use file::{AssetsLook, AssetsView, HiddenOrLocked, SceneFile, WayToThing};
 #[cfg(test)]
 pub(crate) use kinds::features_for_files;
 pub use kinds::{
@@ -56,7 +56,7 @@ pub enum Stopped {
 }
 
 impl Stopped {
-    fn of(budget: &Budget<'_>) -> Option<Self> {
+    pub(crate) fn of(budget: &Budget<'_>) -> Option<Self> {
         if budget.is_late() {
             Some(Self::TookTooLong)
         } else {
@@ -100,17 +100,44 @@ pub fn find_while(game: &ProjectRoot, time: Duration, goes_on: &dyn Fn() -> bool
 /// not be read.
 fn walk(game: &ProjectRoot, budget: &Budget<'_>, mut take: impl FnMut(PathBuf)) -> bool {
     let mut incomplete = false;
+    walk_all(game, budget, |met| match met {
+        Met::File(path, _) => take(path),
+        Met::Folder(..) | Met::Link(_) | Met::NotFinished(_) => {}
+        Met::NotRead(_) | Met::Nameless => incomplete = true,
+    });
+    incomplete
+}
+
+/// What a walk through the folder `assets` comes to. The paths are seen from the folder of the game.
+pub(crate) enum Met<'a> {
+    Folder(PathBuf, &'a DirEntry),
+    File(PathBuf, &'a DirEntry),
+    /// A folder that the system does not open, or that is outside the project.
+    NotRead(PathBuf),
+    /// A link to a folder that the walk was in already.
+    Link(PathBuf),
+    /// Something that the system does not name.
+    Nameless,
+    /// The walk ended before it had everything in this folder.
+    NotFinished(PathBuf),
+}
+
+/// Goes through the folder `assets` until the budget ends, and through each folder once. Links come last, so that a
+/// folder is found at its own place.
+pub(crate) fn walk_all(game: &ProjectRoot, budget: &Budget<'_>, mut take: impl FnMut(Met<'_>)) {
     let mut seen = BTreeSet::new();
-    let mut waiting = vec![PathBuf::from(ASSETS)];
-    while let Some(folder) = waiting.pop() {
+    let (mut waiting, mut links) = (vec![PathBuf::from(ASSETS)], Vec::new());
+    while let Some(folder) = waiting.pop().or_else(|| links.pop()) {
         if !budget.step() {
+            waiting.push(folder);
             break;
         }
         let Ok(place) = game.resolve(&folder) else {
-            incomplete = true;
+            take(Met::NotRead(folder));
             continue;
         };
         if !seen.insert(place.absolute().to_owned()) {
+            take(Met::Link(folder));
             continue;
         }
         let entries = match place.absolute().read_dir() {
@@ -118,13 +145,13 @@ fn walk(game: &ProjectRoot, budget: &Budget<'_>, mut take: impl FnMut(PathBuf)) 
             // A new game has no such folder.
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
             Err(_no_access) => {
-                incomplete = true;
+                take(Met::NotRead(folder));
                 continue;
             }
         };
         for entry in entries.take_while(|_| budget.step()) {
             let Ok(entry) = entry else {
-                incomplete = true;
+                take(Met::Nameless);
                 continue;
             };
             let name = entry.file_name();
@@ -133,13 +160,20 @@ fn walk(game: &ProjectRoot, budget: &Budget<'_>, mut take: impl FnMut(PathBuf)) 
             }
             let path = folder.join(name);
             if is_folder(game, &entry) {
-                waiting.push(path);
+                let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+                if is_link { &mut links } else { &mut waiting }.push(path.clone());
+                take(Met::Folder(path, &entry));
             } else {
-                take(path);
+                take(Met::File(path, &entry));
             }
         }
+        if budget.is_spent() {
+            waiting.push(folder);
+        }
     }
-    incomplete
+    for folder in waiting.into_iter().chain(links) {
+        take(Met::NotFinished(folder));
+    }
 }
 
 /// Writes a scene at a place where no file is, seen from the folder of the game. Nothing is written when one is there,

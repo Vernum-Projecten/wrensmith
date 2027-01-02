@@ -337,7 +337,7 @@ fn select_things(
     choose("valued.bsn", window, cx);
     wait_for("the picture", cx, draws("valued.bsn"));
     let first = |window: &Window| {
-        let rows = window.find_all_by_role(Role::TreeItem);
+        let rows = rows_of_the_scene(window);
         let row = rows.iter().find(|row| row.label() == Some("Post"));
         row.map(|row| row.bounds().center())
     };
@@ -348,7 +348,7 @@ fn select_things(
         press(window, "shift-down", cx);
     }
     wait_for("the selection", cx, move |window| {
-        let rows = window.find_all_by_role(Role::TreeItem);
+        let rows = rows_of_the_scene(window);
         rows.iter()
             .filter(|row| row.selected() == Some(true))
             .count()
@@ -444,7 +444,7 @@ fn a_busy_view_holds_up_no_component(cx: &mut TestAppContext) {
 }
 
 fn has_row(name: &str, window: &Window) -> bool {
-    let rows = window.find_all_by_role(Role::TreeItem);
+    let rows = rows_of_the_scene(window);
     rows.iter().any(|row| row.label() == Some(name))
 }
 

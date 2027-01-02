@@ -737,7 +737,7 @@ fn everything_over_the_smallest_view_can_be_reached(cx: &mut TestAppContext) {
         size_text(percent, &desk, window, cx);
         if has_bottom {
             act(window, "panel::ToggleBottom", cx);
-            wait_words("There are no problems.", cx);
+            wait_id("asset-view", cx);
         }
         let all = [
             "select",

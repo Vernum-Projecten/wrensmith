@@ -42,7 +42,7 @@ pub(crate) enum Missing {
 /// that a slow disk does not find everything in one look and only a part in the next.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Patience {
-    pub(super) first: Duration,
+    pub(crate) first: Duration,
     /// How many looks took too long.
     looks: u32,
 }

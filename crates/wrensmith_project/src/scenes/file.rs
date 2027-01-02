@@ -17,6 +17,10 @@ const LEFT_CLOSED: &str = "left_closed";
 const VIEWS: &str = "views";
 const HIDDEN: &str = "hidden";
 const LOCKED: &str = "locked";
+const ASSETS: &str = "assets";
+const FOLDER_IN_ASSETS: &str = "shows";
+const OPEN: &str = "open";
+const LOOK: &str = "look";
 
 /// The scenes of this many games are remembered.
 const MOST: usize = 200;
@@ -33,8 +37,48 @@ pub struct HiddenOrLocked {
     pub locked: Vec<WayToThing>,
 }
 
-/// The file `scenes.toml` in the data folder. It has the scenes that ended the 3D view, and that
-/// stay closed until the person opens them again. It also has what the person hid or locked in a scene.
+/// How a person left the panel with the files of a game.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AssetsView {
+    /// The folder that it shows, seen from `assets` and with `/` between the names. Empty for `assets` itself.
+    pub folder: String,
+    /// The folders whose row is open in the tree.
+    pub open: BTreeSet<String>,
+    /// How the files look.
+    pub look: AssetsLook,
+}
+
+/// How the files of a game look in their panel.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum AssetsLook {
+    /// A picture of each file with its name.
+    #[default]
+    Pictures,
+    /// A row for each file, with what the disk says of it.
+    List,
+}
+
+impl AssetsLook {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Pictures => "pictures",
+            Self::List => "list",
+        }
+    }
+
+    /// Takes the usual look for a name that this version does not know.
+    fn named(name: &str) -> Self {
+        let all = [Self::Pictures, Self::List];
+        let mut all = all.into_iter();
+        all.find(|look| look.name() == name).unwrap_or_default()
+    }
+}
+
+/// The file `scenes.toml` in the data folder.
+///
+/// It has the scenes that ended the 3D view, and that stay closed until the person opens them again. It also has what the person hid or locked in a scene, and how they
+/// left the panel with the files.
 ///
 /// Every call reads or writes it, so make them in a background task. One change waits for the
 /// other, also when another window or another app makes it.
@@ -85,6 +129,42 @@ impl SceneFile {
             (scene.to_owned(), things)
         });
         Ok(views.collect())
+    }
+
+    /// Returns how the person left the panel with the files of a game. Nothing when they never changed it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when there is a file and nothing in it can be used.
+    pub fn assets_view(&self, game: &Path) -> Result<Option<AssetsView>, ListError> {
+        let own = self.read(game)?;
+        let view = own.as_ref().and_then(|own| own.get(ASSETS)?.as_table());
+        Ok(view.map(|view| {
+            let open = view.get(OPEN).and_then(Item::as_array);
+            let open = open.into_iter().flatten().filter_map(Value::as_str);
+            let folder = view.get(FOLDER_IN_ASSETS).and_then(Item::as_str);
+            let look = view.get(LOOK).and_then(Item::as_str);
+            AssetsView {
+                folder: folder.unwrap_or_default().to_owned(),
+                open: open.map(ToOwned::to_owned).collect(),
+                look: look.map_or_default(AssetsLook::named),
+            }
+        }))
+    }
+
+    /// Keeps how the person left that panel.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file is from a newer version, or cannot be read or saved.
+    pub fn keep_assets_view(&self, game: &Path, view: &AssetsView) -> Result<Changed, ChangeError> {
+        self.change(game, &|own| {
+            let mut table = Table::new();
+            table.insert(FOLDER_IN_ASSETS, value(view.folder.as_str()));
+            table.insert(OPEN, value(view.open.iter().collect::<Array>()));
+            table.insert(LOOK, value(view.look.name()));
+            own.insert(ASSETS, Item::Table(table));
+        })
     }
 
     /// Returns the entry of a game.
@@ -152,7 +232,7 @@ impl SceneFile {
         })
     }
 
-    /// Changes the entry of a game, which is gone when it has nothing of a scene any more.
+    /// Changes the entry of a game, which is gone when nothing is in it any more.
     fn change(&self, game: &Path, change: &dyn Fn(&mut Table)) -> Result<Changed, ChangeError> {
         let Some(game) = name(game) else {
             return Ok(Changed::default());
@@ -172,7 +252,10 @@ impl SceneFile {
             // What a later version added to the entry stays.
             let mut own = own.into_iter().next().unwrap_or_default();
             change(&mut own);
-            if own.contains_key(LEFT_CLOSED) || own.contains_key(VIEWS) {
+            if [LEFT_CLOSED, VIEWS, ASSETS]
+                .iter()
+                .any(|key| own.contains_key(key))
+            {
                 own.insert("folder", value(game.as_str()));
                 kept.push(own);
             }

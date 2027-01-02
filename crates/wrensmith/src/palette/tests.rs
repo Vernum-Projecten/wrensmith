@@ -330,6 +330,7 @@ fn every_command_is_in_it_once_with_its_place_and_keys(cx: &mut TestAppContext) 
                     "SceneView && !Input",
                     "SceneTree && !Input",
                     "SceneList > Input",
+                    "Assets && !Input",
                 ];
                 let counts = |it: &&Shortcut| !parts.contains(&it.context());
                 let mut shortcuts = menus.shortcuts().iter().filter(counts);

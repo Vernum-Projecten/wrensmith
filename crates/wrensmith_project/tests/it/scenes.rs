@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use wrensmith_project::scenes::{HiddenOrLocked, SceneFile};
+use wrensmith_project::scenes::{AssetsLook, AssetsView, HiddenOrLocked, SceneFile};
 use wrensmith_project::{Build, Folders};
 
 use crate::Outcome;
@@ -55,5 +55,27 @@ fn what_is_hidden_or_locked_is_remembered_beside_the_closed_scenes() -> Outcome 
     file.keep_hidden_or_locked(herd, "assets/a.bsn", &none)?;
     let text = std::fs::read_to_string(folders.data().join("scenes.toml"))?;
     assert!(!text.contains("herd"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn the_panel_with_the_files_comes_back_as_it_was_left() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folders = Folders::inside(around.path(), Build::Release);
+    let (file, herd) = (SceneFile::new(&folders), Path::new("/games/herd"));
+    assert_eq!(file.assets_view(herd)?, None);
+    let view = AssetsView {
+        folder: "creatures/\"old\"".to_owned(),
+        open: [String::new(), "creatures".to_owned()].into(),
+        look: AssetsLook::List,
+    };
+    file.keep_assets_view(herd, &view)?;
+    assert_eq!(file.assets_view(herd)?, Some(view.clone()));
+    // A look that this version does not know is no reason to lose the rest.
+    let path = folders.data().join("scenes.toml");
+    let text = std::fs::read_to_string(&path)?;
+    std::fs::write(&path, text.replace("\"list\"", "\"cubes\""))?;
+    let look = AssetsLook::Pictures;
+    assert_eq!(file.assets_view(herd)?, Some(AssetsView { look, ..view }));
     Ok(())
 }

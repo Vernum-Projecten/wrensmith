@@ -17,6 +17,7 @@ fn a_graphics_card_that_does_not_open_is_tried_often_and_then_told(cx: &mut Test
     write(&desk.path("programs/ends"), &"card ".repeat(5)).unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
+    show_problems(window, cx);
     let clock = cx.executor().now();
     choose("island.bsn", window, cx);
     wait_words("The 3D view does not run", cx);
@@ -49,6 +50,7 @@ fn a_shader_that_is_always_refused_before_any_scene_is_told(cx: &mut TestAppCont
     write(&desk.path("programs/ends"), &"early ".repeat(5)).unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
+    show_problems(window, cx);
     choose("island.bsn", window, cx);
     wait_words("The 3D view does not run", cx);
     let words = "could not prepare a part of the 3D view";
@@ -67,6 +69,7 @@ fn a_scene_whose_shader_is_always_refused_stays_closed_and_the_others_open(
     write(&desk.path("programs/ends"), &"shader ".repeat(5)).unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
+    show_problems(window, cx);
     let clock = cx.executor().now();
     choose("island.bsn", window, cx);
     wait_words("This scene stays closed", cx);
@@ -94,6 +97,7 @@ fn a_driver_that_refuses_shaders_in_two_scenes_is_told_as_such(cx: &mut TestAppC
     write(&desk.path("programs/ends"), &"shader ".repeat(10)).unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
+    show_problems(window, cx);
     choose("island.bsn", window, cx);
     wait_words("This scene stays closed", cx);
     choose("good.bsn", window, cx);
@@ -129,6 +133,7 @@ fn a_problem_that_is_over_goes_and_can_come_again(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["fading.bsn"]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
+    show_problems(window, cx);
     choose("fading.bsn", window, cx);
     wait_words("Bevy 0.20 has a fault there", cx);
     wait_for("the picture", cx, draws("fading.bsn"));

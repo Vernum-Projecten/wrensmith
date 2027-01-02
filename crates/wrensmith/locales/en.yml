@@ -102,6 +102,7 @@ menu:
 # What a person can do with the panel that has the focus. The command palette shows these too.
 panel:
   scenes: "Scenes"
+  assets: "Assets"
   # The tab of a file with work that is not saved. The dot stands before its name.
   unsaved: "● %{name}"
   scene: "In this scene"
@@ -1564,6 +1565,145 @@ scene_file:
     look_there_windows: "Look in the Recycle Bin."
     no_trash: "It could not go to the Trash, so it is still there. The system said: %{reason}"
     no_trash_windows: "It could not go to the Recycle Bin, so it is still there. The system said: %{reason}"
+
+# The panel with the files of the game. What a look at them did not find stands at the window "Add something".
+assets:
+  looks: "Looking at the files…"
+  up: "Go to the folder around this one"
+  back: "Go to the folder from before"
+  forward: "Go on to the folder after it"
+  # These ways are in the command palette too, and there is none now.
+  why_not: "Click in the assets first. There may also be no folder in that direction."
+  at_the_top: "This is the folder with everything in it."
+  search: "Search in %{name}"
+  # A screen reader says it while somebody types.
+  found:
+    one: "%{count} match"
+    other: "%{count} matches"
+  kind:
+    # The name of the button for a screen reader, such as "Shows: Models".
+    says: "Shows: %{kind}"
+    all: "All types"
+    scenes: "Scenes"
+    models: "Models"
+    pictures: "Pictures"
+    sounds: "Sounds"
+    fonts: "Fonts"
+    others: "Other files"
+  order:
+    name: "Name"
+    kind: "Type"
+    size: "Size"
+    changed: "Last changed"
+  # The titles over the list.
+  title:
+    name: "Name"
+    kind: "Kind"
+    size: "Size"
+    changed: "Changed"
+  # What one file is, in the list.
+  is:
+    folder: "Folder"
+    link: "Link to a folder"
+    folder_with:
+      one: "Folder, %{count} file"
+      other: "Folder, %{count} files"
+    folder_more: "Folder, more than %{count} files"
+    folder_least: "Folder, at least %{count} files"
+    scene: "Scene"
+    model: "Model"
+    picture: "Picture"
+    sound: "Sound"
+    font: "Font"
+    blender: "Blender file"
+    unknown: "Other file"
+  # The files in a folder that the look did not finish.
+  more_than: "More than %{count}"
+  at_least: "At least %{count}"
+  # When a file changed, in the list. An older day stands there alone, such as "2 December".
+  changed:
+    now: "Just now"
+    minutes:
+      one: "%{count} minute ago"
+      other: "%{count} minutes ago"
+    today: "Today, %{time}"
+    yesterday: "Yesterday"
+  pictures: "Pictures"
+  list: "List"
+  # With which end the order begins.
+  ends:
+    a_to_z: "A to Z"
+    z_to_a: "Z to A"
+    largest: "Largest first"
+    smallest: "Smallest first"
+    newest: "Newest first"
+    oldest: "Oldest first"
+  # The menu with the looks and the order, and its headings. In a small panel it has the types too.
+  view: "View"
+  view_as: "Show as"
+  view_kinds: "Show"
+  view_order: "Sort by"
+  # Only a screen reader says these five.
+  files: "Files in this folder"
+  folder:
+    one: "%{name}, %{count} file"
+    other: "%{name}, %{count} files"
+  folder_more: "%{name}, more than %{count} files"
+  folder_least: "%{name}, at least %{count} files"
+  folder_closed: "%{name}, Wrensmith may not read it"
+  folder_link: "%{name}, a link to another folder"
+  count:
+    files:
+      one: "%{count} file"
+      other: "%{count} files"
+    folders:
+      one: "%{count} folder"
+      other: "%{count} folders"
+    both: "%{folders}, %{files}"
+    chosen: "%{all}, 1 chosen"
+  # Where the chosen file is used, at the bottom of the panel.
+  used:
+    in:
+      one: "%{name} is used in %{count} scene"
+      other: "%{name} is used in %{count} scenes"
+    at_least:
+      one: "%{name} is used in at least %{count} scene"
+      other: "%{name} is used in at least %{count} scenes"
+    nowhere: "No scene uses %{name}"
+    not_known: "Some scenes could not be read, so one of them can use %{name}"
+  open: "Open"
+  new_scene: "New scene here…"
+  search_here: "Search in this folder"
+  empty_folder: "Nothing is in this folder."
+  all_folders: "Search in all folders"
+  all_kinds: "Show all types"
+  # Nothing has these words in its name.
+  none_with:
+    any: "Nothing in %{folder} has “%{words}” in its name."
+    scene: "No scene in %{folder} has “%{words}” in its name."
+    model: "No model in %{folder} has “%{words}” in its name."
+    picture: "No picture in %{folder} has “%{words}” in its name."
+    sound: "No sound in %{folder} has “%{words}” in its name."
+    font: "No font in %{folder} has “%{words}” in its name."
+    unknown: "No other file in %{folder} has “%{words}” in its name."
+  none_of:
+    scenes: "There are no scenes in %{folder}."
+    models: "There are no models in %{folder}."
+    pictures: "There are no pictures in %{folder}."
+    sounds: "There are no sounds in %{folder}."
+    fonts: "There are no fonts in %{folder}."
+    others: "There are no other files in %{folder}."
+  not_trusted: "Wrensmith shows its files when you trust it. Look at what it can start, and then decide."
+  none:
+    title: "There are no files yet"
+    text: "Put models, pictures and sounds into the folder assets of the game, and they show here."
+  closed:
+    title: "Wrensmith may not read this folder."
+    text: "Check who may read it, and look again."
+  # The same folder stands in the panel at its own place too.
+  link:
+    title: "This is a link to another folder of the game."
+    text: "Its files show in that folder."
 
 # The window with what a person can put into a scene.
 add:

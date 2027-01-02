@@ -158,8 +158,13 @@ fn a_file_that_changed_is_not_written(cx: &mut TestAppContext) {
     click("see-library", cx);
     wait_id("change-line", cx);
     let other = format!("# mine\n{}", fs::read_to_string(&file).unwrap());
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    read(cx);
+    let at = center("change-line", window, cx);
+    // It changes at the moment of the click. With more time the question shows the new file by itself.
     fs::write(&file, &other).unwrap();
-    click("change-line", cx);
+    click_at(window, at, cx);
     wait_words(
         "Cargo.toml has changed since you saw it, so nothing was written. Look at the line again.",
         cx,

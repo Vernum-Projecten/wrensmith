@@ -88,9 +88,16 @@ pub(super) struct Form {
 }
 
 impl Form {
-    pub(super) fn open(project: Entity<Project>, known: Known, window: &mut Window, cx: &mut App) {
+    pub(super) fn open(
+        project: Entity<Project>,
+        known: Known,
+        folder: Option<String>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let beside = known.first.as_ref().or_else(|| known.taken.first());
-        let folder = beside.map_or(FOLDER, name::folder).to_owned();
+        let usual = || beside.map_or(FOLDER, name::folder).to_owned();
+        let folder = folder.unwrap_or_else(usual);
         let taken = known.taken;
         let name = name::free(&folder, NAME, &taken);
         let start = if known.is_flat {

@@ -275,7 +275,11 @@ impl Panel for Slot {
         let title = self.title_in_tabs()?;
         let is_filling = self.abilities.is_filling;
         // The middle has a button for this, as in the designs. The menu has it for every panel.
-        let has_fill = is_filling || self.abilities.side == Some(Side::Middle);
+        let tools = self.content.as_ref().and_then(|it| it.tools.as_ref());
+        let tools = tools.filter(|tools| (tools.is_needed)(cx));
+        let tools = tools.map(|tools| tools.view.clone());
+        let is_in_the_middle = self.abilities.side == Some(Side::Middle);
+        let has_fill = is_filling || is_in_the_middle || tools.is_some();
         let workspace = self.workspace.clone();
         let fill = has_fill.then(|| {
             let text = Text::new("panel.fill_window");
@@ -309,6 +313,7 @@ impl Panel for Slot {
             h_flex()
                 .flex_row_dir(cx)
                 .gap_1()
+                .children(tools)
                 .children(fill.map(look))
                 .children(hide.map(look)),
         )

@@ -6,6 +6,7 @@
 mod about;
 mod already_open;
 mod app;
+mod assets;
 pub mod bars;
 mod bevy_names;
 mod computer;

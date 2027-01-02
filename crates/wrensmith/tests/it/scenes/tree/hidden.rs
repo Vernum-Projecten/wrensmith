@@ -45,7 +45,7 @@ fn what_is_hidden_or_locked_is_so_again_after_a_restart(cx: &mut TestAppContext)
     press(window, "right", cx);
     // What is inside is hidden along with it, and the eye stays where a click shows it all again.
     let says = |window: &Window, says: &str| {
-        let rows = window.find_all_by_role(Role::TreeItem);
+        let rows = rows_of_the_scene(window);
         rows.iter().any(|row| row.label() == Some(says))
     };
     wait_for("what is in it", cx, |window| says(window, "Window, hidden"));

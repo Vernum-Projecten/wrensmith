@@ -78,7 +78,7 @@ pub(crate) fn add_panels(cx: &mut App) {
 }
 
 /// Returns the name of the tab of a scene.
-fn tab(scene: &PathInProject) -> SharedString {
+pub(crate) fn tab(scene: &PathInProject) -> SharedString {
     documents::name(SCENE, scene.as_str())
 }
 

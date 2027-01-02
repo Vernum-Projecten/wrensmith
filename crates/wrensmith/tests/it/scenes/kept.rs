@@ -350,6 +350,7 @@ fn scenes_with_kept_work_stand_in_the_list_when_the_project_opens_again(cx: &mut
     let old = "old.bsn, Not saved yet. Perhaps from another project";
     wait_words(old, cx);
     choose(old, window, cx);
+    show_problems(window, cx);
     wait_words("so they may come from a project that was here before", cx);
     go_to("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));

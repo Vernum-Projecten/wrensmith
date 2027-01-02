@@ -110,8 +110,11 @@ const SCENE: &[&str] = &[
     "Put this light where I look",
 ];
 
-/// The commands that need a scene, from the menu View.
+/// The commands that need the assets or a scene, from the menu View.
 const VIEW: &[&str] = &[
+    "Go to the folder from before",
+    "Go on to the folder after it",
+    "Go to the folder around this one",
     "Look in perspective",
     "Look from the top",
     "Look from the bottom",
@@ -425,24 +428,32 @@ fn help_opens_the_page_about_the_first_scene(cx: &mut TestAppContext) {
 #[test]
 fn every_shortcut_of_a_part_stands_in_the_documentation() {
     let page = include_str!("../../../../docs/menus.md");
-    let written: BTreeSet<_> = page
-        .lines()
-        .skip_while(|line| *line != "## Keys of a part")
-        .skip(1)
-        .take_while(|line| !line.starts_with("## "))
-        .filter_map(|line| {
-            let mut cells = line.split('|').skip(1);
-            let name = |cell: &str| {
-                Some(
-                    cell.trim()
-                        .strip_prefix('`')?
-                        .strip_suffix('`')?
-                        .to_lowercase(),
-                )
-            };
-            Some((name(cells.next()?)?, name(cells.next()?)?))
-        })
-        .collect();
+    // A row without the name of a system counts for all three.
+    let written = |system| -> BTreeSet<(String, String)> {
+        let other = if system == OperatingSystem::Mac {
+            "On Windows and Linux:"
+        } else {
+            "On macOS:"
+        };
+        page.lines()
+            .skip_while(|line| *line != "## Keys of a part")
+            .skip(1)
+            .take_while(|line| !line.starts_with("## "))
+            .filter(|line| !line.contains(other))
+            .filter_map(|line| {
+                let mut cells = line.split('|').skip(1);
+                let name = |cell: &str| {
+                    Some(
+                        cell.trim()
+                            .strip_prefix('`')?
+                            .strip_suffix('`')?
+                            .to_lowercase(),
+                    )
+                };
+                Some((name(cells.next()?)?, name(cells.next()?)?))
+            })
+            .collect()
+    };
     for system in SYSTEMS {
         let menus = menus(system);
         let of_parts = menus.shortcuts().iter();
@@ -458,7 +469,7 @@ fn every_shortcut_of_a_part_stands_in_the_documentation() {
                 (shortcut.context().to_lowercase(), keys)
             })
             .collect();
-        assert_eq!(of_parts, written, "{system:?}");
+        assert_eq!(of_parts, written(system), "{system:?}");
     }
 }
 

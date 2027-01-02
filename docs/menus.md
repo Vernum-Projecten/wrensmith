@@ -170,6 +170,8 @@ shows them with their keys. They come with the first panel.
 | Find in this scene | `Mod+F` in the 3D view and the tree | SCN-12 |
 | Hide or show, lock or unlock what is selected | `H` and `L` in the 3D view and the tree | SCN-12 |
 | Move the chosen things up, down, in or out in the tree of the scene | `Alt` with the arrows | SCN-4, SCN-7 |
+| Go to the folder around this one, in the assets | macOS: `Command+Up`. Windows and Linux: `Alt+Up` | AST-1 |
+| Go to the folder from before, or on to the one after it, in the assets | macOS: `Command+[`, `Command+]`. Windows and Linux: `Alt+Left`, `Alt+Right` | AST-1 |
 
 ### In the terminal
 
@@ -351,6 +353,12 @@ same. The name is that of the key context in the code.
 | `SceneTree && !Input` | `alt-down` | Moves them behind the one below |
 | `SceneTree && !Input` | `alt-right` | Moves them into the one above |
 | `SceneTree && !Input` | `alt-left` | Moves them out of the thing that they are in |
+| `Assets && !Input` | `mod-up` | On macOS: goes to the folder around this one |
+| `Assets && !Input` | `mod-[` | On macOS: goes to the folder from before |
+| `Assets && !Input` | `mod-]` | On macOS: goes on to the folder after it |
+| `Assets && !Input` | `alt-up` | On Windows and Linux: goes to the folder around this one |
+| `Assets && !Input` | `alt-left` | On Windows and Linux: goes to the folder from before |
+| `Assets && !Input` | `alt-right` | On Windows and Linux: goes on to the folder after it |
 
 The arrow and page keys scroll long text beside the buttons of a message.
 
@@ -375,6 +383,6 @@ In the bars at the sides `Shift+F10` opens the menu of the system at the top of 
 | A place without a thing in the 3D view | Paste, Add something…, which puts it where you clicked. In the app. Play from here and Reset the view are planned |
 | The title of a component in the inspector | Remove. When it has to stay, a grey line says why |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
-| An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |
+| An asset | Open for a folder and a scene, New scene here, Search in this folder, Show the file. In the app. Place in the scene, Rename and Delete are planned |
 | A task | Show the proof, Accept, Go back, Stop |
 | The tab of a file | Fill the window with this panel, Move this panel to another side, Close tab, Close the others, Move to a second screen |

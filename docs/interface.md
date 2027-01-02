@@ -286,6 +286,31 @@ a key held down would delete a scene right behind it. Delete is also in the menu
 A scene with work from an earlier time has to open before its file can change, and one without a file has to be saved.
 None of this is a step of undo in a scene. You give the old name back, or put the file back from the trash.
 
+### The assets
+
+The panel "Assets" at the bottom shows every file below `assets`, and only once you trust the project. Before that nobody
+reads the folder. Hidden files stay out.
+
+- **Folders and files.** At the left is the tree of the folders, each with the number of files in it and below it. At the
+  right is the open folder, as pictures or as a list. A double click or Enter opens a folder here and a scene in its tab.
+  The path at the top goes back to each folder around it. The back and forward buttons of a mouse work, and so do the keys of the file manager:
+  `Cmd+Up`, `Cmd+[` and `Cmd+]`, or `Alt` with the arrows on Windows and Linux. Whoever goes up sees where they were.
+- **"View"** in the bar has pictures or the list, what the files are sorted by, and with which end they begin.
+- **The list** has Name, Kind, Size and Changed. A click on a title sorts by it, and the next click turns the order.
+- **Search** begins with a letter while the files have the focus. It looks in the open folder and everything below it, and
+  each match says its folder. Beside it you choose the type. When nothing is found, the panel offers
+  "Search in all folders" and "Show all types", each only when it helps.
+- **The line at the bottom** counts what is here. For the chosen file it says how many scenes use it. The app reads the
+  scenes only for that one file, as they are on the disk, and the line says when one could not be read.
+- **A look takes its time in the background,** every two seconds while the window is in front, so the files of other programs
+  come by themselves. When a look does not finish, a line over the bottom says so, and everything that was found can be used. The numbers
+  then say "More than" or "At least". Only where more time can help there is "Look again".
+- **With little room,** such as at 200% in the smallest window, the panel is a list without the tree. Its first row goes up
+  a folder. The search is a button beside the title, the types and orders are in "View", and a button lets the panel
+  fill the window.
+
+Each project remembers its open folders, the folder in front, and whether you want pictures or the list.
+
 The panel "In this scene" shows every thing of the scene in front as a tree, with the scene at the top and the number of its
 things. A thing without a name shows in grey what it is. What is chosen here is chosen in the 3D view too, and the other
 way round, and the tree opens itself so far that you see it. A click only chooses, and the arrow of a row opens it. `F2`,
