@@ -90,13 +90,15 @@ fn add_at(down: f32, window: AnyWindowHandle, cx: &mut TestAppContext) {
         })
         .unwrap();
     } else {
-        let item = look(window, cx, |window| {
+        // The engine says first what is under the pointer.
+        wait_for("the menu", cx, |window| {
             let items = window.find_all_by_role(Role::MenuItem);
-            let mut items = items.iter();
-            let add = items.find(|it| it.label() == Some("Add something…"));
-            add.map(|it| it.bounds().center())
+            items.iter().any(|it| it.label() == Some("Add something…"))
         });
-        click_at(window, item.flatten().unwrap(), cx);
+        let item = look(window, cx, |window| {
+            window.find_by_label("Add something…").bounds().center()
+        });
+        click_at(window, item.unwrap(), cx);
     }
     wait_id("add", cx);
 }
