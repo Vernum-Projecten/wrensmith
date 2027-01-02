@@ -230,6 +230,8 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::ViewTooBusy => Text::new("reason.view_too_busy"),
         ReasonCode::ShapeChanged => Text::new("reason.shape_changed"),
         ReasonCode::ListNeedsLibrary => Text::new("reason.list_needs_library"),
+        ReasonCode::RowChanged => Text::new("reason.row_changed"),
+        ReasonCode::ListMayNeedLibrary => Text::new("reason.list_may_need_library"),
         ReasonCode::GotTransform => Text::new("reason.got_transform"),
         ReasonCode::OthersCanMove => Text::new("reason.others_can_move"),
         ReasonCode::NotAGroup => Text::new("reason.not_a_group"),

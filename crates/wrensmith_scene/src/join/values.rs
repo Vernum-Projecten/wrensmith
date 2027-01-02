@@ -21,7 +21,7 @@ pub(super) struct Differs {
 }
 
 /// Returns a text without the space and the last commas that mean nothing. A comment counts.
-pub(super) fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let is_word = |letter: char| letter.is_alphanumeric() || letter == '_';
     let (mut plain, mut at) = (String::with_capacity(text.len()), 0);
     while let Some(found) = next_piece(text, at) {

@@ -29,7 +29,8 @@ use crate::document::{Document, Kind, ThingId, Tree, name_in, pointers_in};
 use crate::edit::{EditError, FieldPath};
 use crate::reload;
 use plan::Plan;
-use values::{Three, plain};
+use values::Three;
+pub(crate) use values::plain;
 use version::{Row, Version};
 
 /// What both had last, with the things of the open scene that were in it.

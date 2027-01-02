@@ -11,6 +11,7 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::dialog::DialogId;
 use gpui_kit::{AnyWindowHandle, App, Context, SharedString, Task};
 use semver::Version;
+use wrensmith_desk::ReadsLists;
 use wrensmith_project::loader::{Library, LoaderSource, TextChange, WriteProblem, library};
 
 use super::{Project, Stage, TakeLibraryBack, UpdateLibrary};
@@ -186,6 +187,18 @@ impl Known {
 }
 
 impl Project {
+    /// Keeps what was found, and tells the scenes what the game can read.
+    fn found_library(&mut self, found: Option<Library>, cx: &mut Context<Self>) {
+        let reads = match found.as_ref().and_then(Library::reads_lists) {
+            Some(true) => ReadsLists::Yes,
+            Some(false) => ReadsLists::No,
+            None => ReadsLists::Unknown,
+        };
+        self.library.found = found;
+        let scenes = self.engine.read(cx).scenes().clone();
+        scenes.update(cx, |scenes, _| scenes.game_reads_lists(reads));
+    }
+
     /// Looks at the line in `Cargo.toml` in the background, for a project that the person trusts.
     pub(crate) fn look_at_the_library(&mut self, cx: &mut Context<Self>) {
         if self.library.is_writing {
@@ -193,6 +206,7 @@ impl Project {
         }
         let (Some(project), Some(game)) = (self.trusted().cloned(), self.game.clone()) else {
             self.library = Known::default();
+            self.found_library(None, cx);
             return;
         };
         let disk = tools::disk(cx);
@@ -219,8 +233,8 @@ impl Project {
                     // Somebody else took the newer one out again.
                     known.given = None;
                 }
-                known.found = found;
                 known.refused = refused;
+                this.found_library(found, cx);
                 renew_menus(cx);
                 cx.notify();
             }));
@@ -308,7 +322,7 @@ impl Project {
                 this.library.is_writing = false;
                 match written {
                     Ok(()) => {
-                        this.library.found = Some(Library::Fits);
+                        this.found_library(Some(Library::Fits), cx);
                         done(this, cx);
                         this.build_with_another_library(cx);
                     }

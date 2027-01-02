@@ -5,6 +5,8 @@
 //!
 //! An agent can be of another version, and the scene is not. So each has its own.
 
+use std::collections::HashSet;
+
 use wrensmith_bsn::MistakeKind;
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{
@@ -27,8 +29,11 @@ pub(super) fn thing(number: ThingNumber) -> ThingId {
     ThingId::from_number(number.0)
 }
 
+/// Returns each thing once, because a command does its work for each that it gets.
 pub(super) fn things(numbers: &[ThingNumber]) -> Vec<ThingId> {
-    numbers.iter().copied().map(thing).collect()
+    let mut seen = HashSet::new();
+    let numbers = numbers.iter().filter(|number| seen.insert(**number));
+    numbers.copied().map(thing).collect()
 }
 
 pub(super) const fn number(thing: ThingId) -> ThingNumber {
@@ -169,11 +174,19 @@ fn rows(wanted: ListChange) -> Option<RowChange> {
             at: row(at),
             value: value.into_string(),
         },
-        ListChange::Move { from, to } => RowChange::Move {
+        ListChange::Move {
+            from,
+            to,
+            row: meant,
+        } => RowChange::Move {
             from: row(from),
             to: row(to),
+            row: meant.into_string(),
         },
-        ListChange::Remove { at } => RowChange::Remove { at: row(at) },
+        ListChange::Remove { at, row: meant } => RowChange::Remove {
+            at: row(at),
+            row: meant.into_string(),
+        },
         _ => return None,
     })
 }
@@ -259,7 +272,9 @@ fn explain(error: &EditError) -> Trouble {
         }
         EditError::WrongStep(steps) => plain(ReasonCode::NoSuchValue).with(&steps.to_string()),
         EditError::NotAList => plain(ReasonCode::NoSuchValue).with("0"),
-        EditError::NoRow(row) => plain(ReasonCode::NoSuchValue).with(&row.to_string()),
+        EditError::NoRow(row) | EditError::OtherRow(row) => {
+            plain(ReasonCode::RowChanged).with(&row.to_string())
+        }
         EditError::NotTheLast => plain(ReasonCode::NotTheLast),
         EditError::IntoItself => plain(ReasonCode::IntoItself),
         EditError::Nothing => plain(ReasonCode::NothingNamed),

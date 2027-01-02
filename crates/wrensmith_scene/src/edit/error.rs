@@ -60,6 +60,9 @@ pub enum EditError {
     /// The list has no row with this number, counted from 0.
     #[error("the list has no row {0}")]
     NoRow(usize),
+    /// The row with this number is not the one that was meant, because the list changed since.
+    #[error("row {0} of the list is another one now")]
+    OtherRow(usize),
     /// A thing would be inside itself.
     #[error("a thing cannot move into itself")]
     IntoItself,

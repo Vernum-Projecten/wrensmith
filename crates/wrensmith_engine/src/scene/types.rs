@@ -65,19 +65,26 @@ impl Types for KnownTypes<'_> {
         let mut maker = Maker::new(&registry, &files, &nobody);
         let mut component = maker.component(kind, &found, start)?;
         let (way, inside) = missing.field.steps().split_at_checked(missing.outer)?;
-        let outer = follow(&mut *component, way)?;
+        // A row that did not fit is not there, and the ones behind it have other numbers than in the file.
+        let has_all_rows = maker.misfits.is_empty();
+        let outer = follow(&mut *component, way, has_all_rows)?;
         if let Some(value) = &missing.value {
             maker.misfits.clear();
             let value = read_value(value, Limits::default()).ok()?;
-            maker.write_value(follow(outer, inside)?, &value).ok()?;
+            maker
+                .write_value(follow(outer, inside, has_all_rows)?, &value)
+                .ok()?;
             if !maker.misfits.is_empty() {
                 return None;
             }
         }
         let text = write_around(&registry, &files, outer, inside)?;
-        // A game with an older library would leave out all that stands around a list. So the app has to offer the newer
-        // one first (#443), and then look whether a scene inside this one left a row out.
-        (!text.contains(LIST)).then_some(text)
+        // A file says all rows or none. So a list of another scene is only written when that scene left no row out.
+        let is_whole = !text.contains(LIST)
+            || (missing.thing.zip(self.scene)).is_none_or(|(thing, (world, _))| {
+                shown::start_is_whole(world, (&registry, &files), thing, kind)
+            });
+        is_whole.then_some(text)
     }
 }
 
@@ -104,6 +111,7 @@ fn write_around(
 fn follow<'v>(
     mut value: &'v mut dyn PartialReflect,
     way: &[Step],
+    has_all_rows: bool,
 ) -> Option<&'v mut dyn PartialReflect> {
     for step in way {
         value = match (value.reflect_mut(), step) {
@@ -111,6 +119,8 @@ fn follow<'v>(
             (ReflectMut::Enum(value), Step::Name(name)) => value.field_mut(name)?,
             (ReflectMut::TupleStruct(value), Step::Number(at)) => value.field_mut(*at)?,
             (ReflectMut::Tuple(value), Step::Number(at)) => value.field_mut(*at)?,
+            (ReflectMut::List(value), Step::Number(at)) if has_all_rows => value.get_mut(*at)?,
+            (ReflectMut::Array(value), Step::Number(at)) if has_all_rows => value.get_mut(*at)?,
             (ReflectMut::Enum(value), Step::Number(at)) if value.name_at(0).is_none() => {
                 value.field_at_mut(*at)?
             }

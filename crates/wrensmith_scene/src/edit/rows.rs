@@ -3,18 +3,33 @@
 
 //! Changing the rows of a list of values (ADR 0062). The other rows keep their text.
 
+use wrensmith_bsn::trivia::ends_in_line_comment;
 use wrensmith_bsn::{Fields, Limits, ListedValue, ValueKind, read_part, read_value};
 
 use super::error::{EditError, Step};
-use super::fields::{Place, Span, Style, behind_comment, cut, end_of, find, fit, set};
+use super::fields::{Place, Style, behind_comment, behind_last, end_of, find, fit, set};
 use crate::command::RowChange;
+use crate::join::plain;
 use crate::text::{glue, line_indent};
 
-/// Changes the rows of the list at the end of a way.
+/// A row as it stands in the text. The comments above it and behind it belong to it.
+struct Row<'t> {
+    /// What stands before its comments. It belongs to the place in the list, and not to the row.
+    space: String,
+    /// The comments above it and the value, up to the comma.
+    own: String,
+    has_comma: bool,
+    /// The comments behind it on the same line.
+    comment: &'t str,
+}
+
+/// Changes the rows of the list at the end of a way. `is_new` says that the list was written just now, so nobody saw
+/// its text before.
 pub(crate) fn change(
     text: &str,
     steps: &[Step],
     change: &RowChange,
+    is_new: bool,
     style: Style<'_>,
 ) -> Result<String, EditError> {
     let part = read_part(text, Limits::default())?;
@@ -22,7 +37,7 @@ pub(crate) fn change(
         return Err(EditError::ValueNotWritten(steps.len().saturating_sub(1)));
     };
     let (
-        Some(rows),
+        Some(values),
         ValueKind::Type {
             fields: Fields::Listed { inside, .. },
             ..
@@ -31,103 +46,141 @@ pub(crate) fn change(
     else {
         return Err(EditError::NotAList);
     };
-    let inside = *inside;
-    let count = rows.len();
-    let is_there = |row: usize| (row < count).then_some(()).ok_or(EditError::NoRow(row));
-    let new = match change {
-        RowChange::Add { at, value } if *at == count => {
-            let end = [steps, &[Step::Number(count)]].concat();
-            return set(text, &end, value, style);
+    let count = values.len();
+    let is_meant = |at: usize, row: &str| {
+        let now = values.get(at).ok_or(EditError::NoRow(at))?;
+        let is_it = is_new || plain(now.value.text) == plain(row);
+        is_it.then_some(()).ok_or(EditError::OtherRow(at))
+    };
+    let (start, mut rows, end) = parse(text, *inside, values).ok_or(EditError::NotAList)?;
+    match change {
+        RowChange::Add { at, value } if count == 0 && *at == 0 => {
+            let first = [steps, &[Step::Number(0)]].concat();
+            return set(text, &first, value, style);
         }
         RowChange::Add { at, value } => {
-            is_there(*at)?;
-            add_before(text, inside, rows, *at, value, style)?
+            let value = read_value(value, Limits::default())?.text;
+            let beside = values
+                .get(*at)
+                .or_else(|| values.last().filter(|_| *at == count));
+            let beside = beside.ok_or(EditError::NoRow(*at))?.value.start;
+            add(&mut rows, *at, fit(value, text, beside, style), style);
         }
-        RowChange::Remove { at } => {
-            is_there(*at)?;
-            let spans = rows.iter().map(|row| Span {
-                start: row.value.start,
-                end: end_of(&row.value),
-                comma: row.comma,
-            });
-            let spans: Vec<Span> = spans.collect();
-            let cut = cut(text, &spans, *at, style.newline).ok_or(EditError::NoRow(*at))?;
-            // The space behind the first comma would stay behind the bracket.
-            let is_first = rows
-                .first()
-                .is_some_and(|row| *at == 0 && row.value.start == inside);
-            match cut.split_at_checked(inside) {
-                Some((head, tail)) if is_first => format!("{head}{}", tail.trim_start_matches(' ')),
-                _ => cut,
+        RowChange::Remove { at, row } => {
+            is_meant(*at, row)?;
+            remove(&mut rows, *at);
+        }
+        RowChange::Move { from, to, row } => {
+            is_meant(*from, row)?;
+            if *to >= count {
+                return Err(EditError::NoRow(*to));
             }
+            move_row(&mut rows, *from, *to);
         }
-        RowChange::Move { from, to } => {
-            is_there(*from)?;
-            is_there(*to)?;
-            let moved = move_row(text, inside, rows, (*from, *to), style.newline);
-            moved.ok_or(EditError::NoRow(*from))?
+    }
+    let mut new = text.get(..start).unwrap_or_default().to_owned();
+    let mut rows = rows.into_iter().peekable();
+    while let Some(row) = rows.next() {
+        let own = if row.has_comma {
+            &row.own
+        } else {
+            row.own.trim_end()
+        };
+        new = glue(&new, &format!("{}{own}", row.space), style.newline);
+        // Behind the comma it would belong to the next row, when that one stands on the same line.
+        let goes_on = rows.peek().is_some_and(|next| !next.space.contains('\n'));
+        let (before, after) = if goes_on && !ends_in_line_comment(row.comment) {
+            (row.comment, "")
+        } else {
+            ("", row.comment)
+        };
+        new.push_str(before);
+        if row.has_comma {
+            new = glue(&new, ",", style.newline);
         }
-    };
+        new.push_str(after);
+    }
+    let new = glue(&new, text.get(end..).unwrap_or_default(), style.newline);
     read_part(&new, Limits::default())?;
     Ok(new)
 }
 
-/// Adds a row before another one. The comments above that one stay with it.
-fn add_before(
-    text: &str,
+/// Returns the rows, with the place where the first one begins and the place behind the last one.
+fn parse<'t>(
+    text: &'t str,
     inside: usize,
-    rows: &[ListedValue<'_>],
-    at: usize,
-    value: &str,
-    style: Style<'_>,
-) -> Result<String, EditError> {
-    let value = read_value(value, Limits::default())?.text;
-    let next = rows.get(at).ok_or(EditError::NoRow(at))?.value.start;
-    let comma = at.checked_sub(1).and_then(|at| rows.get(at)?.comma);
-    let place = behind_comment(text, comma.map_or(inside, |comma| comma.saturating_add(1)));
-    let value = fit(value, text, next, style);
-    let between = text.get(place..next).unwrap_or_default();
-    let new = if between.contains('\n') {
-        let line = text.get(..next).and_then(line_indent);
-        format!("{}{}{value},", style.newline, line.unwrap_or(style.indent))
-    } else if at == 0 {
-        format!("{value}, ")
-    } else {
-        format!(" {value},")
-    };
-    let (head, tail) = text.split_at_checked(place).ok_or(EditError::NoRow(at))?;
-    Ok(glue(head, &new, style.newline) + tail)
-}
-
-/// Puts a row at another place, with the comments above it and behind it. The space and the commas stay where they are.
-fn move_row(
-    text: &str,
-    inside: usize,
-    rows: &[ListedValue<'_>],
-    (from, to): (usize, usize),
-    newline: &str,
-) -> Option<String> {
+    values: &[ListedValue<'_>],
+) -> Option<(usize, Vec<Row<'t>>, usize)> {
     let start = behind_comment(text, inside);
-    let (mut places, mut moving, mut at) = (Vec::new(), Vec::new(), start);
-    for row in rows {
+    let (mut rows, mut at) = (Vec::new(), start);
+    let last = values.len().checked_sub(1);
+    for (number, row) in values.iter().enumerate() {
         let before = text.get(at..row.value.start)?;
         let space = before.len().checked_sub(before.trim_start().len())?;
-        let (space, _) = before.split_at_checked(space)?;
+        let own = at.checked_add(space)?;
         let end = row.comma.unwrap_or_else(|| end_of(&row.value));
-        let own = text.get(at.checked_add(space.len())?..end)?.trim_end();
         let behind = row.comma.map_or(end, |comma| comma.saturating_add(1));
-        at = behind_comment(text, behind);
-        places.push((space, row.comma.map_or("", |_| ",")));
-        moving.push((own, text.get(behind..at)?));
+        let after = if Some(number) == last {
+            behind_last(text, behind)
+        } else {
+            behind_comment(text, behind)
+        };
+        rows.push(Row {
+            space: text.get(at..own)?.to_owned(),
+            own: text.get(own..end)?.to_owned(),
+            has_comma: row.comma.is_some(),
+            comment: text.get(behind..after)?,
+        });
+        at = after;
     }
-    let row = moving.remove(from);
-    moving.insert(to, row);
-    let mut new = text.get(..start)?.to_owned();
-    for ((space, comma), (own, comment)) in places.into_iter().zip(moving) {
-        new = glue(&new, &format!("{space}{own}"), newline);
-        new = glue(&new, comma, newline) + comment;
+    Some((start, rows, at))
+}
+
+/// Adds a row to a list that has some.
+fn add(rows: &mut Vec<Row<'_>>, at: usize, own: String, style: Style<'_>) {
+    let beside = rows.get(at.max(1)).or_else(|| rows.last());
+    let between = beside.and_then(|row| line_indent(&row.space)).map_or_else(
+        || " ".to_owned(),
+        |indent| format!("{}{indent}", style.newline),
+    );
+    let mut row = Row {
+        space: between,
+        own,
+        has_comma: true,
+        comment: "",
+    };
+    if let Some(next) = rows.get_mut(at) {
+        if at == 0 {
+            std::mem::swap(&mut row.space, &mut next.space);
+        }
+    } else if let Some(last) = rows.last_mut() {
+        row.has_comma = std::mem::replace(&mut last.has_comma, true);
     }
-    Some(glue(&new, text.get(at..)?, newline))
+    rows.insert(at, row);
+}
+
+fn remove(rows: &mut Vec<Row<'_>>, at: usize) {
+    let gone = rows.remove(at);
+    if let Some(next) = rows.get_mut(at) {
+        if at == 0 {
+            next.space = gone.space;
+        }
+    } else if let Some(last) = rows.last_mut() {
+        last.has_comma = gone.has_comma;
+    }
+}
+
+/// The space and the commas stay where they are.
+fn move_row(rows: &mut Vec<Row<'_>>, from: usize, to: usize) {
+    let places: Vec<_> = rows
+        .iter()
+        .map(|row| (row.space.clone(), row.has_comma))
+        .collect();
+    let row = rows.remove(from);
+    rows.insert(to, row);
+    for (row, (space, has_comma)) in rows.iter_mut().zip(places) {
+        (row.space, row.has_comma) = (space, has_comma);
+    }
 }
 
 #[cfg(test)]
@@ -145,7 +198,7 @@ mod tests {
     /// Changes the rows of `a`, with `List` in the place of its long name.
     fn changed(text: &str, what: &RowChange) -> Result<String, EditError> {
         let text = text.replace("List", LIST);
-        let new = change(&text, &[Step::Name("a".to_owned())], what, STYLE)?;
+        let new = change(&text, &[Step::Name("a".to_owned())], what, false, STYLE)?;
         Ok(new.replace(LIST, "List"))
     }
 
@@ -153,6 +206,21 @@ mod tests {
         RowChange::Add {
             at,
             value: "9".to_owned(),
+        }
+    }
+
+    fn remove(at: usize, row: &str) -> RowChange {
+        RowChange::Remove {
+            at,
+            row: row.to_owned(),
+        }
+    }
+
+    fn moves(from: usize, to: usize, row: &str) -> RowChange {
+        RowChange::Move {
+            from,
+            to,
+            row: row.to_owned(),
         }
     }
 
@@ -182,57 +250,92 @@ mod tests {
     }
 
     #[test]
-    fn a_row_goes_with_its_comment() {
-        for (at, new) in [(0, "List(2, 3)"), (1, "List(1, 3)"), (2, "List(1, 2)")] {
+    fn a_row_goes_with_its_comments() {
+        for (at, row, new) in [
+            (0, "1", "List(2, 3)"),
+            (1, "2", "List(1, 3)"),
+            (2, "3", "List(1, 2)"),
+        ] {
             let new = format!("W {{ a: {new} }}");
-            let what = RowChange::Remove { at };
-            assert_eq!(changed("W { a: List(1, 2, 3) }", &what).unwrap(), new);
+            assert_eq!(
+                changed("W { a: List(1, 2, 3) }", &remove(at, row)).unwrap(),
+                new
+            );
         }
-        let new = changed(LINES, &RowChange::Remove { at: 1 }).unwrap();
-        assert_eq!(new, LINES.replace("    2,\n", ""));
-        let new = changed("W { a: List(1) }", &RowChange::Remove { at: 0 }).unwrap();
+        for (at, row, before, after) in [
+            (0, "1", "    // one\n    1, // first\n", ""),
+            (1, "2", "    2,\n", ""),
+            (2, "3", "    2,\n    3 // last\n", "    2\n"),
+        ] {
+            let new = changed(LINES, &remove(at, row)).unwrap();
+            assert_eq!(new, LINES.replace(before, after));
+        }
+        let new = changed("W { a: List(1) }", &remove(0, "1")).unwrap();
         assert_eq!(new, "W { a: List() }");
     }
 
     #[test]
     fn a_row_moves_with_its_comments() {
-        for (from, to, new) in [
-            (0, 2, "List(2, 3, 1)"),
-            (2, 0, "List(3, 1, 2)"),
-            (1, 1, "List(1, 2, 3)"),
+        for (from, to, row, new) in [
+            (0, 2, "1", "List(2, 3, 1)"),
+            (2, 0, "3", "List(3, 1, 2)"),
+            (1, 1, "2", "List(1, 2, 3)"),
         ] {
             let new = format!("W {{ a: {new} }}");
-            let what = RowChange::Move { from, to };
+            let what = moves(from, to, row);
             assert_eq!(changed("W { a: List(1, 2, 3) }", &what).unwrap(), new);
         }
-        let new = changed(LINES, &RowChange::Move { from: 0, to: 2 }).unwrap();
+        let new = changed(LINES, &moves(0, 2, "1")).unwrap();
         assert_eq!(
             new,
             "W {\n  a: List( // all\n    2,\n    3, // last\n    // one\n    1 // first\n  ),\n}"
         );
-        let back = changed(&new, &RowChange::Move { from: 2, to: 0 }).unwrap();
-        assert_eq!(back, LINES);
+        assert_eq!(changed(&new, &moves(2, 0, "1")).unwrap(), LINES);
         // A line comment swallows no bracket.
-        let what = RowChange::Move { from: 0, to: 1 };
-        let new = changed("W { a: List(1, // one\n 2) }", &what).unwrap();
+        let new = changed("W { a: List(1, // one\n 2) }", &moves(0, 1, "1")).unwrap();
         assert_eq!(new, "W { a: List(2,\n 1 // one\n) }");
     }
 
     #[test]
+    fn a_comment_on_the_same_line_belongs_to_its_row() {
+        let text = "W { a: List(/* a */ 1, 2 /* b */, /* c */ 3 /* d */) }";
+        for (what, rows) in [
+            (remove(0, "1"), "2 /* b */, /* c */ 3 /* d */"),
+            (remove(1, "2"), "/* a */ 1, /* c */ 3 /* d */"),
+            (remove(2, "3"), "/* a */ 1, 2 /* b */"),
+            (moves(2, 0, "3"), "/* c */ 3 /* d */, /* a */ 1, 2 /* b */"),
+            (add(3), "/* a */ 1, 2 /* b */, /* c */ 3 /* d */, 9"),
+        ] {
+            let new = changed(text, &what).unwrap();
+            assert_eq!(new, format!("W {{ a: List({rows}) }}"));
+        }
+    }
+
+    #[test]
     fn what_is_no_list_or_has_no_such_row_is_refused() {
-        let gone = RowChange::Remove { at: 1 };
-        let moved = RowChange::Move { from: 0, to: 1 };
         for (text, what, error) in [
             ("W { a: B(1, 2) }", add(0), EditError::NotAList),
             ("W { a: (1, 2) }", add(0), EditError::NotAList),
             ("W { a: 1 }", add(0), EditError::NotAList),
             ("W { b: 1 }", add(0), EditError::ValueNotWritten(0)),
             ("W { a: List(1) }", add(2), EditError::NoRow(2)),
-            ("W { a: List(1) }", gone, EditError::NoRow(1)),
-            ("W { a: List(1) }", moved, EditError::NoRow(1)),
+            ("W { a: List(1) }", remove(1, "1"), EditError::NoRow(1)),
+            ("W { a: List(1) }", moves(0, 1, "1"), EditError::NoRow(1)),
+            (
+                "W { a: List(1, 2) }",
+                remove(1, "1"),
+                EditError::OtherRow(1),
+            ),
+            (
+                "W { a: List(1, 2) }",
+                moves(0, 1, "2"),
+                EditError::OtherRow(0),
+            ),
         ] {
             assert_eq!(changed(text, &what), Err(error), "{text}");
         }
+        // Space means nothing.
+        changed("W { a: List(B( 1, 2, )) }", &remove(0, "B(1,2)")).unwrap();
         let two = RowChange::Add {
             at: 0,
             value: "1, 2".to_owned(),

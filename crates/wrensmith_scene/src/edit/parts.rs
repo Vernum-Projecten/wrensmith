@@ -129,27 +129,28 @@ impl Work<'_> {
         steps: &[Step],
         change: &RowChange,
     ) -> Result<(), EditError> {
-        let at = self.write_list(thing, key, steps)?;
+        let (at, is_new) = self.write_list(thing, key, steps)?;
         let (part, indent) = (self.part(thing, at)?, self.tree.part_indent(thing, at));
-        let core = rows::change(part.core(), steps, change, self.style(&indent))?;
+        let core = rows::change(part.core(), steps, change, is_new, self.style(&indent))?;
         self.set_core(thing, at, &core)
     }
 
-    /// Writes a list as it is now, when the file leaves it out. Returns the place of its part.
+    /// Writes a list as it is now, when the file leaves it out. Returns the place of its part, and whether
+    /// it was written.
     pub(crate) fn write_list(
         &mut self,
         thing: ThingId,
         key: &str,
         steps: &[Step],
-    ) -> Result<usize, EditError> {
+    ) -> Result<(usize, bool), EditError> {
         let known = match self.find_part(thing, key) {
             Ok(at) => self.part(thing, at)?.key(),
             Err(EditError::NoPart(_)) => key.to_owned(),
             Err(error) => return Err(error),
         };
         match self.part_with(thing, &known, steps)? {
-            Some(at) => Ok(at),
-            None => self.write_out(thing, &known, steps),
+            Some(at) => Ok((at, false)),
+            None => Ok((self.write_out(thing, &known, steps)?, true)),
         }
     }
 
@@ -241,7 +242,7 @@ impl Work<'_> {
             read_value(value, Limits::default())?;
         }
         let part = self.whole_value(thing, key, steps, 0, value)?;
-        self.add_part(thing, &part.ok_or(EditError::NoPart(thing))?)
+        self.add_part(thing, &part.ok_or(EditError::ValueNotWritten(0))?)
     }
 
     /// Reads a part that someone gives: a component, a template or another scene.

@@ -22,7 +22,7 @@ use async_channel::{Receiver, Sender};
 use gpui_kit::{App, Context, EventEmitter, FutureExt as _, SharedString, Task};
 use wrensmith_desk::{
     Ask, Desk, DeskError, DragView, Kept, News, Pending, PersonDecides, Project, ProjectNews,
-    SceneCopy, Unsaved, UnsavedScene, kept_scenes,
+    ReadsLists, SceneCopy, Unsaved, UnsavedScene, kept_scenes,
 };
 use wrensmith_desktop::run::LostWork;
 use wrensmith_link::app::{AskError, Engine as Link};
@@ -142,6 +142,7 @@ pub(crate) struct OpenScenes {
     wanted: Option<PathInProject>,
     /// Those who want the project itself as soon as it is open.
     waits: Vec<Sender<Project>>,
+    reads_lists: ReadsLists,
 }
 
 /// A change that waits for its file.
@@ -444,6 +445,7 @@ impl OpenScenes {
         let Some(held) = &mut self.held else {
             return;
         };
+        project.game_reads_lists(self.reads_lists);
         for waits in self.waits.drain(..) {
             drop(waits.try_send(project.clone()));
         }
@@ -570,6 +572,14 @@ impl OpenScenes {
         let is_old = matches!(now, Some(Opened::IsOpen(now)) if now.revision > state.revision);
         if !is_old {
             self.scenes.insert(scene.clone(), Opened::IsOpen(state));
+        }
+    }
+
+    /// Keeps whether the game reads the lists of values in a scene.
+    pub(crate) fn game_reads_lists(&mut self, now: ReadsLists) {
+        self.reads_lists = now;
+        if let Some(project) = self.held.as_ref().and_then(|held| held.project.as_ref()) {
+            project.game_reads_lists(now);
         }
     }
 

@@ -367,11 +367,15 @@ pub enum RowChange {
         from: usize,
         /// Its number in the new list.
         to: usize,
+        /// Its value, as the scene has it. When another one stands there by now, nothing moves.
+        row: String,
     },
     /// Removes a row.
     Remove {
         /// Its number.
         at: usize,
+        /// Its value, as the scene has it. When another one stands there by now, nothing goes.
+        row: String,
     },
 }
 

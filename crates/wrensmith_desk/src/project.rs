@@ -199,6 +199,11 @@ impl Project {
         self.desk.send(Message::Engine(self.number, engine));
     }
 
+    /// Says whether the game reads the lists of values in a scene. The app knows it from the version of the library.
+    pub fn game_reads_lists(&self, now: ReadsLists) {
+        self.desk.send(Message::ReadsLists(self.number, now));
+    }
+
     /// Says that the person pressed the button of the mouse in the view of the scene in front. Pass the
     /// press on to the engine first, which gives its number.
     ///
@@ -332,6 +337,19 @@ pub struct SceneUses {
     pub scenes: Vec<PathInProject>,
     /// Whether a folder could not be read, so that one can be missing.
     pub is_incomplete: bool,
+}
+
+/// Whether the game reads the lists of values in a scene. An older library leaves them out (ADR 0062).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum ReadsLists {
+    /// It does.
+    Yes,
+    /// Its library is too old, so no command writes the first one of a scene.
+    No,
+    /// Nobody knows the version of its library.
+    #[default]
+    Unknown,
 }
 
 /// What happens to edits that are not saved.

@@ -17,7 +17,8 @@
 //!    [`DeskError::OtherProject`].
 //! 3. The app asks the engine to open the same project, waits for the answer, and gives it to
 //!    [`Project::draw_with`]. When the engine is gone, the app gives `None`, and later the next engine. The scenes
-//!    and their lists of undo are the same all the time.
+//!    and their lists of undo are the same all the time. [`Project::game_reads_lists`] says what the library of the
+//!    game can read.
 //! 4. [`LoadScene`](wrensmith_link::message::LoadScene) opens a scene and puts it in front. Its answer comes from the
 //!    file, also without an engine. [`News::InView`] says that the picture shows it, and [`News::NotInView`] that the
 //!    engine does not take it.
@@ -82,4 +83,6 @@ pub use copy::SceneCopy;
 pub use desk::{Desk, News};
 pub use drag::DragView;
 pub use kept::{Kept, kept_scenes};
-pub use project::{Opening, PersonDecides, Project, ProjectNews, SceneUses, Unsaved, UnsavedScene};
+pub use project::{
+    Opening, PersonDecides, Project, ProjectNews, ReadsLists, SceneUses, Unsaved, UnsavedScene,
+};

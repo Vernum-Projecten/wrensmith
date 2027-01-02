@@ -226,11 +226,15 @@ pub enum ListChange {
         from: u32,
         /// Its number in the new list.
         to: u32,
+        /// Its value, as the scene has it. When another one stands there by now, nothing moves.
+        row: SceneText,
     },
     /// Removes a row.
     Remove {
         /// Its number.
         at: u32,
+        /// Its value, as the scene has it. When another one stands there by now, nothing goes.
+        row: SceneText,
     },
 }
 

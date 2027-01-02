@@ -210,6 +210,10 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                 let mut completed = CompletedValues::default();
                 let values = question.values.iter();
                 let values = values.map(|value| {
+                    // Without a value it is about a list.
+                    if value.value.is_none() {
+                        return Some("wrensmith_loader::List(1, 2)".into());
+                    }
                     let whole = format!(
                         "Vec3 {{ x: {}, y: 0.0, z: 0.0 }}",
                         value.value.as_ref().map_or("0.0", |it| it.as_str())

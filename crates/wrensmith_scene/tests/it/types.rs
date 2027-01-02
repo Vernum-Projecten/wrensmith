@@ -227,8 +227,15 @@ fn a_list_that_the_file_leaves_out_is_written_before_a_row_changes() {
         value: "9".to_owned(),
     });
     let (gone, moved) = (
-        change(RowChange::Remove { at: 1 }),
-        change(RowChange::Move { from: 1, to: 0 }),
+        change(RowChange::Remove {
+            at: 1,
+            row: "2".to_owned(),
+        }),
+        change(RowChange::Move {
+            from: 1,
+            to: 0,
+            row: "2".to_owned(),
+        }),
     );
     let known = Known::default();
     // One question is enough for all of them.
@@ -255,4 +262,44 @@ fn a_list_that_the_file_leaves_out_is_written_before_a_row_changes() {
     let refused = scene.run(&add).unwrap_err();
     assert_eq!(refused.reason, EditError::ValueNotWritten(0));
     assert_eq!(scene.document().write(), before);
+}
+
+/// Each change sees what the one before it left, and the line ends of Windows stay.
+#[test]
+fn several_rows_change_in_one_step_with_undo_and_redo() {
+    let before = "#A Way {\r\n    stops: wrensmith_loader::List(\r\n        // one\r\n        1,\r\n        2,\r\n    ),\r\n}\r\n";
+    let mut scene = OpenScene::from_file(before).unwrap();
+    let edit = |change| Edit::ChangeList {
+        things: scene.document().all_things(),
+        part: "Way".to_owned(),
+        field: "stops".parse().unwrap(),
+        change,
+    };
+    let row = |row: &str| row.to_owned();
+    let edits = vec![
+        edit(RowChange::Add {
+            at: 1,
+            value: row("7"),
+        }),
+        edit(RowChange::Move {
+            from: 0,
+            to: 2,
+            row: row("1"),
+        }),
+        edit(RowChange::Remove {
+            at: 1,
+            row: row("2"),
+        }),
+    ];
+    scene.run(&Command::new(Author::Person, edits)).unwrap();
+    let after = before.replace(
+        "        // one\r\n        1,\r\n        2,\r\n",
+        "        7,\r\n        // one\r\n        1,\r\n",
+    );
+    assert_eq!(scene.document().write(), after);
+    assert_eq!(scene.steps().count(), 1);
+    scene.undo().unwrap();
+    assert_eq!(scene.document().write(), before);
+    scene.redo().unwrap();
+    assert_eq!(scene.document().write(), after);
 }

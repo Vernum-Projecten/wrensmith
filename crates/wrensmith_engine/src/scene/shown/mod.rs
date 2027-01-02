@@ -45,7 +45,7 @@ use build::Builder;
 use left_out::LeftOut;
 use names::Names;
 pub(super) use stand::stand_again;
-pub(super) use values::{look, start_of, values_of};
+pub(super) use values::{look, start_is_whole, start_of, values_of};
 use wrensmith_loader::host::{Size, forget_old_places, know_relationships, server_of, set};
 use wrensmith_loader::values::{file_path, texts_in};
 

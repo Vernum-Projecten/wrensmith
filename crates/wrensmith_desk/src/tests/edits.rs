@@ -14,8 +14,8 @@ use wrensmith_link::message::{
 
 use super::engine::{FakeEngine, Manner};
 use super::{App, Outcome, Place, command, scene};
-use crate::DeskError;
 use crate::read::parse;
+use crate::{DeskError, ReadsLists};
 
 const TEXT: &str = "#House
 bevy_ecs::hierarchy::Children [
@@ -772,43 +772,114 @@ fn an_agent_changes_the_rows_of_a_list() -> Outcome {
         at,
         value: "9".into(),
     };
+    let remove = |at, row: &str| ListChange::Remove {
+        at,
+        row: row.into(),
+    };
     for (wanted, rows) in [
         (add(3), "1, 2, 3, 9"),
         (add(1), "1, 9, 2, 3"),
-        (ListChange::Move { from: 0, to: 2 }, "2, 3, 1"),
-        (ListChange::Remove { at: 1 }, "1, 3"),
+        (
+            ListChange::Move {
+                from: 0,
+                to: 2,
+                row: "1".into(),
+            },
+            "2, 3, 1",
+        ),
+        (remove(1, "2"), "1, 3"),
     ] {
         change("0", wanted)?;
         assert_eq!(app.text(), text.replace("1, 2, 3", rows));
         app.ask(Undo { scene: scene() })?;
         assert_eq!(app.text(), text);
     }
-    for (field, wanted, row) in [
-        ("0", add(4), "4"),
-        ("0", ListChange::Remove { at: u32::MAX }, "4294967295"),
-        ("0.1", add(0), "0"),
+    for (field, wanted, code, row) in [
+        ("0", add(4), ReasonCode::RowChanged, "4"),
+        (
+            "0",
+            remove(u32::MAX, "1"),
+            ReasonCode::RowChanged,
+            "4294967295",
+        ),
+        // Somebody changed the list since the agent read it.
+        ("0", remove(1, "3"), ReasonCode::RowChanged, "1"),
+        ("0.1", add(0), ReasonCode::NoSuchValue, "0"),
     ] {
         let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = change(field, wanted)
         else {
             return Err("it is refused".into());
         };
         let reason = reason.ok_or("a reason")?;
-        assert_eq!(reason.code, ReasonCode::NoSuchValue);
-        assert_eq!(reason.values[0].as_str(), row);
+        assert_eq!((reason.code, reason.values[0].as_str()), (code, row));
         assert_eq!(app.text(), text);
+    }
+    // A thing that is named twice loses one row.
+    let twice = SceneEdit::ChangeList {
+        things: vec![cart, cart],
+        part: "village::Way".into(),
+        field: "0".into(),
+        change: remove(0, "1"),
+    };
+    app.edit(twice)?;
+    assert_eq!(app.text(), text.replace("1, 2, 3", "2, 3"));
+    Ok(())
+}
+
+/// The rows of a list that the file leaves out come from the engine, and then the whole list stands in the scene.
+#[test]
+fn a_list_that_the_file_leaves_out_needs_a_library_that_reads_it() -> Outcome {
+    let text = "#Cart village::Way { speed: 1 }\n";
+    let place = Place::with(text)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let cart = list(&app, ThingHolder::Top)?[0].0;
+    let add = || {
+        app.edit(SceneEdit::ChangeList {
+            things: vec![cart],
+            part: "village::Way".into(),
+            field: "stops".into(),
+            change: ListChange::Add {
+                at: 2,
+                value: "3".into(),
+            },
+        })
+    };
+    app.project.game_reads_lists(ReadsLists::No);
+    let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = add() else {
+        return Err("it is refused".into());
+    };
+    assert_eq!(
+        reason.map(|reason| reason.code),
+        Some(ReasonCode::ListNeedsLibrary)
+    );
+    assert_eq!(app.text(), text);
+    for (reads, notes) in [
+        (ReadsLists::Yes, vec![]),
+        (ReadsLists::Unknown, vec![ReasonCode::ListMayNeedLibrary]),
+    ] {
+        app.project.game_reads_lists(reads);
+        let edited = add()?;
+        let found: Vec<_> = edited.notes.iter().map(|note| note.code).collect();
+        assert_eq!(found, notes);
+        let list = "stops: wrensmith_loader::List(1, 2, 3)";
+        assert!(app.text().contains(list), "{}", app.text());
+        app.ask(Undo { scene: scene() })?;
     }
     Ok(())
 }
 
-/// A game with an older library would leave the list out, and the app cannot offer the newer one here yet.
+/// A game with an older library would leave the list out.
 #[test]
 fn the_first_list_of_a_scene_is_not_written_and_a_copied_one_stays_whole() -> Outcome {
     let place = Place::with(TEXT)?;
     let app = place.start()?;
+    app.project.game_reads_lists(ReadsLists::No);
     let house = list(&app, ThingHolder::Top)?[0].0;
     let door = list(&app, children(house))?[0].0;
     let (things, size) = (vec![door], "village::Size");
-    let row = "wrensmith_loader::List(1, 2)";
+    let row = "wrensmith_loader :: List(1, 2)";
     let way = format!("village::Way({row})");
     let set = SceneEdit::SetValue {
         things: things.clone(),
@@ -825,7 +896,11 @@ fn the_first_list_of_a_scene_is_not_written_and_a_copied_one_stays_whole() -> Ou
         part: size.into(),
         new: way.as_str().into(),
     };
-    for edit in [&set, &add, &replace] {
+    let new = SceneEdit::Add {
+        place: ThingPlace::LastIn(ThingHolder::Top),
+        things: format!("#Cart {way}").into(),
+    };
+    for edit in [&set, &add, &replace, &new] {
         let refused = app.edit(edit.clone());
         let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = refused else {
             return Err("it is refused".into());

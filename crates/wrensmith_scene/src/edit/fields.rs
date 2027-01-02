@@ -137,10 +137,10 @@ pub(crate) fn clear(text: &str, steps: &[Step], newline: &str) -> Result<String,
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Span {
-    pub(super) start: usize,
-    pub(super) end: usize,
-    pub(super) comma: Option<usize>,
+struct Span {
+    start: usize,
+    end: usize,
+    comma: Option<usize>,
 }
 
 impl Span {
@@ -151,7 +151,7 @@ impl Span {
 }
 
 /// Cuts a value out, with its comma and the comment behind it.
-pub(super) fn cut(text: &str, spans: &[Span], at: usize, newline: &str) -> Option<String> {
+fn cut(text: &str, spans: &[Span], at: usize, newline: &str) -> Option<String> {
     let span = *spans.get(at)?;
     let mut end = behind_comment(text, span.end_with_comma());
     let mut start = span.start;
@@ -184,19 +184,29 @@ pub(super) fn cut(text: &str, spans: &[Span], at: usize, newline: &str) -> Optio
 
 /// Goes behind the comments that end the line of a value.
 pub(super) fn behind_comment(text: &str, from: usize) -> usize {
+    // When the line goes on, the comments may belong to what follows.
+    comments_behind(text, from).unwrap_or(from)
+}
+
+/// Goes behind the comments that end the line of the last value, or that stand before the bracket.
+pub(super) fn behind_last(text: &str, from: usize) -> usize {
+    comments_behind(text, from).unwrap_or_else(|end| end)
+}
+
+/// Returns the place behind the comments of this line. It is an error when something else follows on the line.
+fn comments_behind(text: &str, from: usize) -> Result<usize, usize> {
     let (mut at, mut end) = (from, from);
     while let Some(found) = next_piece(text, at) {
         let piece = text.get(at..found.end).unwrap_or_default();
         match found.piece {
-            Piece::Space if piece.contains('\n') => return end,
+            Piece::Space if piece.contains('\n') => return Ok(end),
             Piece::Space => {}
             Piece::LineComment | Piece::BlockComment => end = found.end,
-            // The line goes on, so the comments may belong to what follows.
-            Piece::Quoted | Piece::Other => return from,
+            Piece::Quoted | Piece::Other => return Err(end),
         }
         at = found.end;
     }
-    end
+    Ok(end)
 }
 
 pub(super) const fn end_of(value: &Value<'_>) -> usize {

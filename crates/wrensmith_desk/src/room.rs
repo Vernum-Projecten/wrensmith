@@ -25,7 +25,7 @@ use crate::copy::SceneCopy;
 use crate::disk::Disk;
 use crate::drag::{Drag, DragView};
 use crate::open::{Opened, Scenes, to_message};
-use crate::project::{self, DragSlot, ProjectNumber, UnsavedScene};
+use crate::project::{self, DragSlot, ProjectNumber, ReadsLists, UnsavedScene};
 use crate::questions::{Circles, Questions};
 use crate::view::View;
 
@@ -51,6 +51,7 @@ struct Current {
     /// How many windows ask the person about unsaved edits.
     asks: Arc<AtomicUsize>,
     refusals: Arc<AtomicUsize>,
+    reads_lists: ReadsLists,
 }
 
 #[derive(Debug)]
@@ -139,6 +140,7 @@ impl Room {
             dragged: Arc::clone(&dragged),
             asks: Arc::clone(&asks),
             refusals: Arc::clone(&refusals),
+            reads_lists: ReadsLists::default(),
         });
         project::Opened {
             number,
@@ -178,6 +180,17 @@ impl Room {
             self.end_drag();
             self.view.set_engine(engine);
         }
+    }
+
+    pub(crate) fn game_reads_lists(&mut self, project: ProjectNumber, now: ReadsLists) {
+        if let Some(current) = self.project.as_mut().filter(|it| it.number == project) {
+            current.reads_lists = now;
+        }
+    }
+
+    pub(crate) fn reads_lists(&self) -> ReadsLists {
+        let project = self.project.as_ref();
+        project.map_or_else(ReadsLists::default, |project| project.reads_lists)
     }
 
     /// Lets the app see where things are during a drag.
