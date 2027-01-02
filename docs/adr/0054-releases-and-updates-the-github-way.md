@@ -83,6 +83,8 @@ checks the proof of each file, and only then publishes. This is held against the
 - **The proof is for the files that people download,** so it is made after the signatures of Apple, of Certum and of our
   own key. What is signed comes by the number of its artifact, because the jobs that play a game run code of others
   in the same run.
+- **The `.minisig` files have no proof of their own.** They are signatures, which the app checks with our key, and the proof
+  of the release covers them.
 - **The jobs that sign have secrets of ours,** and the level is not about these. They start nothing that was built.
 - **What we cannot show:** that GitHub's computers are new and apart from each other, that nobody at GitHub can reach them,
   and that it gives the identity only to the job that may have it. Nobody from outside has checked our release either.
