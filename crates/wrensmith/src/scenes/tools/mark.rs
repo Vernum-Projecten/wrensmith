@@ -7,21 +7,22 @@
 use gpui_kit::base::TestSupportExt;
 use gpui_kit::{
     Context, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, PathBuilder, Pixels,
-    Point, Rems, Role, StatefulInteractiveElement, Styled, Window, canvas, div, point, rems, rgb,
+    Point, Role, StatefulInteractiveElement, Styled, Window, canvas, div, point, rgb,
 };
-use wrensmith_link::message::{CameraMove, CameraStand, ViewSide};
+use wrensmith_link::message::{CameraMove, ViewSide};
 
 use super::sides;
+use crate::engine::Eye;
 use crate::pieces::tip;
 use crate::scenes::view::{KEY_CONTEXT, SceneView};
-use crate::theme::TextSizes;
+use crate::theme::{TextSizes, scaled};
 
-/// How large the mark is, in root sizes.
-const SIZE: f32 = 4.75;
+/// How large the mark is, in the pixels of the designs.
+const SIZE: f32 = 70.;
 /// How large the ball with a letter is. Each other ball has as much room for the pointer.
-const BALL: f32 = 1.125;
+const BALL: f32 = 18.;
 /// How large the ball without one is.
-const SMALL: f32 = 0.75;
+const SMALL: f32 = 12.;
 /// How far from the middle it lies. A ball with a letter is at 1.
 const BEHIND: f32 = -0.8;
 
@@ -47,11 +48,10 @@ fn unit(a: Vector) -> Option<Vector> {
 }
 
 /// Where X, Y and Z end in the mark: to the right, down, and towards the person, from -1 to 1.
-fn ends(camera: CameraStand) -> [Vector; 3] {
-    let ([x, y, z], [to_x, to_y, to_z]) = (camera.at.get(), camera.target.get());
+fn ends(eye: Eye) -> [Vector; 3] {
+    let ([x, y, z], [to_x, to_y, to_z]) = (eye.stand.at.get(), eye.stand.target.get());
     let back = unit([x - to_x, y - to_y, z - to_z]).unwrap_or([0., 0., 1.]);
-    // Straight from above or below there is no up, and the engine has the X axis to the right.
-    let right = unit(cross([0., 1., 0.], back)).unwrap_or([1., 0., 0.]);
+    let right = unit(eye.right.get()).unwrap_or([1., 0., 0.]);
     let up = cross(back, right);
     let axes = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
     axes.map(|axis| [dot(axis, right), -dot(axis, up), dot(axis, back)])
@@ -102,12 +102,8 @@ struct Ball {
 }
 
 /// Draws the axes as the camera sees them.
-pub(super) fn mark(
-    camera: CameraStand,
-    now: ViewSide,
-    cx: &Context<SceneView>,
-) -> impl IntoElement + use<> {
-    let ends = ends(camera);
+pub(super) fn mark(eye: Eye, now: ViewSide, cx: &Context<SceneView>) -> impl IntoElement + use<> {
+    let ends = ends(eye);
     let lines: Vec<_> = axes().iter().map(|axis| axis.colour).zip(ends).collect();
     let balls = axes().into_iter().zip(ends).flat_map(|(axis, end)| {
         let Axis {
@@ -121,20 +117,24 @@ pub(super) fn mark(
             ViewSide::Top => ("axis-y", "axis-y-behind"),
             _ => ("axis-z", "axis-z-behind"),
         };
-        // The other ball lies below the letter then.
-        let side = if now == side { behind } else { side };
+        // The one that points at the person lies over the other, and leads to it.
+        let [to, to_behind] = if now == side || now == behind {
+            [behind, side]
+        } else {
+            [side, behind]
+        };
         [
             Ball {
                 letter: Some(letter),
                 colour,
-                side,
+                side: to,
                 id,
                 at: end,
             },
             Ball {
                 letter: None,
                 colour,
-                side: behind,
+                side: to_behind,
                 id: id_behind,
                 at: end.map(|way| way * BEHIND),
             },
@@ -148,14 +148,14 @@ pub(super) fn mark(
     });
     let drawn = canvas(
         |_, _, _| {},
-        move |bounds, (), window, _| {
-            let reach = (bounds.size.width - rems(BALL).to_pixels(window.rem_size())) / 2.;
+        move |bounds, (), window, cx| {
+            let reach = scaled((SIZE - BALL) / 2., cx);
             let middle = bounds.center();
             let (edge, _) = edges();
             for (colour, [x, y, _]) in lines {
                 let to = middle + point(reach * x, reach * y);
-                line((middle, to), 0.3125, edge.opacity(0.6), window);
-                line((middle, to), 0.1875, colour, window);
+                line((middle, to), scaled(5., cx), edge.opacity(0.6), window);
+                line((middle, to), scaled(3., cx), colour, window);
             }
         },
     );
@@ -164,7 +164,7 @@ pub(super) fn mark(
         .test_support()
         .relative()
         .flex_shrink_0()
-        .size(rems(SIZE))
+        .size(scaled(SIZE, cx))
         .child(drawn.absolute().size_full())
         .children(balls.into_iter().map(|ball| show(&ball, cx)))
 }
@@ -177,12 +177,12 @@ fn show(ball: &Ball, cx: &Context<SceneView>) -> impl IntoElement + use<> {
     let name = name.map_or_default(gpui_kit::SharedString::from);
     let [x, y, _] = ball.at;
     let reach = (SIZE - BALL) / 2.;
-    let place = |way: f32| Rems(way.mul_add(reach, reach));
+    let place = |way: f32| scaled(way.mul_add(reach, reach), cx);
     let (edge, under_pointer) = edges();
     let shape = div().flex().items_center().justify_center().rounded_full();
     let shape = match ball.letter {
         Some(letter) => shape
-            .size(rems(BALL))
+            .size(scaled(BALL, cx))
             .bg(ball.colour)
             .border_1()
             .border_color(edge.opacity(0.6))
@@ -191,7 +191,7 @@ fn show(ball: &Ball, cx: &Context<SceneView>) -> impl IntoElement + use<> {
             .font_weight(FontWeight::SEMIBOLD)
             .child(letter),
         None => shape
-            .size(rems(SMALL))
+            .size(scaled(SMALL, cx))
             .bg(edge.opacity(0.6))
             .border_2()
             .border_color(ball.colour),
@@ -209,7 +209,7 @@ fn show(ball: &Ball, cx: &Context<SceneView>) -> impl IntoElement + use<> {
         .absolute()
         .left(place(x))
         .top(place(y))
-        .size(rems(BALL))
+        .size(scaled(BALL, cx))
         .flex()
         .items_center()
         .justify_center()
@@ -231,8 +231,13 @@ fn show(ball: &Ball, cx: &Context<SceneView>) -> impl IntoElement + use<> {
         }))
 }
 
-fn line((from, to): (Point<Pixels>, Point<Pixels>), width: f32, colour: Hsla, window: &mut Window) {
-    let mut path = PathBuilder::stroke(rems(width).to_pixels(window.rem_size()));
+fn line(
+    (from, to): (Point<Pixels>, Point<Pixels>),
+    width: Pixels,
+    colour: Hsla,
+    window: &mut Window,
+) {
+    let mut path = PathBuilder::stroke(width);
     path.move_to(from);
     path.line_to(to);
     // An axis that points at the person has no length.
@@ -246,21 +251,27 @@ mod tests {
     use wrensmith_link::message::{CameraStand, Position};
 
     use super::{Vector, ends};
+    use crate::engine::Eye;
 
-    fn seen_from(x: f32, y: f32, z: f32) -> [Vector; 3] {
-        let at = Position::new(x, y, z).unwrap();
-        let target = Position::default();
-        ends(CameraStand { at, target }).map(|end| end.map(f32::round))
+    fn seen_from(at: [f32; 3], right: [f32; 3]) -> [Vector; 3] {
+        let place = |[x, y, z]: [f32; 3]| Position::new(x, y, z).unwrap();
+        let stand = CameraStand {
+            at: place(at),
+            target: Position::default(),
+        };
+        let right = place(right);
+        ends(Eye { stand, right }).map(|end| end.map(|part| part.round() + 0.))
     }
 
     #[test]
     fn the_axis_that_the_camera_looks_along_points_at_the_person() {
         // To the right, down, and towards the person.
-        let [x, y, z] = seen_from(0., 0., 5.);
-        assert_eq!([x, y, z], [[1., 0., 0.], [0., -1., 0.], [0., 0., 1.]]);
-        let [x, y, z] = seen_from(0., 5., 0.);
-        assert_eq!([x, y, z], [[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]]);
-        let [x, _, z] = seen_from(5., 0., 0.);
-        assert_eq!([x, z], [[0., 0., 1.], [-1., 0., 0.]]);
+        let front = seen_from([0., 0., 5.], [1., 0., 0.]);
+        assert_eq!(front, [[1., 0., 0.], [0., -1., 0.], [0., 0., 1.]]);
+        let top = seen_from([0., 5., 0.], [1., 0., 0.]);
+        assert_eq!(top, [[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]]);
+        // Somebody turned around before looking straight down.
+        let turned = seen_from([0., 5., 0.], [0., 0., -1.]);
+        assert_eq!(turned, [[0., 1., 0.], [0., 0., 1.], [-1., 0., 0.]]);
     }
 }

@@ -146,6 +146,7 @@ impl Hand {
                 match question.to {
                     CameraMove::Side(side) => self.state.side = side,
                     CameraMove::Orbit { .. } => self.state.side = ViewSide::Free,
+                    CameraMove::Return(place) => self.state.side = place.side,
                     _ => {}
                 }
                 // A test reads where the camera went, and with how many things selected.

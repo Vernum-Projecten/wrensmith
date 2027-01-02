@@ -3,12 +3,14 @@
 
 //! The tool in the view, and what is selected. The engine has the last word, and a new one gets both again.
 
+use std::time::Duration;
+
 use gpui_kit::{App, Context, Entity, Global};
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    Amount, CameraMove, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind, MoveCamera,
-    PathInProject, Point, Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, StepNumber,
-    ThingNumber, ViewChange, ViewSide, ViewState, WhyUnseen,
+    Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind,
+    MoveCamera, PathInProject, Point, Position, Select, SelectHow, SelectWhat, Selection, Shading,
+    SnapSteps, StepNumber, ThingNumber, ViewChange, ViewSide, ViewState, WhyUnseen,
 };
 use wrensmith_project::settings::{Show, Snap};
 
@@ -68,6 +70,19 @@ impl Default for Sight {
         Self { side, speed }
     }
 }
+
+/// Where the camera of the view stands, and how it is turned.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Eye {
+    pub(crate) stand: CameraStand,
+    /// The direction in the scene that goes to the right in the view.
+    pub(crate) right: Position,
+}
+
+/// How long a press of a key moves the camera.
+const STEP: Duration = Duration::from_millis(250);
+/// The most that counts between two presses of a key that stays down. The second one comes later than the others.
+const BETWEEN: Duration = Duration::from_millis(100);
 
 /// The speed that a person chose last. It stays until the app closes, for every project.
 struct LastSpeed(Amount);
@@ -181,10 +196,47 @@ impl Engine {
         match to {
             CameraMove::Side(side) => self.viewing.sight.side = side,
             CameraMove::Orbit { .. } => self.viewing.sight.side = ViewSide::Free,
+            CameraMove::Return(place) => self.viewing.sight.side = place.side,
             _ => {}
         }
         let answer = running.link.ask(MoveCamera { to }, ANSWERS);
         self.hear_the_answer(answer, cx);
+    }
+
+    /// Returns how much of a step the camera goes now. While a key stays down, each press goes as far as the time
+    /// since the last one, so the camera moves evenly on every computer.
+    pub(crate) fn part_of_a_step(&mut self, cx: &App) -> f32 {
+        let now = cx.background_executor().now();
+        let Some(gesture) = self.viewing.gesture else {
+            return 1.;
+        };
+        let last = self.moved.replace((gesture, now));
+        let last = last.filter(|(last, _)| *last == gesture);
+        last.map_or(1., |(_, at)| {
+            let between = now.saturating_duration_since(at).min(BETWEEN);
+            between.as_secs_f32() / STEP.as_secs_f32()
+        })
+    }
+
+    /// Notes from where the camera looks at a scene.
+    pub(super) fn note_the_place(&mut self, scene: PathInProject, state: &ViewState) {
+        if self.placed.contains(&scene) {
+            let place = CameraPlace {
+                camera: state.camera,
+                side: state.side,
+                height: state.height,
+            };
+            self.places.insert(scene, place);
+        }
+    }
+
+    /// Lets a new engine look at a scene as the one before did. After that, the engine says where the camera is.
+    pub(super) fn look_as_before(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        if self.placed.insert(scene.clone())
+            && let Some(place) = self.places.get(scene)
+        {
+            self.move_camera(CameraMove::Return(*place), cx);
+        }
     }
 
     /// Changes how the view stands. It counts at once, because the next key can come before the engine answers.
@@ -214,6 +266,9 @@ impl Engine {
             drop(this.update(cx, |this, cx| {
                 this.changes_asked = this.changes_asked.saturating_sub(1);
                 if let Ok(state) = answer {
+                    if let Some(scene) = this.in_view.clone() {
+                        this.note_the_place(scene, &state);
+                    }
                     this.hear_of_the_view(&state, cx);
                 }
             }));
@@ -242,7 +297,7 @@ impl Engine {
     }
 
     /// Returns where the camera stands. It changes with each picture of a move, so it tells only who asks for it.
-    pub(crate) const fn camera(&self) -> &Entity<CameraStand> {
+    pub(crate) const fn camera(&self) -> &Entity<Eye> {
         &self.camera
     }
 
@@ -339,8 +394,12 @@ impl Engine {
         }
         now.looks.has_wireframe = state.has_wireframe;
         self.camera.update(cx, |camera, cx| {
-            if *camera != state.camera {
-                *camera = state.camera;
+            let eye = Eye {
+                stand: state.camera,
+                right: state.right,
+            };
+            if *camera != eye {
+                *camera = eye;
                 cx.notify();
             }
         });

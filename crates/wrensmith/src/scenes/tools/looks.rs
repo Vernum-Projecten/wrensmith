@@ -8,17 +8,19 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::toolbar::Toolbar;
 use gpui_kit::{
-    Action, App, Entity, FocusHandle, InteractiveElement, IntoElement, SharedString, actions,
+    Action, App, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
+    SharedString, Styled, actions,
 };
 use wrensmith_link::message::{Shading, ViewChange};
 use wrensmith_project::settings::Show;
 
-use super::{sides, speed};
+use super::{sides, speed, steady};
 use crate::engine::{Engine, Looks, Sight};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Off, Place, State};
 use crate::pieces::{Flat, WithTip};
 use crate::preferences::{self, Edit};
+use crate::theme::scaled;
 
 actions!(
     scene,
@@ -150,7 +152,7 @@ pub(super) fn bar(
     focus: &FocusHandle,
     cx: &App,
 ) -> Toolbar {
-    let bar = Toolbar::new("looks");
+    let bar = super::row("looks", cx);
     let Some(sight) = sight else {
         return bar.content(show(now.show, focus, cx));
     };
@@ -166,31 +168,33 @@ pub(super) fn bar(
 fn all_in_one(now: Looks, sight: Sight, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {
     let focus = focus.clone();
     let (short, name) = (Text::new("tools.view"), Text::new("tools.view_what"));
-    button("view-menu", short, name.into(), cx).dropdown_menu(move |menu, window, cx| {
-        let of = |focus: &FocusHandle| {
-            let focus = focus.clone();
-            move |menu: PopupMenu| menu.action_context(focus.clone())
-        };
-        let (side, surfaces, shown, fast) = (of(&focus), of(&focus), of(&focus), of(&focus));
-        menu.submenu(sides::short(sight.side), window, cx, move |menu, _, _| {
-            sides::items(side(menu), sight.side)
-        })
-        .submenu(short_of(now.shading), window, cx, move |menu, _, _| {
-            surface_items(surfaces(menu), now)
-        })
-        .submenu(Text::new("tools.show"), window, cx, move |menu, _, _| {
-            help_items(shown(menu), now.show)
-        })
-        .submenu(
-            speed::words(sight.speed.get()),
-            window,
-            cx,
-            move |menu, _, _| speed::items(fast(menu), sight.speed),
-        )
-    })
+    button("view-menu", steady(short, []), name.into(), cx).dropdown_menu(
+        move |menu, window, cx| {
+            let of = |focus: &FocusHandle| {
+                let focus = focus.clone();
+                move |menu: PopupMenu| menu.action_context(focus.clone())
+            };
+            let (side, surfaces, shown, fast) = (of(&focus), of(&focus), of(&focus), of(&focus));
+            menu.submenu(sides::short(sight.side), window, cx, move |menu, _, _| {
+                sides::items(side(menu), sight.side)
+            })
+            .submenu(name_of(now.shading), window, cx, move |menu, _, _| {
+                surface_items(surfaces(menu), now)
+            })
+            .submenu(Text::new("tools.show"), window, cx, move |menu, _, _| {
+                help_items(shown(menu), now.show)
+            })
+            .submenu(
+                speed::words(sight.speed.get()),
+                window,
+                cx,
+                move |menu, _, _| speed::items(fast(menu), sight.speed),
+            )
+        },
+    )
 }
 
-fn short_of(now: Shading) -> Text {
+fn name_of(now: Shading) -> Text {
     let all = shadings().into_iter();
     all.filter(|(shading, ..)| *shading == now)
         .map(|(_, name, _)| name)
@@ -211,10 +215,16 @@ fn surface_items(menu: PopupMenu, now: Looks) -> PopupMenu {
 }
 
 fn shading(now: Looks, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {
-    let short = short_of(now.shading);
-    let name = Text::new("tools.surfaces").with(&[("now", &SharedString::from(short))]);
+    let name = SharedString::from(name_of(now.shading));
+    let name = Text::new("tools.surfaces").with(&[("now", &name)]);
+    // The whole name of the last one would take the room that both bars need in a window of the usual size.
+    let short = |shading| match shading {
+        Shading::Wireframe => Text::new("tools.wire"),
+        shading => name_of(shading),
+    };
     let focus = focus.clone();
-    button("shading", short, name, cx)
+    let longest = shadings().map(|(shading, ..)| short(shading).into());
+    button("shading", steady(short(now.shading), longest), name, cx)
         .dropdown_menu(move |menu, _, _| surface_items(menu.action_context(focus.clone()), now))
 }
 
@@ -230,21 +240,17 @@ fn help_items(menu: PopupMenu, now: Show) -> PopupMenu {
 fn show(now: Show, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {
     let focus = focus.clone();
     let (short, name) = (Text::new("tools.show"), Text::new("tools.show_what"));
-    button("show", short, name.into(), cx)
+    button("show", steady(short, []), name.into(), cx)
         .dropdown_menu(move |menu, _, _| help_items(menu.action_context(focus.clone()), now))
 }
 
-pub(super) fn button(
-    id: &'static str,
-    short: impl Into<SharedString>,
-    name: SharedString,
-    cx: &App,
-) -> Button {
+pub(super) fn button(id: &'static str, words: Div, name: SharedString, cx: &App) -> Button {
     Button::new(id)
         .flat(cx)
         .small()
         .compact()
-        .label(short.into())
+        .h(scaled(26., cx))
+        .child(words)
         .dropdown_caret(true)
         .accessibility_label(name.clone())
         .with_tip(name)

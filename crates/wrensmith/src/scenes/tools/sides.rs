@@ -10,6 +10,7 @@ use gpui_kit::{
 use wrensmith_link::message::{Amount, CameraMove, ViewSide};
 
 use super::looks::button;
+use super::steady;
 use crate::engine::{Engine, Sight};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, State};
@@ -136,18 +137,19 @@ enum Way {
 }
 
 impl Way {
-    fn message(self) -> Option<CameraMove> {
+    /// Says it for a part of a press, because a key that stays down comes many times.
+    fn message(self, part: f32) -> Option<CameraMove> {
         Some(match self {
             Self::Turn(right, up) => CameraMove::Orbit {
-                right: Amount::new(right)?,
-                up: Amount::new(up)?,
+                right: Amount::new(right * part)?,
+                up: Amount::new(up * part)?,
             },
             Self::Slide(right, up) => CameraMove::Pan {
-                right: Amount::new(right)?,
-                up: Amount::new(up)?,
+                right: Amount::new(right * part)?,
+                up: Amount::new(up * part)?,
             },
             Self::Nearer(factor) => CameraMove::Zoom {
-                factor: Amount::new(factor)?,
+                factor: Amount::new(factor.powf(part))?,
             },
         })
     }
@@ -233,6 +235,9 @@ pub(super) fn add_items(menus: &mut Menus) {
     }
     // The same key as `+` on many keyboards, without Shift.
     menus.shortcut("=", Box::new(CameraNearer), KEY_CONTEXT);
+    // NOTE: gpui_platform_linux 0.3.0, `keystroke_from_xkb`: the number pad of Linux has these names.
+    menus.shortcut("add", Box::new(CameraNearer), KEY_CONTEXT);
+    menus.shortcut("subtract", Box::new(CameraFarther), KEY_CONTEXT);
 }
 
 /// Says why one of them can do nothing now.
@@ -265,7 +270,8 @@ pub(super) fn handle<E: InteractiveElement>(
         .filter(|(.., way)| !is_flat || !matches!(way, Way::Turn(..)))
         .fold(element, |element, (_, _, action, way)| {
             super::on(element, action.as_ref(), engine, move |engine, cx| {
-                if let Some(to) = way.message() {
+                let part = engine.part_of_a_step(cx);
+                if let Some(to) = way.message(part) {
                     engine.move_camera(to, cx);
                 }
             })
@@ -301,6 +307,7 @@ pub(super) fn bar(now: ViewSide, focus: &FocusHandle, cx: &App) -> impl IntoElem
     let short = short(now);
     let name = Text::new("tools.side").with(&[("now", &SharedString::from(short))]);
     let focus = focus.clone();
-    button("side", short, name, cx)
+    let longest = all().map(|side| side.short.into());
+    button("side", steady(short, longest), name, cx)
         .dropdown_menu(move |menu, _, _| items(menu.action_context(focus.clone()), now))
 }

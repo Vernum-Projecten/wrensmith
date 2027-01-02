@@ -41,7 +41,7 @@ use crate::view::ViewCamera;
 pub(crate) use fly::{Flight, SPEEDS, Speed, UpIsDown};
 pub(crate) use kept::{Kept, bring_back, keep};
 pub(crate) use look::{Eye, EyeItem, Gaze, Look, turn_of};
-pub(crate) use travel::{Journey, go, go_at_once, now};
+pub(crate) use travel::{Journey, go, go_at_once, go_on, now};
 
 /// How far away a camera looks at first, when nobody knows what it shows.
 const FIRST_DISTANCE: f64 = 10.0;

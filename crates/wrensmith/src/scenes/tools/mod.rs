@@ -28,21 +28,23 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::toolbar::{Toolbar, ToolbarGroup};
-use gpui_kit::component::{ActiveTheme, Sizable, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, v_flex};
 use gpui_kit::{
-    Action, App, ClickEvent, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Styled, Subscription, Window, actions, div,
+    Action, App, AvailableSpace, Bounds, ClickEvent, Context, Div, Entity, FocusHandle,
+    InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Styled, Subscription,
+    Window, actions, canvas, div, size,
 };
 pub(crate) use ground::PutOnTheGround;
 pub(crate) use looks::Wireframe;
-use wrensmith_link::message::{CameraStand, HandleTool, ViewChange};
+use wrensmith_link::message::{HandleTool, ViewChange};
 
 use super::view::{KEY_CONTEXT, SceneView};
-use crate::engine::{Engine, Looks, Sight, Tools};
+use crate::engine::{Engine, Eye, Looks, Sight, Tools};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place, State};
 use crate::pieces::{Flat, WithTip};
 use crate::project::Project;
+use crate::theme::scaled;
 
 actions!(
     scene,
@@ -245,39 +247,77 @@ fn marked(button: Button, is_on: bool, cx: &App) -> Button {
     }
 }
 
-/// How wide a view is that has both bars beside each other, in root sizes.
-const WIDE: f32 = 44.;
-/// How high a view is that has room for the mark below the bars. Without it, the menus and the keys do the same.
-const HIGH: f32 = 14.;
+/// How high a view is that has room for the mark below the bars, in the pixels of the designs. Without it, the menus and
+/// the keys do the same.
+const HIGH: f32 = 210.;
 
 /// What the parts over the picture show.
+#[derive(Clone, Copy)]
 pub(super) struct Over {
     pub(super) tools: Tools,
     pub(super) looks: Looks,
     pub(super) sight: Option<Sight>,
-    pub(super) camera: CameraStand,
-    /// How wide and how high the view is, in root sizes.
-    pub(super) size: [f32; 2],
+    pub(super) eye: Eye,
 }
 
 /// Makes what lies over the picture: the tools where a line begins, how the view shows the scene at its end, and the
 /// mark of the axes below.
-pub(super) fn bars(
+///
+/// The second bar is one button when both do not fit beside each other. How wide they are depends on the language, the
+/// size of the text and the steps, so they are measured.
+pub(super) fn over(
+    now: Over,
+    view: &Entity<SceneView>,
+    focus: &FocusHandle,
+) -> impl IntoElement + use<> {
+    let (view, focus) = (view.clone(), focus.clone());
+    let place = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
+        let both = view.update(cx, |_, cx| {
+            let tools = over_the_picture(tools(now.tools, &focus, cx), cx);
+            let looks = looks::bar(now.looks, now.sight, false, &focus, cx);
+            [tools, over_the_picture(looks, cx)]
+        });
+        let natural = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+        let widths = both.map(|bar| {
+            let mut bar = bar.into_any_element();
+            bar.layout_as_root(natural, window, cx).width
+        });
+        let room = scaled(2. * EDGE + BESIDE, cx);
+        let is_small = widths.into_iter().fold(room, |all, one| all + one) > bounds.size.width;
+        let has_mark = bounds.size.height >= scaled(HIGH, cx);
+        let mut all = view.update(cx, |_, cx| {
+            bars(&now, [is_small, has_mark], &focus, cx).into_any_element()
+        });
+        let space = bounds.size.map(AvailableSpace::Definite);
+        all.prepaint_as_root(bounds.origin, space, window, cx);
+        all
+    };
+    canvas(place, |_, mut all, window, cx| all.paint(window, cx))
+        .absolute()
+        .inset_0()
+        .size_full()
+}
+
+/// How far the bars are from the edge of the view and from what is below them, in the pixels of the designs.
+const EDGE: f32 = 10.;
+/// How near the two bars come to each other.
+const BESIDE: f32 = 4.;
+
+/// Makes a bar with the little room around its buttons that the designs have.
+fn row(id: &'static str, cx: &App) -> Toolbar {
+    let between = scaled(2., cx);
+    Toolbar::new(id).min_h_0().p(between).gap(between)
+}
+
+fn bars(
     now: &Over,
+    [is_small, has_mark]: [bool; 2],
     focus: &FocusHandle,
     cx: &Context<SceneView>,
 ) -> impl IntoElement + use<> {
-    let Over {
-        tools: now,
-        looks,
-        sight,
-        camera,
-        size: [width, height],
-    } = *now;
-    let has_tools = now.tool.is_some();
-    let tools = has_tools.then(|| over_the_picture(tools(now, focus, cx), cx));
-    let is_small = width < WIDE;
-    let looks = over_the_picture(looks::bar(looks, sight, is_small, focus, cx), cx);
+    let has_tools = now.tools.tool.is_some();
+    let tools = has_tools.then(|| over_the_picture(tools(now.tools, focus, cx), cx));
+    let looks = looks::bar(now.looks, now.sight, is_small, focus, cx);
     // Without the room for both, the second one goes below the first. Between them the pointer reaches the view.
     let bars = div()
         .w_full()
@@ -286,21 +326,31 @@ pub(super) fn bars(
         .flex_wrap()
         .items_start()
         .justify_between()
-        .gap_2()
+        .gap_x(scaled(BESIDE, cx))
+        .gap_y(scaled(EDGE, cx))
         .child(div().max_w_full().children(tools))
-        .child(looks);
-    let mark = sight
-        .filter(|_| height >= HIGH)
-        .map(|sight| mark::mark(camera, sight.side, cx));
+        .child(over_the_picture(looks, cx));
+    let mark = now.sight.filter(|_| has_mark);
+    let mark = mark.map(|sight| mark::mark(now.eye, sight.side, cx));
     v_flex()
-        .absolute()
-        .top_0()
-        .left_0()
-        .right_0()
-        .p_2()
-        .gap_2()
+        .w_full()
+        .p(scaled(EDGE, cx))
+        .gap(scaled(EDGE, cx))
         .child(bars)
         .child(div().flex().flex_row_dir(cx).justify_end().children(mark))
+}
+
+/// Makes words that keep the room of the longest ones, so that nothing beside them moves when they change.
+fn steady(now: impl Into<SharedString>, all: impl IntoIterator<Item = SharedString>) -> Div {
+    let one = |words: SharedString| {
+        let one = div().col_start(1).row_start(1).whitespace_nowrap();
+        one.child(words)
+    };
+    div()
+        .grid()
+        .grid_cols(1)
+        .children(all.into_iter().map(|words| one(words).invisible()))
+        .child(one(now.into()))
 }
 
 fn over_the_picture(bar: Toolbar, cx: &App) -> Div {
@@ -322,12 +372,19 @@ fn tools(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> Toolbar {
         .label(Text::new("tools.tools"))
         .flex()
         .flex_row_dir(cx)
-        .gap_1();
+        .gap(scaled(2., cx));
     let group = all().into_iter().fold(group, |group, tool| {
         let is_chosen = now.tool == Some(tool.does);
+        let icon = Icon::new(tool.icon);
+        let icon = if is_chosen {
+            icon
+        } else {
+            icon.text_color(cx.theme().muted_foreground)
+        };
         let button = Button::new(tool.id)
             .small()
-            .icon(tool.icon)
+            .size(scaled(28., cx))
+            .icon(icon)
             .accessibility_label(tool.name)
             .with_tip_and_keys(tool.name, tool.action.as_ref(), KEY_CONTEXT)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -343,7 +400,7 @@ fn tools(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> Toolbar {
     });
     // In a narrow view the rest goes on in the next line.
     snapping::buttons(now, focus, cx).into_iter().fold(
-        Toolbar::new("tools")
+        row("tools", cx)
             .flex_wrap()
             .content(group)
             .content(axes::button(now.space, focus, cx)),

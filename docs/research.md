@@ -1001,7 +1001,7 @@ Read on 2027-01-02, for #434.
   Read in the source of `bevy_camera_controller` 0.20.1, `src/free_camera.rs`. `bevy_camera_controller`, `bevy_gizmos` and
   `bevy_dev_tools` 0.20.1 have no mark of the axes that a person can click.
 - **GPUI 0.3.0** gives the keys of the number pad the names of the row above the letters, such as `7`. On Linux without
-  Num Lock they are called `end` or `left`, like the other keys. Read in `gpui_platform_linux` 0.3.0, `src/linux/platform.rs`. On
+  Num Lock they are called `end` or `left`, like the other keys, and `+` and `-` are always `add` and `subtract` there. Read in `gpui_platform_linux` 0.3.0, `src/linux/platform.rs`. On
   Windows the name comes from `MapVirtualKeyW`, in `gpui_platform_windows` 0.3.0, `src/keyboard.rs`. Nobody pressed them
   on Windows or Linux yet.
 

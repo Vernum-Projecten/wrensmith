@@ -8,14 +8,17 @@ use gpui_kit::component::Sizable;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::{
-    Action, App, Entity, FocusHandle, InteractiveElement, IntoElement, SharedString, actions,
+    Action, App, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, actions,
 };
 use wrensmith_link::message::{HandleSpace, ViewChange};
 
+use super::steady;
 use crate::engine::Engine;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, State};
 use crate::pieces::{Flat, WithTip};
+use crate::theme::scaled;
 
 actions!(
     scene,
@@ -82,7 +85,11 @@ pub(super) fn button(now: HandleSpace, focus: &FocusHandle, cx: &App) -> impl In
         .small()
         .compact()
         .icon(IconName::Globe)
-        .label(short)
+        .h(scaled(28., cx))
+        .child(steady(
+            short,
+            [Text::new("tools.world"), Text::new("tools.own")].map(Into::into),
+        ))
         .dropdown_caret(true)
         .accessibility_label(name.clone())
         .with_tip(name)

@@ -163,6 +163,11 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.click("speed")?;
     scene.draw_usual("scene-speeds", to)?;
     super::frame::type_keys(&mut scene.cx, window, "escape");
+    scene.make_smallest()?;
+    scene.click("view-menu")?;
+    super::frame::type_keys(&mut scene.cx, window, "down enter");
+    scene.draw_now("scene-view-menu-smallest", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "escape escape");
     show(&mut scene, "empty.bsn")?;
     scene.wait_for("add-first")?;
     scene.draw("scene-empty", to)?;

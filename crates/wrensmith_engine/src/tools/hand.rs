@@ -234,7 +234,8 @@ fn moves(world: &mut World, to: Vec2) {
             zoom(world, place, ops::powf(LINE, way / LINE_IN_PIXELS));
             Hand::Nears(place, to)
         }
-        Hand::Waits(from) if from.distance(to) > DRAG => return take_off(world),
+        // The app tells of no move that can still be a click.
+        Hand::Waits(from) if from != to => return take_off(world),
         _ => return,
     };
     world.insert_resource(hand);

@@ -16,7 +16,7 @@ use wrensmith_link::message::{
 };
 use wrensmith_scene::ThingId;
 
-use crate::gaze::{Eye, Look, SPEEDS, Speed, UpIsDown, go, go_at_once, now, turn_of};
+use crate::gaze::{Eye, Look, SPEEDS, Speed, UpIsDown, go, go_at_once, go_on, now, turn_of};
 use crate::pace::Redraw;
 use crate::scene::{self, ShownScene};
 use crate::select::{self, Bodies, HiddenOrLocked, Selected};
@@ -49,6 +49,7 @@ pub(super) fn state(world: &mut World) -> ViewState {
             at: position(camera.place.translation),
             target: position(camera.look().target),
         };
+        state.right = position(camera.place.rotation * Vec3::X);
         state.height = Amount::new(camera.look().height).unwrap_or_default();
     }
     state
@@ -163,19 +164,19 @@ pub(crate) fn move_camera(world: &mut World, to: &CameraMove) -> Result<ViewStat
                 return Err(Refusal::NotUnderstood);
             }
             let turn = turned(look.turn, right.get(), up.get());
-            go(world, Look { turn, ..look }, ViewSide::Free);
+            go_on(world, Look { turn, ..look }, ViewSide::Free);
         }
         CameraMove::Pan { right, up } => {
             let unit = look.height / view::height(world);
             let by = look.turn * (Vec3::new(right.get(), up.get(), 0.0) * unit);
             let target = look.target + by;
-            go(world, Look { target, ..look }, side);
+            go_on(world, Look { target, ..look }, side);
         }
         CameraMove::Zoom { factor } => {
             if factor.get() <= 0.0 {
                 return Err(Refusal::NotUnderstood);
             }
-            go(world, look.nearer(look.target, factor.get()), side);
+            go_on(world, look.nearer(look.target, factor.get()), side);
         }
         _ => return Err(Refusal::NotUnderstood),
     }

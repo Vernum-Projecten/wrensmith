@@ -12,7 +12,7 @@ use wrensmith_link::message::{
     Position, Scroll, ViewChange, ViewSide,
 };
 
-use super::{Eye, now};
+use super::{Eye, Look, now};
 use crate::questions::{change_view, move_camera};
 use crate::scene;
 use crate::tools::table::{SIZE, Table, alt, button, camera, key, shift, thing, to};
@@ -190,8 +190,7 @@ fn a_right_click_keeps_a_straight_side_and_a_flight_leaves_it() {
     let ways = [
         (to(middle + Vec2::new(60.0, 0.0)), true),
         (letter('w', true), true),
-        // A hand is never quite still during a click.
-        (to(middle + Vec2::new(2.0, 1.0)), false),
+        (to(middle), false),
     ];
     for (input, flies) in ways {
         let mut table = table();
@@ -577,4 +576,67 @@ fn the_speed_of_a_flight_comes_from_a_choice_and_from_the_wheel() {
     table.rest();
     let state = change_view(table.app.world_mut(), &[]).expect("it stands");
     assert!(state.speed > eight, "{state:?}");
+}
+
+/// The app sends a small part of a step again and again while a key stays down.
+#[test]
+fn many_small_moves_in_a_row_go_evenly_and_stop_soon() {
+    let number = |number| Amount::new(number).expect("a number");
+    let none = number(0.0);
+    let moves = [
+        CameraMove::Orbit {
+            right: number(2.0),
+            up: none,
+        },
+        CameraMove::Pan {
+            right: number(10.0),
+            up: none,
+        },
+        CameraMove::Zoom {
+            factor: number(1.03),
+        },
+    ];
+    for to in moves {
+        let mut table = table();
+        let start = table.look();
+        let mut ways = vec![0.0];
+        // As far as it got, whatever moves.
+        let way = |look: Look| {
+            look.turn.angle_between(start.turn)
+                + look.target.distance(start.target)
+                + (start.height / look.height).ln().abs()
+        };
+        for _ in 0..30 {
+            move_camera(table.app.world_mut(), &to).expect("it moves");
+            for _ in 0..2 {
+                thread::sleep(Duration::from_millis(16));
+                table.rounds(1);
+            }
+            ways.push(way(table.look()));
+        }
+        let held = *ways.last().expect("a way");
+        table.rest();
+        let whole = way(table.look());
+        assert!(held > whole * 0.7, "{to:?}: {held} of {whole}");
+        let steps = ways.windows(2).skip(10).map(|two| two[1] - two[0]);
+        let most = steps.fold(0.0_f32, f32::max);
+        assert!(most < whole / 30.0 * 3.0, "{to:?} jumps: {most} of {whole}");
+    }
+}
+
+#[test]
+fn a_camera_turns_to_the_side_that_was_asked_for() {
+    let number = |number| Amount::new(number).expect("a number");
+    let mut table = table();
+    let (before, target) = (table.eye(), table.look().target);
+    let (right, up) = (number(30.0), number(20.0));
+    go(&mut table, &CameraMove::Orbit { right, up });
+    let after = table.eye();
+    let seen = before
+        .to_matrix()
+        .inverse()
+        .transform_point3(after.translation);
+    assert!(seen.x > 0.1 && seen.y > 0.1, "{seen} is not right and up");
+    let gone = before.translation.distance(target) - after.translation.distance(target);
+    assert!(gone.abs() < 1e-2, "it keeps its distance: {gone}");
 }

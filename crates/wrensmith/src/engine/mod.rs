@@ -40,12 +40,12 @@ mod viewing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
-    CameraStand, Input, InputNumber, PathInProject, Refusal, ThingNumber, ViewSize, WhyUnseen,
+    CameraPlace, Input, InputNumber, PathInProject, Refusal, ThingNumber, ViewSize, WhyUnseen,
 };
 use wrensmith_project::look::Game;
 use wrensmith_project::scenes::HiddenOrLocked;
@@ -70,7 +70,7 @@ pub(crate) use order::{Needs, in_order, in_order_with, refuse, when_all_went};
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
-pub(crate) use viewing::{Looks, Sight, Tools, steps_of};
+pub(crate) use viewing::{Eye, Looks, Sight, Tools, steps_of};
 
 /// The engine of one project, as its window sees it.
 pub(crate) struct Engine {
@@ -90,7 +90,13 @@ pub(crate) struct Engine {
     in_view: Option<PathInProject>,
     viewing: Viewing,
     /// Where the camera of the view stands.
-    camera: Entity<CameraStand>,
+    camera: Entity<Eye>,
+    /// Where it stood last in each scene with a tab, for an engine that starts again.
+    places: BTreeMap<PathInProject, CameraPlace>,
+    /// The scenes that the engine of now looks at from there.
+    placed: BTreeSet<PathInProject>,
+    /// When a key moved the camera last, and in which gesture.
+    moved: Option<(u64, Instant)>,
     /// How many changes of the view the engine did not answer yet.
     changes_asked: u32,
     /// What is selected in each scene with a tab. It stays while the engine starts again.
@@ -177,7 +183,10 @@ impl Engine {
             view: None,
             in_view: None,
             viewing: Viewing::new(cx),
-            camera: cx.new(|_| CameraStand::default()),
+            camera: cx.new(|_| Eye::default()),
+            places: BTreeMap::new(),
+            placed: BTreeSet::new(),
+            moved: None,
             changes_asked: 0,
             selected: BTreeMap::new(),
             lost: BTreeMap::new(),
@@ -349,6 +358,8 @@ impl Engine {
         self.not_taken.remove(scene);
         self.of_scenes.forget(scene);
         self.selected.remove(scene);
+        self.places.remove(scene);
+        self.placed.remove(scene);
         self.lost.remove(scene);
         self.apart.remove(scene);
         if self.front.as_ref() == Some(scene) {
@@ -364,17 +375,6 @@ impl Engine {
     /// it can have another one, and only the one in use counts.
     pub(crate) fn needs_size(&self, scene: &PathInProject, view: ViewSize) -> bool {
         self.front.as_ref() == Some(scene) && self.view != Some(view)
-    }
-
-    /// Returns how wide and how high the view in use is, in units of the interface.
-    pub(crate) fn view_size(&self) -> [f32; 2] {
-        self.view.map_or([0.; 2], |view| {
-            let pixels = view.pixels();
-            [pixels.width(), pixels.height()].map(|side| {
-                let side = u16::try_from(side).unwrap_or(u16::MAX);
-                f32::from(side) / view.scale()
-            })
-        })
     }
 
     /// Tells the engine how large the view in use is.

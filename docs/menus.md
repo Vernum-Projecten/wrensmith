@@ -311,6 +311,8 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `+` | Zooms in |
 | `SceneView && !Input` | `=` | The same |
 | `SceneView && !Input` | `-` | Zooms out |
+| `SceneView && !Input` | `add` | `+` of the number pad on Linux |
+| `SceneView && !Input` | `subtract` | `-` of the number pad on Linux |
 | `SceneView && !Input` | `right` | One step on the X axis with the tool: moves, turns or scales the selection |
 | `SceneView && !Input` | `left` | The same step back on the X axis |
 | `SceneView && !Input` | `pageup` | The same step on the Y axis |

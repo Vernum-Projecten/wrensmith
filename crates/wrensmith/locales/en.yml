@@ -1561,6 +1561,8 @@ tools:
   lit: "Lit"
   unlit: "Unlit"
   wireframe: "Wireframe"
+  # The same on the button, which is short.
+  wire: "Wire"
   # %{now} is "Lit", "Unlit" or "Wireframe".
   surfaces: "How the surfaces look: %{now}"
   show: "Show"

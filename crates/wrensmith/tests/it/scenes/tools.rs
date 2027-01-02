@@ -21,6 +21,8 @@ fn open_in(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHan
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     activate(window, cx);
+    // The letters of the tests are wider than those of a person, and both bars have to fit beside each other.
+    VisualTestContext::from_window(window, cx).simulate_resize(size(px(3000.), px(900.)));
     choose(scene, window, cx);
     wait_for("the picture", cx, draws(scene));
     (desk, folder.join("assets").join(scene), window)
@@ -677,6 +679,7 @@ fn the_speed_of_the_camera_stays_for_a_new_engine_and_another_project(cx: &mut T
     wait_id("projects", cx);
     let window = open_and_trust(&other, cx);
     activate(window, cx);
+    VisualTestContext::from_window(window, cx).simulate_resize(size(px(3000.), px(900.)));
     choose("village.bsn", window, cx);
     wait_for("the picture", cx, draws("village.bsn"));
     wait_words("Speed of the camera: 16 m/s", cx);
@@ -697,6 +700,74 @@ fn a_small_view_has_one_button_for_how_it_shows_a_scene(cx: &mut TestAppContext)
     for key in ["down", "enter", "down", "enter"] {
         press(window, key, cx);
     }
-    VisualTestContext::from_window(window, cx).simulate_resize(size(px(1440.), px(900.)));
+    VisualTestContext::from_window(window, cx).simulate_resize(size(px(3000.), px(900.)));
+    wait_words("Side of the view: Top", cx);
+}
+
+/// Each press while a key stays down goes only as far as the time since the last one.
+#[gpui_kit::test]
+fn a_key_that_stays_down_moves_the_camera_evenly(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    for _ in 0..2 {
+        key_down("-", window, cx);
+        goes(&desk, "Zoom { factor: Amount(0.8)", cx);
+        cx.executor().advance_clock(Duration::from_millis(50));
+        again("-", window, cx);
+        // A whole second counts as 100 ms, which is four tenths of a step.
+        goes(&desk, "Zoom { factor: Amount(0.9", cx);
+        cx.executor().advance_clock(Duration::from_secs(1));
+        again("-", window, cx);
+        goes(&desk, "Zoom { factor: Amount(0.91", cx);
+        key_up("-", window, cx);
+    }
+}
+
+#[gpui_kit::test]
+fn a_right_click_with_an_unsteady_hand_moves_nothing(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_words("Side of the view: Perspective", cx);
+    let middle = look(window, cx, |window| window.find("view").bounds().center()).unwrap();
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_move(middle, None, Modifiers::default());
+    for (by, is_told) in [(3., false), (6., true)] {
+        let (right, none) = (MouseButton::Right, Modifiers::default());
+        let before = inputs(&desk).lines().count();
+        let mut person = VisualTestContext::from_window(window, cx);
+        person.simulate_mouse_down(middle, right, none);
+        person.simulate_mouse_move(middle + point(px(by), px(0.)), right, none);
+        person.simulate_mouse_up(middle + point(px(by), px(0.)), right, none);
+        let up = "button: Right, down: false";
+        let news = |cx: &mut TestAppContext| {
+            cx.run_until_parked();
+            let all = inputs(&desk);
+            all.lines()
+                .skip(before)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        wait_so("the button goes up", cx, |cx| {
+            news(cx).iter().any(|line| line.contains(up))
+        });
+        let all = news(cx);
+        let down = all.iter().position(|line| line.contains("down: true"));
+        let moved = all.iter().skip(down.unwrap() + 1);
+        let moved = moved.take_while(|line| !line.contains(up));
+        let moved = moved.filter(|line| line.contains("PointerMoved")).count();
+        assert_eq!(moved > 0, is_told, "{by}: {all:?}");
+        press(window, "escape", cx);
+    }
+}
+
+#[gpui_kit::test]
+fn a_new_engine_looks_at_a_scene_from_the_same_side(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_words("Side of the view: Perspective", cx);
+    press(window, "7", cx);
+    wait_words("Side of the view: Top", cx);
+    goes(&desk, "Side(Top)", cx);
+    starts(&desk).last().unwrap().end();
+    wait_so("another engine", cx, |_| starts(&desk).len() == 2);
+    goes(&desk, "Return(", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
     wait_words("Side of the view: Top", cx);
 }

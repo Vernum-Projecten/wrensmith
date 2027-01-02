@@ -11,6 +11,7 @@ use serde::Deserialize;
 use wrensmith_link::message::{Amount, ViewChange};
 
 use super::looks::button;
+use super::steady;
 use crate::engine::{Engine, Sight};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Name, Place, State};
@@ -104,7 +105,12 @@ pub(super) fn bar(now: Amount, focus: &FocusHandle, cx: &App) -> impl IntoElemen
     let short = words(now.get());
     let name = Text::new("tools.speed").with(&[("now", &short)]);
     let focus = focus.clone();
-    button("speed", short, name, cx)
+    // The wheel gives numbers between the steps.
+    let longest = all()
+        .map(|speed| words(speed.speed()))
+        .into_iter()
+        .chain([words(8.8)]);
+    button("speed", steady(short, longest), name, cx)
         .icon(IconName::Video)
         .dropdown_menu(move |menu, _, _| items(menu.action_context(focus.clone()), now))
 }

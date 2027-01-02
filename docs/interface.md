@@ -374,7 +374,7 @@ same.
 - Where the two bars do not fit beside each other, the second one becomes one button, "View". Its menu has the sides, the
   surfaces, what shows, and the speed.
 - The button with the speed says how fast the camera flies. The wheel changes it during a flight. It stays until the app
-  closes, and then it is 4 m/s again.
+  closes, and then it is 4 m/s again. A second window that is open already keeps its own speed.
 - Several things turn and scale around their middle. What is inside another selected thing moves
   with that one. "Local" takes the axes of the thing that was selected last.
 

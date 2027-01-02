@@ -232,10 +232,7 @@ impl Render for SceneView {
             tools: engine.tools(),
             looks,
             sight: engine.sight(),
-            camera: *engine.camera().read(cx),
-            size: engine
-                .view_size()
-                .map(|side| side / f32::from(window.rem_size())),
+            eye: *engine.camera().read(cx),
         });
         // Two of them would cover a small view.
         let line = self
@@ -274,7 +271,7 @@ impl Render for SceneView {
             .min_h_0()
             .relative()
             .child(view)
-            .children(over.map(|over| tools::bars(&over, &self.focus, cx)))
+            .children(over.map(|over| tools::over(over, &cx.entity(), &self.focus)))
             .child(
                 // It lies over the picture, so nothing moves when a line comes or goes.
                 v_flex()

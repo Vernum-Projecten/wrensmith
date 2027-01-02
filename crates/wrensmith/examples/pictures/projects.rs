@@ -204,6 +204,14 @@ impl Scene {
         )
     }
 
+    /// Makes the window as small as it gets.
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    pub(crate) fn make_smallest(&mut self) -> Made {
+        let window = self.window().ok_or("no window")?;
+        resize(&mut self.cx, window, size(px(800.), px(500.)))?;
+        self.settle()
+    }
+
     /// Makes one picture of the window as it is. Another size would take the pointer away.
     pub(crate) fn draw_now(&mut self, name: &str, to: &Path) -> Made {
         let window = self.window().ok_or("no window")?;

@@ -44,6 +44,10 @@ impl SceneView {
     }
 
     fn pointer(&mut self, at: gpui_kit::Point<Pixels>, place: Place, cx: &Context<Self>) {
+        // The engine begins to fly with the first move that it hears of.
+        if self.held.right_click.is_some() {
+            return;
+        }
         if !self.held.buttons.is_empty() || (place.is_over && self.is_live(cx)) {
             self.held.is_inside = true;
             if let Some(to) = point_in(at, place.bounds, place.scale) {
@@ -310,9 +314,10 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             if phase.capture() && view.held.buttons.contains(&event.button) {
                 view.pointer(event.position, place, cx);
                 view.press(event.button, false, cx);
+                let click = view.held.right_click.take();
                 view.pointer(event.position, place, cx);
                 if event.button == MouseButton::Right
-                    && let Some(at) = view.held.right_click.take()
+                    && let Some(at) = click
                     && let Some(under) = point_in(at, place.bounds, place.scale)
                 {
                     view.open_menu(under, at, window, cx);
