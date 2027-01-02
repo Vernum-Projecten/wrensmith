@@ -319,11 +319,10 @@ pub(super) fn duplicate(
                 let why = Text::new("scene_file.still_changes").into();
                 return failed(Text::new("scene_file.copy_failed"), &scene, why, cx);
             }
+            // A slow disk does not say in time which names are taken, and the copy looks again.
             let known = look(&project, cx).await;
-            let folder = name::folder(&scene);
-            let free = name::free(folder, name::of(&scene), &known.taken);
-            let copied = match name::scene(folder, &free, &known.taken) {
-                Ok(copy) => desk.copy_scene(scene.clone(), copy).answer().await,
+            let copied = match name::copies(&scene, &known.taken) {
+                Ok(names) => desk.copy_scene(scene.clone(), names).answer().await,
                 // The name came from the disk, and another system made it.
                 Err(problem) => {
                     let why = SharedString::from(problem.words());
