@@ -13,7 +13,6 @@ use gpui_kit::{
 };
 
 use super::{Spot, StatusWords, add, height};
-use crate::language::Text;
 use crate::layouts;
 use crate::panels::tests::add_all;
 use crate::process::tests::start_app_with;
@@ -104,9 +103,8 @@ fn the_buttons_say_their_names(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(window.find("find-command").label(), Some("Find a command"));
-        let layout = Text::new("bar.layout").with(&[("name", "Default")]);
-        assert_eq!(window.find("layout").label(), Some(layout.as_ref()));
-        window.click("layout", cx);
+        assert_eq!(window.find("cog").label(), Some("Settings"));
+        window.click("cog", cx);
         window.render_frame(cx);
         assert!(!window.find_all_by_role(Role::MenuItem).is_empty());
     })

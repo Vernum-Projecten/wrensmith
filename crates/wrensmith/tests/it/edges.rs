@@ -271,7 +271,7 @@ fn what_opens_over_a_project_stays_in_the_window(cx: &mut TestAppContext) {
     // The page changes until the build is over, and then every box in it is new.
     let window = wait_work("The game is built", cx);
     let (mut menus, mut tips) = (0, 0);
-    let has_menu = |name: &str| name.starts_with("Layout:");
+    let has_menu = |name: &str| name == "Settings";
     in_each_size(&desk, window, cx, |at, cx| {
         menus += open_each_menu(window, at, Role::Button, has_menu, cx)[0];
         tips += show_each_tip(window, at, cx);

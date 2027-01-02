@@ -274,7 +274,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
         game,
         tools,
         ("Window", "Minimise|Zoom|Full screen|-|Background work"),
-        ("Help", "Guide|Report a problem…|Website"),
+        ("Help", "Guide|Shortcuts|Report a problem…|Website"),
     ];
     let others = [
         ("File", others_file.as_str()),
@@ -286,7 +286,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
         ("Window", window),
         (
             "Help",
-            "Guide|Report a problem…|Website|-|Check for updates…|About Wrensmith",
+            "Guide|Shortcuts|Report a problem…|Website|-|Check for updates…|About Wrensmith",
         ),
     ];
     for system in SYSTEMS {
@@ -501,7 +501,10 @@ fn a_feature_adds_its_items_at_a_fixed_place(cx: &mut TestAppContext) {
     let mut after = menus(SYSTEM);
     feature::add_items(&mut after);
     let help = texts(after.native()).pop().unwrap().1;
-    assert!(help.join("|").starts_with("Guide|Hush|Report a problem…"));
+    assert!(
+        help.join("|")
+            .starts_with("Guide|Shortcuts|Hush|Report a problem…")
+    );
     assert_eq!(texts(before.native()), texts(after.native()));
 }
 
@@ -606,7 +609,7 @@ fn an_item_looks_the_same_with_the_mouse_and_with_the_keys(cx: &mut TestAppConte
     let folder = desk.game("herd", MAIN).unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
-    click_at(window, center("layout", window, cx), cx);
+    click_at(window, center("cog", window, cx), cx);
     press(window, "down", cx);
     let first = chosen(Role::MenuItem, window, cx).unwrap();
     press(window, "down", cx);

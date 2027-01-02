@@ -506,26 +506,14 @@ fn the_focus_goes_with_a_dropped_panel(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_focus_stays_in_the_window_when_the_layout_button_hides_a_panel(cx: &mut TestAppContext) {
+fn the_focus_stays_in_the_window_when_a_command_hides_a_panel(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
-    let choose = |name: &str, cx: &mut TestAppContext| {
-        click_label("Layout: Default", window, cx);
-        let at = cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            let items = window.find_all_by_role(Role::MenuItem);
-            // Windows and Linux also have the menu "Edit", in the row above.
-            let item = items.iter().rfind(|item| item.label() == Some(name));
-            item.unwrap().bounds().center()
-        });
-        let at = at.unwrap();
-        drag(window, at, at, cx);
-    };
     go_to("inspector", window, cx);
-    choose("Edit", cx);
+    act(window, toggle("inspector"), cx);
     assert!(!on_screen(cx).contains(&"inspector"));
     assert_eq!(focused(window, cx), Some("view"), "the view gets the room");
-    choose("Edit", cx);
+    act(window, toggle("inspector"), cx);
     assert_eq!(focused(window, cx), Some("inspector"));
 }
 

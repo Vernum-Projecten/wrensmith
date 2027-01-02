@@ -19,8 +19,9 @@ use gpui_kit::{
 };
 use wrensmith_desktop::look::{ChosenColours, Contrast as SystemContrast, SystemLook};
 
-use super::EditorSettings;
+use super::{EditorSettings, KeyboardShortcuts};
 use crate::about::About;
+use crate::language::Text;
 use crate::messages::Topic;
 use crate::messages::tests::{click, file_shown, has, nodes, open_topics, watch_file_manager};
 use crate::preferences::{self, Edit, Name};
@@ -90,6 +91,24 @@ pub(super) fn click_name(name: &str, window: AnyWindowHandle, cx: &mut TestAppCo
         let place = window.find_by_label(name).bounds().center();
         click_at(place, window, cx);
     });
+}
+
+/// The cog and the Help menu go to the shortcuts, also when the window is open on another page.
+#[gpui_kit::test]
+fn the_shortcuts_open_at_their_page(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    let page = gpui_kit::SharedString::from(Text::new("editor_settings.find_by_keys"));
+    cx.update(|cx| cx.dispatch_action(&KeyboardShortcuts));
+    cx.run_until_parked();
+    let window = cx.windows()[1];
+    assert!(says(&page, window, cx), "it opens there");
+    click_name("General", window, cx);
+    assert!(!says(&page, window, cx));
+    cx.update(|cx| cx.dispatch_action(&KeyboardShortcuts));
+    cx.run_until_parked();
+    assert!(says(&page, window, cx), "it goes there");
+    assert_eq!(cx.windows().len(), 2);
 }
 
 #[gpui_kit::test]

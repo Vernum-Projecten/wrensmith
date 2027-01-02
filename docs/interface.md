@@ -402,9 +402,6 @@ same.
   drop it appears at that edge, and the panel opens the side.
 - A hidden panel comes back where it was. A panel keeps its content when it moves, and when you
   choose another layout.
-- The layout button at the top, which goes into the cog in 0.3.0, has the layouts, every panel and the sides, under
-  headings. A mark stands before what you see now. What cannot do anything now, such as an empty side, is not there.
-  The picture of it has no sides.
 - A tab has the icon and the name of its panel, and that of a scene has the mountain.
 - A command works on the panel with the focus, and also while its tab has the focus.
 - **When there is little room,** the middle keeps 480 by 300 pixels, or 55% of the width and 60%
@@ -530,9 +527,9 @@ says which release brings which place.
 - The branch comes from the files of Git, and nothing of a project runs for it. Its menu is the Branches screen.
   Below Pull, Commit and Push stands in small words what each one does.
 
-**The cog** at the far top right opens a menu: Settings, Project settings, Shortcuts and AI tools, then Theme, Text size and
-Layout, which change at once, and Check for updates. Each entry also stands in one of the [menus](menus.md), so nothing
-is only there.
+**The cog** at the far top right opens a menu: Settings and Shortcuts, then Theme, Text size and Layout, which change at
+once, and Check for updates. Project settings and AI tools come with their pages. Each entry also stands in one of the
+[menus](menus.md), so nothing is only there.
 
 **In a small window** parts go in this order: the word of the project beside its badge, the branch, and then Save, Undo
 and Redo, which the menus and keys still have. Last the bars at both sides go. A button at the top then has the name of

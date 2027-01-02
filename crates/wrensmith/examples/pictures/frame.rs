@@ -282,9 +282,9 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     cx.update_window(window, |_, window, cx| {
         use gpui_kit::test::TestWindowExt;
         window.render_frame(cx);
-        window.click("layout", cx);
+        window.click("cog", cx);
     })?;
-    picture(&mut cx, window, &to.join("layout-menu.png"))?;
+    picture(&mut cx, window, &to.join("cog-menu.png"))?;
     type_keys(&mut cx, window, "escape");
     run(&mut cx, window, "layout::Delete", None)?;
     picture(&mut cx, window, &to.join("delete-layout.png"))?;

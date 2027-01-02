@@ -781,6 +781,14 @@ pub(crate) fn places(to: &Path) -> Made {
     scene.click("bar-problems")?;
     scene.click("bar-problems")?;
     scene.draw("places-below", to)?;
+    scene.click("cog")?;
+    for key in ["down", "down", "down", "right"] {
+        pointer(&mut scene, |window, cx| window.press(key, cx))?;
+    }
+    scene.draw("places-cog", to)?;
+    for key in ["escape", "escape"] {
+        pointer(&mut scene, |window, cx| window.press(key, cx))?;
+    }
     scene.click("bar-inspector")?;
     scene.click("bar-inspector")?;
     scene.draw("places-right", to)?;

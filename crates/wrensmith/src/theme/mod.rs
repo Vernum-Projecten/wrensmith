@@ -35,9 +35,9 @@ use crate::menus;
 use crate::window::has_menu_row;
 use chosen::Strength;
 
-#[cfg(test)]
-pub(crate) use commands::{Dark, Larger, Light, NormalSize, Smaller, StrongContrast};
-pub(crate) use commands::{add_items, why_not};
+pub(crate) use commands::{
+    Dark, FollowSystem, Larger, Light, NormalSize, Smaller, StrongContrast, add_items, why_not,
+};
 pub use look::{Brightness, Contrast, InterfaceSize, Look};
 pub(crate) use system::follow;
 pub(crate) use tints::{TINTS, tint};
