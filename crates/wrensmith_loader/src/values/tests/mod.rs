@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+mod lists;
+
 use std::borrow::Cow;
 use std::num::NonZeroU8;
 use std::ops::{Range, RangeInclusive};
@@ -398,11 +400,6 @@ fn a_value_that_is_written_reads_the_same() {
     );
     assert_eq!(again, first);
     assert_eq!(write(&registry, &files(&app), &f32::NAN), None);
-    assert_eq!(
-        write(&registry, &files(&app), &vec![1_u8]),
-        None,
-        "a scene has no lists"
-    );
 }
 
 #[test]

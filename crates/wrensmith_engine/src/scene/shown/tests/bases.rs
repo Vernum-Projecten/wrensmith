@@ -17,6 +17,7 @@ use bevy::ecs::name::Name;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::ecs::world::World;
 use bevy::reflect::TypePath as _;
+use bevy::reflect::std_traits::ReflectDefault;
 use bevy::scene::{ScenePatchInstance, ScenePlugin};
 use bevy::transform::TransformPlugin;
 use bevy::transform::components::{GlobalTransform, Transform};
@@ -133,6 +134,7 @@ impl Both {
             BsnPlugin,
         ));
         game.register_type::<Link>()
+            .register_type::<Way>()
             .register_type::<Transform>()
             .register_type::<GlobalTransform>()
             .register_type::<Visibility>();
@@ -857,4 +859,62 @@ proptest! {
         fs::write(both.folder.path().join(PLACE), &both.text).unwrap();
         both.check().unwrap();
     }
+}
+
+/// A part with lists, as a game has it.
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+struct Way {
+    points: Vec<u8>,
+    walk: Walk,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Reflect)]
+enum Walk {
+    #[default]
+    Not,
+    Along {
+        stops: Vec<u8>,
+        speed: f32,
+    },
+}
+
+const WAY: &str = "wrensmith_engine::scene::shown::tests::bases::Way";
+
+#[test]
+fn a_list_goes_over_the_one_of_the_scene_inside_as_in_the_game() -> Outcome {
+    let list = "wrensmith_loader::List";
+    let walk = format!(
+        "wrensmith_engine::scene::shown::tests::bases::Walk::Along {{ stops: {list}(1, \"no\", 3), speed: 1.0 }}"
+    );
+    let inner = format!("#Nest {WAY} {{ points: {list}(1, 2, 3), walk: {walk} }}");
+    let text = format!("#Top :\"nest.bsn\" {WAY} {{ points: {list}(9) }}");
+    let more = |view: &mut App| {
+        view.register_type::<Way>();
+    };
+    let mut both = Both::with(&[("a.bsn", &text), ("nest.bsn", &inner)], more)?;
+    both.check()?;
+    let way = |both: &Both| {
+        let top = entity(&both.view, named(&both.view, "Top"));
+        both.view.world().get::<Way>(top).cloned()
+    };
+    let along = |stops: &[u8], speed| Walk::Along {
+        stops: stops.to_vec(),
+        speed,
+    };
+    let expected = Way {
+        points: vec![9],
+        walk: along(&[1, 3], 1.0),
+    };
+    assert_eq!(way(&both), Some(expected));
+    // The list would stand in this file then, and without the row that does not fit.
+    let set = Edit::SetValue {
+        things: vec![named(&both.view, "Top")],
+        part: WAY.to_owned(),
+        field: "walk.speed".parse()?,
+        value: "2.0".to_owned(),
+    };
+    assert!(!run(&mut both.view, set));
+    assert_eq!(scene(&both.view).document().write(), text);
+    Ok(())
 }

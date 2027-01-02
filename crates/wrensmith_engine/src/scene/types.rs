@@ -6,7 +6,7 @@
 use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::World;
 use bevy::reflect::{PartialReflect, ReflectMut, ReflectRef, TypeRegistry};
-use wrensmith_bsn::{Limits, PartKind, read_part, read_value};
+use wrensmith_bsn::{LIST, Limits, PartKind, read_part, read_value};
 use wrensmith_link::message::PathInProject;
 use wrensmith_loader::values::{Files, Maker, find_type, is_part_of_a_thing, write};
 use wrensmith_scene::{MissingValue, Step, Types};
@@ -72,7 +72,10 @@ impl Types for KnownTypes<'_> {
         if !maker.misfits.is_empty() {
             return None;
         }
-        write_around(&registry, &files, outer, inside)
+        let text = write_around(&registry, &files, outer, inside)?;
+        // A game with an older library would leave out all that stands around a list. So the app has to offer the newer
+        // one first (#443), and then look whether a scene inside this one left a row out.
+        (!text.contains(LIST)).then_some(text)
     }
 }
 

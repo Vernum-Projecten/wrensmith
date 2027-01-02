@@ -15,11 +15,12 @@ use bevy::image::Image;
 use bevy::math::Vec3;
 use bevy::reflect::Reflect;
 use bevy::reflect::std_traits::ReflectDefault;
+use wrensmith_bsn::{Limits, read_value};
 use wrensmith_link::message::{
     DescribeTypes, FieldInfo, SceneText, ThingNumber, TypeInfo, ValueKind, ValueLimits, ValueNow,
     WhyLocked,
 };
-use wrensmith_loader::values::is_part_of_a_thing;
+use wrensmith_loader::values::{Maker, is_part_of_a_thing, write};
 
 use super::{Teller, describe};
 use crate::pace::tests::engine;
@@ -390,4 +391,41 @@ fn a_value_that_no_file_can_hold_says_why() {
         WhyLocked::TooMuch,
         "two do not fit into one answer"
     );
+}
+
+/// A value that the app writes and no game reads would be lost in the next start.
+#[test]
+fn what_is_written_of_each_type_reads_the_same() {
+    let app = engine();
+    let registry = app.world().resource::<AppTypeRegistry>().read();
+    let files = scene::files_now(app.world());
+    let mut count = 0;
+    for kind in registry.iter() {
+        let Some(default) = kind.data::<ReflectDefault>() else {
+            continue;
+        };
+        let value = default.default();
+        let Some(text) = write(&registry, &files, value.as_partial_reflect()) else {
+            continue;
+        };
+        let name = kind.type_info().type_path();
+        let read = read_value(&text, Limits::default());
+        let read = read.unwrap_or_else(|error| panic!("{name}: {error}: {text}"));
+        let nobody = |_: &str| None;
+        let mut maker = Maker::new(&registry, &files, &nobody);
+        let mut made = default.default();
+        let done = maker.write_value(made.as_partial_reflect_mut(), &read);
+        assert!(
+            done.is_ok() && maker.misfits.is_empty(),
+            "{name}: {done:?} {:?}: {text}",
+            maker.misfits
+        );
+        assert_ne!(
+            made.reflect_partial_eq(value.as_partial_reflect()),
+            Some(false),
+            "{name}: {text}"
+        );
+        count += 1;
+    }
+    assert!(count > 300, "only {count}");
 }

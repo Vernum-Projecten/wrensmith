@@ -436,6 +436,36 @@ fn the_same_value_needs_a_choice() {
     }
 }
 
+/// Its rows have no names, so the second row of one side can be the third of the other.
+#[test]
+fn a_list_is_one_value() {
+    let start = "#Cart Way { stops: wrensmith_loader::List(\"a\", \"b\"), speed: 1.0 }\n";
+    let mut scene = OpenScene::from_file(start).unwrap();
+    set(&mut scene, "Cart", "Way", "stops.0", "\"c\"");
+    let file = start.replace("\"b\"", "\"d\"");
+    let compared = scene.compare(&file, &Choices::new()).unwrap();
+    let [clash] = &*compared.clashes else {
+        panic!("{compared:?}");
+    };
+    let text = |text: &Option<Foreign<String>>| text.as_ref().unwrap().raw().clone();
+    assert_eq!(text(&clash.yours), "wrensmith_loader::List(\"c\", \"b\")");
+    assert_eq!(text(&clash.file), "wrensmith_loader::List(\"a\", \"d\")");
+    let file = start.replace("1.0", "2.0");
+    assert_eq!(
+        joined(&mut scene, &file, &Choices::new()),
+        file.replace("\"a\"", "\"c\"")
+    );
+    let differences = |file: &str| {
+        let scene = OpenScene::from_file(start).unwrap();
+        scene.compare(file, &Choices::new()).unwrap().file.len()
+    };
+    let other_space = start.replace("(\"a\", \"b\")", "(\n    \"a\",\n    \"b\",\n)");
+    assert_eq!(differences(&other_space), 0);
+    // Only the type knows whether the order means something, as for the points of a way.
+    let other_order = start.replace("\"a\", \"b\"", "\"b\", \"a\"");
+    assert_eq!(differences(&other_order), 1);
+}
+
 #[test]
 fn what_is_deleted_here_and_changed_there_needs_a_choice() {
     let change = |scene: &mut OpenScene| set(scene, "Door", "Size", "0", "8");

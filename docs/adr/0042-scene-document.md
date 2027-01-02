@@ -36,6 +36,7 @@ read its code and ran it. It is made for a game that loads its own files:
    refuse. The 46 scenes from [#24233](https://github.com/bevyengine/bevy/pull/24233) are held too.
 3. **What only Jackdaw had is refused with its own reason:** `#"Main Camera"`, `[1, 2]`, `map[...]`,
    `{ 0: 1 }` and `-inf`. Bevy has no way to write a list of values in a scene.
+   [ADR 0062](0062-lists-of-values-in-a-scene.md) has the form that we use for one.
 4. **`wrensmith_scene` holds the document.** Every byte belongs to one thing, one part or the space
    between two. An edit puts another text in one place, so the rest cannot change. A part or a value
    that nobody knows is a text like all others.
