@@ -1,0 +1,60 @@
+<title>Export the game</title>
+<meta name="picture" content="build-game">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<div style="position: relative; width: 1600px; height: 1000px; display: flex; flex-direction: column">
+		<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+		<part name="places"/>
+		<part name="background-work-nothing-running"/>
+		<div style="position: absolute; left: 0; top: 28px; right: 0; bottom: 0; background: rgba(0,0,0,.58)"></div>
+		<div role="dialog" aria-label="Export the game" style="position: absolute; left: 420px; top: 190px; width: 760px; box-sizing: border-box; border: 1px solid #444444; border-radius: 12px; background: #171717; box-shadow: 0 24px 64px rgba(0,0,0,.6); font-size: 14px; line-height: 19px">
+			<div style="display: flex; align-items: center; padding: 18px 18px 4px 22px">
+				<h1 style="margin: 0; flex: 1; font-size: 17px; line-height: 24px; font-weight: 600">Export the game</h1>
+				<button type="button" aria-label="Close" title="Close"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+					<icon name="close" size="20" color="currentColor"/></button></div>
+			<div style="padding: 12px 22px 22px; display: flex; flex-direction: column; gap: 18px">
+				<div role="radiogroup" aria-label="Export for" style="display: flex; gap: 12px">
+					<button type="button"  style="flex: 1; padding: 14px 16px; border: 2px solid #3b82f6; border-radius: 9px; background: #0f0f0f; text-align: left; color: #f5f5f5">
+						<span style="font-weight: 600; font-size: 15px">macOS</span>
+						<br>
+						<span style="color: #a8a8a8">Made on this computer</span></button>
+					<button type="button" style="flex: 1; padding: 14px 16px; border: 2px solid #2e2e2e; border-radius: 9px; background: #0f0f0f; text-align: left; color: #f5f5f5">
+						<span style="font-weight: 600; font-size: 15px">Windows</span>
+						<br>
+						<span style="color: #a8a8a8">Made by your GitHub</span></button>
+					<button type="button" style="flex: 1; padding: 14px 16px; border: 2px solid #2e2e2e; border-radius: 9px; background: #0f0f0f; text-align: left; color: #f5f5f5">
+						<span style="font-weight: 600; font-size: 15px">Linux</span>
+						<br>
+						<span style="color: #a8a8a8">Made by your GitHub</span></button></div>
+				<div style="display: flex; gap: 14px">
+					<div style="flex: 1">
+						<label style="display: flex; flex-direction: column; gap: 6px">
+							<span style="color: #a8a8a8">Name</span>
+							<span style="display: flex; gap: 6px">
+								<input type="text" value="Evolution" onChange="{{ keep }}" style="flex: 1; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 6px; background: #0f0f0f"></span></label></div>
+					<div style="width: 130px">
+						<label style="display: flex; flex-direction: column; gap: 6px">
+							<span style="color: #a8a8a8">Version</span>
+							<span style="display: flex; gap: 6px">
+								<input type="text" value="0.1.0" onChange="{{ keep }}" style="flex: 1; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 6px; background: #0f0f0f"></span></label></div></div>
+				<label style="display: flex; flex-direction: column; gap: 6px">
+					<span style="color: #a8a8a8">Save in</span>
+					<span style="display: flex; gap: 6px">
+						<input type="text" value="~/games/evolution/builds" onChange="{{ keep }}" style="flex: 1; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 6px; background: #0f0f0f">
+						<button type="button"  style="height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Choose…</button></span></label>
+				<div style="display: flex; flex-direction: column; gap: 9px">
+					<label style="display: flex; align-items: center; gap: 8px">
+						<input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">Make it small and fast</label>
+					<label style="display: flex; align-items: center; gap: 8px">
+						<input type="checkbox" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; width: 15px; height: 15px; accent-color: #3b82f6">Leave out assets that nothing uses</label>
+					<div><a href="Setup.dc.html" style="display: inline-flex; align-items: center; gap: 5px; color: #93c5fd; white-space: nowrap">How to sign it<icon name="open" size="15" color="currentColor"/></a></div></div>
+				<div style="color: #a8a8a8">Editor and AI parts stay out of the game. It takes about 6 minutes.</div></div>
+			<div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid #2e2e2e">
+				<a href="Main.dc.html" style="height: 34px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">Cancel</a>
+				<a href="BuildRunning.dc.html" style="height: 34px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #1d4ed8; border-radius: 5px; background: #1d4ed8; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">
+					<icon name="box" size="16" color="currentColor"/>Export</a></div></div></div>
+</div>
+</x-dc>
+<part name="script-3"/>

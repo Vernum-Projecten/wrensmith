@@ -1,0 +1,90 @@
+<title>New component in Rust</title>
+<meta name="picture" content="add-component">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<div style="position: relative; width: 1600px; height: 1000px; display: flex; flex-direction: column">
+		<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+		<part name="places"/>
+		<part name="background-work-nothing-running"/>
+		<div style="position: absolute; left: 0; top: 28px; right: 0; bottom: 0; background: rgba(0,0,0,.58)"></div>
+		<div role="dialog" aria-label="New component in Rust" style="position: absolute; left: 550px; top: 190px; width: 500px; box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 9px; background: #171717; box-shadow: 0 12px 32px rgba(0,0,0,.5); overflow: hidden">
+			<div style="display: flex; align-items: center; padding: 12px 10px 6px 16px">
+				<h2 style="margin: 0; flex: 1; font-size: 15px">New component in Rust</h2>
+				<button type="button" aria-label="Close" title="Close"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+					<icon name="close" size="20" color="currentColor"/></button></div>
+			<div style="padding: 4px 16px 10px">
+				<label style="display: flex; flex-direction: column; gap: 6px">
+					<span style="color: #a8a8a8">Name</span>
+					<span style="display: flex; gap: 6px">
+						<input type="text" value="Tiredness" onChange="{{ keep }}" style="flex: 1; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 6px; background: #0f0f0f"></span></label></div>
+			<div style="padding: 0 16px">
+				<div style="display: flex; gap: 6px; padding-bottom: 5px; color: #a8a8a8">
+					<span style="flex: 1">Value</span>
+					<span style="width: 120px">Kind</span>
+					<span style="width: 90px">Starts at</span>
+					<span style="width: 26px"></span></div>
+				<div style="display: flex; align-items: center; gap: 6px; padding-bottom: 6px">
+					<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+						<input type="text" aria-label="Name " value="now" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+					<div style="width: 120px; display: flex">
+						<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+							<span style="flex: 1">Number</span>
+							<icon name="down" size="14" color="#a8a8a8"/></button></div>
+					<div style="width: 90px; display: flex">
+						<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+							<input type="text" aria-label="Starts at " value="0.0" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div>
+					<button type="button" aria-label="Remove now" title="Remove now"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+						<icon name="close" size="20" color="currentColor"/></button></div>
+				<div style="display: flex; align-items: center; gap: 6px; padding-bottom: 6px">
+					<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+						<input type="text" aria-label="Name " value="sleeps_at" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+					<div style="width: 120px; display: flex">
+						<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+							<span style="flex: 1">Number</span>
+							<icon name="down" size="14" color="#a8a8a8"/></button></div>
+					<div style="width: 90px; display: flex">
+						<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+							<input type="text" aria-label="Starts at " value="0.8" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label></div>
+					<button type="button" aria-label="Remove sleeps_at" title="Remove sleeps_at"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+						<icon name="close" size="20" color="currentColor"/></button></div>
+				<div style="display: flex; align-items: center; gap: 6px; padding-bottom: 6px">
+					<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
+						<input type="text" aria-label="Name " value="asleep" onChange="{{ keep }}" style="width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px"></label>
+					<div style="width: 120px; display: flex">
+						<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+							<span style="flex: 1">Yes or no</span>
+							<icon name="down" size="14" color="#a8a8a8"/></button></div>
+					<div style="width: 90px; display: flex">
+						<button type="button" role="switch" aria-checked="false" aria-label="Starts at" style="width: 32px; height: 18px; flex: none; padding: 2px; border: 0; border-radius: 9px; background: #5c5c5c; display: inline-flex; align-items: center; justify-content: flex-start">
+							<span style="width: 14px; height: 14px; border-radius: 50%; background: #ffffff"></span></button></div>
+					<button type="button" aria-label="Remove asleep" title="Remove asleep"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+						<icon name="close" size="20" color="currentColor"/></button></div>
+				<button type="button"  style="height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">
+					<icon name="plus" size="16" color="currentColor"/>Add a value</button></div>
+			<pre style="margin: 12px 16px; padding: 10px 12px; border: 1px solid #2e2e2e; border-radius: 6px; background: #0f0f0f; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 19px; white-space: pre">
+				<span style="color: #c4b5fd">#[derive</span>(Component, Reflect)
+				<span style="color: #c4b5fd">]</span>
+<span style="color: #93c5fd">pub struct</span> Tiredness {
+    
+				<span style="color: #86efac">/// How sleepy it is now.</span>
+    pub now: 
+				<span style="color: #7dd3fc">f32</span>,
+    
+				<span style="color: #86efac">/// Sleeps above this value.</span>
+    pub sleeps_at: 
+				<span style="color: #7dd3fc">f32</span>,
+    pub asleep: 
+				<span style="color: #7dd3fc">bool</span>,
+}</pre>
+			<div style="padding: 0 16px 12px; color: #a8a8a8">A new component needs a build. The game then goes back to the same place.</div>
+			<div style="display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid #2e2e2e">
+				<div style="flex: 1; display: flex">
+					<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
+						<span style="flex: 1">src/creatures/rest.rs</span>
+						<icon name="down" size="14" color="#a8a8a8"/></button></div>
+				<a href="Code.dc.html" style="height: 28px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #1d4ed8; border-radius: 5px; background: #1d4ed8; color: #f5f5f5; text-decoration: none; white-space: nowrap; ">Make and add</a></div></div></div>
+</div>
+</x-dc>
+<part name="script"/>

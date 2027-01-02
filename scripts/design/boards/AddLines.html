@@ -1,0 +1,60 @@
+<title>The app asks before it adds lines to a project</title>
+<meta name="picture" content="add-lines">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+<div style="position: relative; width: 1600px; height: 1000px; display: flex; flex-direction: column">
+		<part name="wrensmith-file"/>
+<part name="evolution-main"/>
+		<part name="places"/>
+		<part name="background-work-nothing-running-2"/>
+		<div style="position: absolute; left: 0; top: 28px; right: 0; bottom: 0; background: rgba(0,0,0,.58)"></div>
+		<div role="dialog" aria-label="Let your game load this scene?" style="position: absolute; left: 440px; top: 190px; width: 720px; box-sizing: border-box; border: 1px solid #444444; border-radius: 12px; background: #171717; box-shadow: 0 24px 64px rgba(0,0,0,.6); font-size: 14px; line-height: 19px">
+			<div style="display: flex; align-items: center; padding: 18px 18px 4px 22px">
+				<h1 style="margin: 0; flex: 1; font-size: 17px; line-height: 24px; font-weight: 600">Let your game load this scene?</h1>
+				<button type="button" aria-label="Close" title="Close"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
+					<icon name="close" size="20" color="currentColor"/></button></div>
+			<div style="padding: 8px 22px 20px; display: flex; flex-direction: column; gap: 14px">
+				<p style="margin: 0; color: #d4d4d4">Bevy cannot load .bsn files itself yet. With these two lines your game can. We take them out again when Bevy can do it, and you can undo this.</p>
+				<section aria-label="Cargo.toml" style="border: 1px solid #2e2e2e; border-radius: 10px; overflow: hidden; background: #0f0f0f">
+					<div style="padding: 9px 14px; border-bottom: 1px solid #2e2e2e; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">Cargo.toml</div>
+					<div style="padding: 6px 0">
+						<div style="display: flex; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 20px; background: transparent">
+							<span style="width: 40px; flex: none; box-sizing: border-box; padding-right: 10px; text-align: right; color: #a8a8a8">8</span>
+							<span aria-hidden="true" style="width: 14px; flex: none; color: #4ade80"></span>
+							<span style="white-space: pre; color: #a8a8a8">[dependencies]</span></div>
+						<div style="display: flex; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 20px; background: transparent">
+							<span style="width: 40px; flex: none; box-sizing: border-box; padding-right: 10px; text-align: right; color: #a8a8a8">9</span>
+							<span aria-hidden="true" style="width: 14px; flex: none; color: #4ade80"></span>
+							<span style="white-space: pre; color: #a8a8a8">bevy = &quot;0.20&quot;</span></div>
+						<div style="display: flex; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 20px; background: #11301c">
+							<span style="width: 40px; flex: none; box-sizing: border-box; padding-right: 10px; text-align: right; color: #a8a8a8">10</span>
+							<span aria-hidden="true" style="width: 14px; flex: none; color: #4ade80">+</span>
+							<span style="white-space: pre; color: #f5f5f5">wrensmith_loader = &quot;0.3&quot;</span></div></div></section>
+				<section aria-label="src/main.rs" style="border: 1px solid #2e2e2e; border-radius: 10px; overflow: hidden; background: #0f0f0f">
+					<div style="padding: 9px 14px; border-bottom: 1px solid #2e2e2e; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">src/main.rs</div>
+					<div style="padding: 6px 0">
+						<div style="display: flex; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 20px; background: transparent">
+							<span style="width: 40px; flex: none; box-sizing: border-box; padding-right: 10px; text-align: right; color: #a8a8a8">5</span>
+							<span aria-hidden="true" style="width: 14px; flex: none; color: #4ade80"></span>
+							<span style="white-space: pre; color: #a8a8a8">App::new()</span></div>
+						<div style="display: flex; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 20px; background: transparent">
+							<span style="width: 40px; flex: none; box-sizing: border-box; padding-right: 10px; text-align: right; color: #a8a8a8">6</span>
+							<span aria-hidden="true" style="width: 14px; flex: none; color: #4ade80"></span>
+							<span style="white-space: pre; color: #a8a8a8">    .add_plugins(DefaultPlugins)</span></div>
+						<div style="display: flex; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 20px; background: #11301c">
+							<span style="width: 40px; flex: none; box-sizing: border-box; padding-right: 10px; text-align: right; color: #a8a8a8">7</span>
+							<span aria-hidden="true" style="width: 14px; flex: none; color: #4ade80">+</span>
+							<span style="white-space: pre; color: #f5f5f5">    .add_plugins(wrensmith_loader::BsnPlugin)</span></div>
+						<div style="display: flex; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; line-height: 20px; background: transparent">
+							<span style="width: 40px; flex: none; box-sizing: border-box; padding-right: 10px; text-align: right; color: #a8a8a8">8</span>
+							<span aria-hidden="true" style="width: 14px; flex: none; color: #4ade80"></span>
+							<span style="white-space: pre; color: #a8a8a8">    .run();</span></div></div></section></div>
+			<div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid #2e2e2e">
+				<button type="button"  style="height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Copy the lines</button>
+				<span style="flex: 1"></span>
+				<button type="button"  style="height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #2e2e2e; border-radius: 5px; background: #262626; color: #f5f5f5; white-space: nowrap; ">Not now</button>
+				<a href="Main.dc.html" style="height: 34px; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; border: 1px solid #1d4ed8; border-radius: 5px; background: #1d4ed8; color: #f5f5f5; text-decoration: none; white-space: nowrap; outline: 2px solid #93c5fd; outline-offset: 2px">Add 2 lines</a></div></div></div>
+</div>
+</x-dc>
+<part name="script"/>

@@ -147,7 +147,8 @@ of each.
 
 **What works today.** The frame has its bars, its panels, layouts and the command palette. A
 project opens in it with these panels. A bar shows only what works. The
-bars at the sides, and the project and the branch at the top left, are planned.
+bars at the sides have Scene and the panels, and the project at the top left opens its menu. The other places and the
+branch are planned.
 
 - **Scenes**, at the left, lists every `.bsn` file below `assets`. A click or Enter opens one in a
   tab in the middle. A file that comes, goes or gets another name is in the list within two seconds
@@ -218,16 +219,16 @@ closed, and the bar at the bottom names it. All of it goes when the file is back
 
 Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
 view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. Undo and redo
-select what the step was about, so you see what came back. When a click loses two or more selected things, undo first selects them
-again, until the next edit. When a save fails, the same line over the picture gives the reason. With large text in
-a small window the words of such a line have the whole width, and the button stands below them with its name. The line can
-cover the whole view then, and longer words scroll. Over a card, such as that of an empty scene, and in the inspector it
-takes no more than half, and scrolls with its buttons. When another program changed the file and the scene has work that
-nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
-writes the scene. Undo that takes the work of the other program out of the scene brings the question back, so no save writes
-over that work by itself. "Compare" and "Keep both" come beside them in 0.3.0. A file that is no scene any more has that button
-too. "Save all" in the File menu writes every open
-scene with unsaved work, also one without a tab.
+select what the step was about, so you see what came back. When a click loses two or more selected things, undo first
+selects them again, until the next edit. When a save fails, the same line over the picture gives the reason. With large
+text in a small window the words of such a line have the whole width, and the button stands below them with its name.
+The line can cover the whole view then, and longer words scroll. Over a card, such as that of an empty scene, and in the
+inspector it takes no more than half, and scrolls with its buttons. When another program changed the file and the scene
+has work that nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save
+over the file" writes the scene. Undo that takes the work of the other program out of the scene brings the question
+back, so no save writes over that work by itself. "Compare…" and "Keep both" come beside them in 0.3.0. In a tight
+window the line then has only "Compare…", and its window has the rest. A file that is no scene any more has that button
+too. "Save all" in the File menu writes every open scene with unsaved work, also one without a tab.
 
 A tab with unsaved work has a dot before its name. A name that you still type in the tree and a thing that you still drag
 count as work too, and a save takes the name along. Before such a tab, its project, the app or a restart for a new
@@ -416,6 +417,10 @@ same.
   zero, for as long as a button is down.
 - The camera belongs to the view. Moving it never changes the scene and is no step of undo. Each open
   scene keeps its own, so a change of tabs comes back to the same picture.
+- "Look through this camera" is the one exception: until "Back to my view", moving the view moves that camera of the
+  scene, and each move is one step to undo. A blue frame and a line over the bottom say so for the whole time. A locked
+  camera can be looked through and stays where it is. In a low view the line has only the name and the button. Planned
+  for 0.3.0.
 - Top, Front and the other straight sides show no depth. Turning the camera brings the depth back. A click with the right
   button keeps the side, and a flight leaves it.
 - `7`, `1`, `3` and `5` show the scene from the top, the front, the right and in perspective, as in Blender and Godot. They
@@ -622,8 +627,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **"Ask about this…"** stands where you meet something to ask about: in the code, in the right-click menus and beside
   a problem. `Mod+K` does the same with the selection. It puts a prepared text with the place or the problem into the
   prompt of the tool and shows the Agent panel. You read it, go on typing and press Enter. The app never presses Enter
-  for you. Where nothing stands yet, as in the add window and an empty scene, it says "Ask the agent…". Without an AI
-  tool there is no such button.
+  for you. Without an AI tool there is no such button.
 - **The names of the makers** stand on the tabs, in the menu of the + and in the settings, and on no button that asks.
 - **"Waits for you" comes only when the tool says so.** The button of the agent then has a yellow dot, and the list
   of background work has a line with "Show". You answer in the tool. About a tool that does not say it, the app says
@@ -652,7 +656,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **Terrain** is a tool of the 3D view, beside move, rotate and scale. Its brushes appear at
   the left when you choose it or select the ground.
 - **In this scene** is the tree at the left, with the things of the open scene. Only the files have the name
-  **Scenes**, and only the place is called **Scene**. Planned for 0.2.0.
+  **Scenes**, and only the place is called **Scene**.
 - **The eye in the tree** hides a thing only while you work. Its tip says "Hidden here. Players still see it".
   The value "Shown" in the inspector hides it in the game, and its tip says so.
 - **"You cannot see this, because Creatures is hidden."** Such a line comes over the bottom of the inspector, where it moves no value, when
@@ -666,7 +670,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   the eye on again.
   Without a reason there is no line, and none comes while the camera moves.
 - **A line about the scene lies over the bottom of the picture,** such as "island.bsn is not on the disk any more" with
-  "Save it again". The picture never moves or changes its size for it. Planned for 0.2.0. When two scenes are inside each
+  "Save it again". The picture never moves or changes its size for it. When two scenes are inside each
   other, perhaps through others, a game shows nothing of them. An undo can bring that back, and a file written by hand can
   have it. The line then names both, and the button names the scene in this one that leads there, such as "Take town.bsn
   out". It is one step for undo, and the thing that had it stays with its name and place. When both scenes are further
@@ -926,10 +930,10 @@ from the type, so the components of a game work the same way. The design has
 | Special signs of a font | Switches for the common ones, and rows with a code for the others |
 | Colours that flow | A bar with points that move, and a row for each point |
 | On or off | A switch |
-| Choice | A menu. A choice with values of its own shows them below it |
-| Optional value | A switch between "not set" and a value |
+| Choice | A menu. A choice with values of its own shows them below it. Only their names are moved in, so all fields begin at the same line |
+| Optional value | "Not set" and a switch. The value comes in the same row, and the switch stays in its place |
 | Lists, and pairs of name and value | Rows you can add, move and remove |
-| Range | Two fields, from and to |
+| Range | Two fields, with "From" and "To" inside them |
 | Part of a picture | Place and size as numbers, and a button to draw it on the picture |
 | Four sides or corners | One field when they are equal, four when they differ |
 | Text | A field of more lines |
@@ -946,8 +950,7 @@ from the type, so the components of a game work the same way. The design has
 
 These rules hold for every component:
 
-- **Colour of a shape:** a simple shape has a row "Colour" right below "Mesh". Each shape has its own. Planned
-  for 0.2.0.
+- **Colour of a shape:** a simple shape has a row "Colour" right below "Mesh". Each shape has its own.
 - **Changed values:** a value that differs from its start value has a brighter name and a button
   to set it back. Neither moves or resizes a field.
 - **What it does:** point at a name to read what it does, the start value and the name in Bevy.

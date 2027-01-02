@@ -1,0 +1,274 @@
+<title>The bar and its steps, every state</title>
+<meta name="picture" content="steps-states">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+	<div style="display: flex; width: 1600px; height: 1000px">
+		<div style="box-sizing: border-box; width: 800px; height: 1000px; padding: 22px 36px; display: flex; flex-direction: column; gap: 14px; background: #0a0a0a; color: #f5f5f5; font-size: 13px; line-height: 17px">
+			<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 600">Dark</h2>
+			<div style="">
+				<div style="padding-bottom: 7px; color: #a8a8a8">Snap is off</div>
+				<div style="padding: 10px; border-radius: 8px; background: #3a4a3c">
+					<div role="toolbar" aria-label="Tools" style="display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid #2e2e2e; border-radius: 7px; background: #171717">
+						<button type="button" aria-label="Select (Q)" title="Select (Q)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; padding: 0">
+							<icon name="pointer" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Move (W)" title="Move (W)" aria-pressed="true" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: #2563eb; color: #ffffff; padding: 0">
+							<icon name="move" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Turn (E)" title="Turn (E)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; padding: 0">
+							<icon name="turn" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Scale (R)" title="Scale (R)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; padding: 0">
+							<icon name="size" size="18" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; white-space: nowrap">
+							<icon name="world" size="16" color="currentColor"/>World
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; white-space: nowrap">
+							<icon name="snap" size="16" color="currentColor"/>0.5 m
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; white-space: nowrap">
+							<icon name="turn" size="16" color="currentColor"/>15&#176;
+							<icon name="down" size="14" color="currentColor"/></button></div></div></div>
+			<div style="">
+				<div style="padding-bottom: 7px; color: #a8a8a8">Snap is on, for moving, turning and scaling</div>
+				<div style="padding: 10px; border-radius: 8px; background: #3a4a3c">
+					<div role="toolbar" aria-label="Tools" style="display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid #2e2e2e; border-radius: 7px; background: #171717">
+						<button type="button" aria-label="Select (Q)" title="Select (Q)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; padding: 0">
+							<icon name="pointer" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Move (W)" title="Move (W)" aria-pressed="true" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: #2563eb; color: #ffffff; padding: 0">
+							<icon name="move" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Turn (E)" title="Turn (E)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; padding: 0">
+							<icon name="turn" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Scale (R)" title="Scale (R)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; padding: 0">
+							<icon name="size" size="18" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; white-space: nowrap">
+							<icon name="world" size="16" color="currentColor"/>World
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: #2563eb; color: #ffffff; white-space: nowrap">
+							<icon name="snap" size="16" color="currentColor"/>0.5 m
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; white-space: nowrap">
+							<icon name="turn" size="16" color="currentColor"/>15&#176;
+							<icon name="down" size="14" color="currentColor"/></button></div></div></div>
+			<div style="">
+				<div style="padding-bottom: 7px; color: #a8a8a8">Snap is on, with strong contrast</div>
+				<div style="padding: 10px; border-radius: 8px; background: #3a4a3c">
+					<div role="toolbar" aria-label="Tools" style="display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid #b3b3b3; border-radius: 7px; background: #000000">
+						<button type="button" aria-label="Select (Q)" title="Select (Q)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #ffffff; padding: 0">
+							<icon name="pointer" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Move (W)" title="Move (W)" aria-pressed="true" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: #ffff00; color: #000000; padding: 0">
+							<icon name="move" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Turn (E)" title="Turn (E)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #ffffff; padding: 0">
+							<icon name="turn" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Scale (R)" title="Scale (R)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #ffffff; padding: 0">
+							<icon name="size" size="18" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #ffffff; white-space: nowrap">
+							<icon name="world" size="16" color="currentColor"/>World
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: #ffff00; color: #000000; white-space: nowrap">
+							<icon name="snap" size="16" color="currentColor"/>0.5 m
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #ffffff; white-space: nowrap">
+							<icon name="turn" size="16" color="currentColor"/>15&#176;
+							<icon name="down" size="14" color="currentColor"/></button></div></div></div>
+			<div style="display: flex; gap: 24px; align-items: flex-start">
+				<div style="">
+					<div style="padding-bottom: 7px; color: #a8a8a8">The list of 0.5 m</div>
+					<div role="menu" aria-label="Steps for moving" style="width: 240px; box-sizing: border-box; padding: 5px; border: 1px solid #4a4a4a; border-radius: 9px; background: #171717; color: #f5f5f5; box-shadow: 0 12px 32px rgba(0,0,0,.5)">
+						<button type="button" role="menuitemcheckbox" aria-checked="true" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<icon name="check" size="18" color="currentColor"/>
+							<span style="flex: 1">Snap</span></button>
+						<div style="height: 1px; margin: 5px 8px; background: #2e2e2e"></div>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 0.01 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 0.1 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 0.25 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="true" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<icon name="check" size="18" color="currentColor"/>
+							<span style="flex: 1">Move in steps of 0.5 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 1 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 2 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 5 m</span></button>
+						<div style="height: 1px; margin: 5px 8px; background: #2e2e2e"></div>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Scale in steps of 5%</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="true" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<icon name="check" size="18" color="currentColor"/>
+							<span style="flex: 1">Scale in steps of 10%</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Scale in steps of 25%</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Scale in steps of 50%</span></button></div></div>
+				<div style="">
+					<div style="padding-bottom: 7px; color: #a8a8a8">The list of 15&#176;</div>
+					<div role="menu" aria-label="Steps for turning" style="width: 240px; box-sizing: border-box; padding: 5px; border: 1px solid #4a4a4a; border-radius: 9px; background: #171717; color: #f5f5f5; box-shadow: 0 12px 32px rgba(0,0,0,.5)">
+						<button type="button" role="menuitemcheckbox" aria-checked="true" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<icon name="check" size="18" color="currentColor"/>
+							<span style="flex: 1">Snap</span></button>
+						<div style="height: 1px; margin: 5px 8px; background: #2e2e2e"></div>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Turn in steps of 1&#176;</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Turn in steps of 5&#176;</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="true" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<icon name="check" size="18" color="currentColor"/>
+							<span style="flex: 1">Turn in steps of 15&#176;</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Turn in steps of 30&#176;</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Turn in steps of 45&#176;</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Turn in steps of 90&#176;</span></button></div></div></div>
+			<p style="margin: 0; width: 620px">Choosing a size switches Snap on. While you drag a handle, Command on a Mac and Control elsewhere do the opposite.</p></div>
+		<div style="box-sizing: border-box; width: 800px; height: 1000px; padding: 22px 36px; display: flex; flex-direction: column; gap: 14px; background: #e8e8e8; color: #171717; font-size: 13px; line-height: 17px">
+			<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 600">Light</h2>
+			<div style="">
+				<div style="padding-bottom: 7px; color: #525252">Snap is off</div>
+				<div style="padding: 10px; border-radius: 8px; background: #b9cdb6">
+					<div role="toolbar" aria-label="Tools" style="display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid #dbdbdb; border-radius: 7px; background: #ffffff">
+						<button type="button" aria-label="Select (Q)" title="Select (Q)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #171717; padding: 0">
+							<icon name="pointer" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Move (W)" title="Move (W)" aria-pressed="true" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: #2563eb; color: #ffffff; padding: 0">
+							<icon name="move" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Turn (E)" title="Turn (E)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #171717; padding: 0">
+							<icon name="turn" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Scale (R)" title="Scale (R)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #171717; padding: 0">
+							<icon name="size" size="18" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #171717; white-space: nowrap">
+							<icon name="world" size="16" color="currentColor"/>World
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #171717; white-space: nowrap">
+							<icon name="snap" size="16" color="currentColor"/>0.5 m
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #171717; white-space: nowrap">
+							<icon name="turn" size="16" color="currentColor"/>15&#176;
+							<icon name="down" size="14" color="currentColor"/></button></div></div></div>
+			<div style="">
+				<div style="padding-bottom: 7px; color: #525252">Snap is on, for moving, turning and scaling</div>
+				<div style="padding: 10px; border-radius: 8px; background: #b9cdb6">
+					<div role="toolbar" aria-label="Tools" style="display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid #dbdbdb; border-radius: 7px; background: #ffffff">
+						<button type="button" aria-label="Select (Q)" title="Select (Q)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #171717; padding: 0">
+							<icon name="pointer" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Move (W)" title="Move (W)" aria-pressed="true" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: #2563eb; color: #ffffff; padding: 0">
+							<icon name="move" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Turn (E)" title="Turn (E)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #171717; padding: 0">
+							<icon name="turn" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Scale (R)" title="Scale (R)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #171717; padding: 0">
+							<icon name="size" size="18" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #171717; white-space: nowrap">
+							<icon name="world" size="16" color="currentColor"/>World
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: #2563eb; color: #ffffff; white-space: nowrap">
+							<icon name="snap" size="16" color="currentColor"/>0.5 m
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #171717; white-space: nowrap">
+							<icon name="turn" size="16" color="currentColor"/>15&#176;
+							<icon name="down" size="14" color="currentColor"/></button></div></div></div>
+			<div style="">
+				<div style="padding-bottom: 7px; color: #525252">Snap is on, with strong contrast</div>
+				<div style="padding: 10px; border-radius: 8px; background: #b9cdb6">
+					<div role="toolbar" aria-label="Tools" style="display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid #4d4d4d; border-radius: 7px; background: #ffffff">
+						<button type="button" aria-label="Select (Q)" title="Select (Q)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #000000; padding: 0">
+							<icon name="pointer" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Move (W)" title="Move (W)" aria-pressed="true" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: #1e3a8a; color: #ffffff; padding: 0">
+							<icon name="move" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Turn (E)" title="Turn (E)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #000000; padding: 0">
+							<icon name="turn" size="18" color="currentColor"/></button>
+						<button type="button" aria-label="Scale (R)" title="Scale (R)" aria-pressed="false" style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #000000; padding: 0">
+							<icon name="size" size="18" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #000000; white-space: nowrap">
+							<icon name="world" size="16" color="currentColor"/>World
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: #1e3a8a; color: #ffffff; white-space: nowrap">
+							<icon name="snap" size="16" color="currentColor"/>0.5 m
+							<icon name="down" size="14" color="currentColor"/></button>
+						<button type="button" style="height: 28px; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 8px; border: 0; border-radius: 5px; background: transparent; color: #000000; white-space: nowrap">
+							<icon name="turn" size="16" color="currentColor"/>15&#176;
+							<icon name="down" size="14" color="currentColor"/></button></div></div></div>
+			<div style="display: flex; gap: 24px; align-items: flex-start">
+				<div style="">
+					<div style="padding-bottom: 7px; color: #525252">The list of 0.5 m</div>
+					<div role="menu" aria-label="Steps for moving" style="width: 240px; box-sizing: border-box; padding: 5px; border: 1px solid #c4c4c4; border-radius: 9px; background: #ffffff; color: #171717; box-shadow: 0 12px 32px rgba(0,0,0,.5)">
+						<button type="button" role="menuitemcheckbox" aria-checked="true" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<icon name="check" size="18" color="currentColor"/>
+							<span style="flex: 1">Snap</span></button>
+						<div style="height: 1px; margin: 5px 8px; background: #dbdbdb"></div>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 0.01 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 0.1 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 0.25 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="true" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<icon name="check" size="18" color="currentColor"/>
+							<span style="flex: 1">Move in steps of 0.5 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 1 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 2 m</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Move in steps of 5 m</span></button>
+						<div style="height: 1px; margin: 5px 8px; background: #dbdbdb"></div>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Scale in steps of 5%</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="true" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<icon name="check" size="18" color="currentColor"/>
+							<span style="flex: 1">Scale in steps of 10%</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Scale in steps of 25%</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Scale in steps of 50%</span></button></div></div>
+				<div style="">
+					<div style="padding-bottom: 7px; color: #525252">The list of 15&#176;</div>
+					<div role="menu" aria-label="Steps for turning" style="width: 240px; box-sizing: border-box; padding: 5px; border: 1px solid #c4c4c4; border-radius: 9px; background: #ffffff; color: #171717; box-shadow: 0 12px 32px rgba(0,0,0,.5)">
+						<button type="button" role="menuitemcheckbox" aria-checked="true" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<icon name="check" size="18" color="currentColor"/>
+							<span style="flex: 1">Snap</span></button>
+						<div style="height: 1px; margin: 5px 8px; background: #dbdbdb"></div>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Turn in steps of 1&#176;</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Turn in steps of 5&#176;</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="true" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<icon name="check" size="18" color="currentColor"/>
+							<span style="flex: 1">Turn in steps of 15&#176;</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Turn in steps of 30&#176;</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Turn in steps of 45&#176;</span></button>
+						<button type="button" role="menuitemcheckbox" aria-checked="false" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #171717; text-align: left; white-space: nowrap">
+							<span style="width: 18px; flex: none"></span>
+							<span style="flex: 1">Turn in steps of 90&#176;</span></button></div></div></div>
+			<p style="margin: 0; width: 620px">Choosing a size switches Snap on. While you drag a handle, Command on a Mac and Control elsewhere do the opposite.</p></div></div></div>
+</x-dc>
+<part name="script-3"/>

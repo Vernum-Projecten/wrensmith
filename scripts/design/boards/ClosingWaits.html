@@ -1,0 +1,253 @@
+<title>Closing while a change is still on its way</title>
+<meta name="picture" content="closing-waits">
+<x-dc>
+<part name="head"/>
+<div style="width: 1600px; height: 1000px; overflow: hidden; display: flex; flex-direction: column; background: #0a0a0a; color: #f5f5f5; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; line-height: 17px">
+	<div style="display: flex; width: 1600px; height: 1000px">
+		<div style="box-sizing: border-box; width: 800px; height: 1000px; padding: 18px 18px; display: flex; flex-direction: column; gap: 14px; background: #0a0a0a; color: #f5f5f5; font-size: 13px; line-height: 17px">
+			<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 600">Dark</h2>
+			<div style="display: flex; gap: 16px; align-items: flex-start">
+			<div style="display: flex; flex-direction: column; gap: 10px">
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #a8a8a8">A new colour still waits for its file</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p style="margin: 0">Without saving, the new colour in herd.bsn is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it.</p>
+							<div style="flex: none; border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f">
+								<div style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px">
+									<icon name="scene" size="20" color="#93c5fd"/>
+									<div style="flex: 1; min-width: 0">
+										<div style="font-weight: 600">island.bsn</div>
+										<div style="color: #a8a8a8">assets</div></div></div></div>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #8f3a3d; background: #2a1215; color: #fa8080; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #a8a8a8">You chose Save, and the change did not work</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p role="alert" style="margin: 0">Nothing closed, because a change did not work.</p>
+							<div style="display: flex; align-items: flex-start; gap: 8px"><icon name="warning" size="16" color="#fbbf24"/><span style="flex: 1; min-width: 0">The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there. Choose Cancel to try it again. It is lost when this closes.</span></div>
+							<div style="flex: none; border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f">
+								<div style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px">
+									<icon name="scene" size="20" color="#93c5fd"/>
+									<div style="flex: 1; min-width: 0">
+										<div style="font-weight: 600">island.bsn</div>
+										<div style="color: #a8a8a8">assets</div></div></div></div>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #8f3a3d; background: #2a1215; color: #fa8080; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #a8a8a8">A field has no value that can be saved</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+							<div style="display: flex; align-items: flex-start; gap: 8px"><icon name="warning" size="16" color="#fbbf24"/><span style="flex: 1; min-width: 0">“fast” for Position X is no value. It cannot be saved, and goes when this closes.</span></div>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #8f3a3d; background: #2a1215; color: #fa8080; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #a8a8a8">Everything came while the question was open</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p role="alert" style="margin: 0">There is nothing to save now.</p>
+							<div style="flex: none; display: flex; justify-content: flex-end; gap: 6px">
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Close</button></div></div></div></div>
+			<div style="display: flex; flex-direction: column; gap: 10px">
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #a8a8a8">You chose Save, and the file is still not there</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p role="alert" style="margin: 0">Nothing closed, because the change is still on its way. Try again in a moment.</p>
+							<p style="margin: 0">Without saving, the new colour in herd.bsn is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it.</p>
+							<div style="flex: none; border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f">
+								<div style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px">
+									<icon name="scene" size="20" color="#93c5fd"/>
+									<div style="flex: 1; min-width: 0">
+										<div style="font-weight: 600">island.bsn</div>
+										<div style="color: #a8a8a8">assets</div></div></div></div>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #8f3a3d; background: #2a1215; color: #fa8080; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #a8a8a8">Only something new is unsaved, and a game runs</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p style="margin: 0">Without saving, what you added to island.bsn is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it.</p>
+							<p style="margin: 0">The game still runs, and it stops too.</p>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #8f3a3d; background: #2a1215; color: #fa8080; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+			<div style="width: 374px; flex: none">
+				<div style="padding-bottom: 7px; color: #a8a8a8">Smallest window, text at 200%: it is still not there</div>
+				<div style="position: relative; width: 400px; height: 250px; zoom: .935; overflow: hidden; border-radius: 4px; background: #050505">
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; position: absolute; left: 8px; right: 8px; top: 8px; max-height: 234px; padding: 9px 8px; gap: 8px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+						<div style="position: relative; flex: 1; min-height: 0; clip-path: inset(0 -8px 0 0); display: flex; flex-direction: column; gap: 11px">
+							<p role="alert" style="margin: 0">Nothing closed, because the change is still on its way. Try again in a moment.</p>
+							<p style="margin: 0">Without saving, the new colour in herd.bsn is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it.</p>
+							<div style="flex: none; border: 1px solid #2e2e2e; border-radius: 8px; background: #0f0f0f">
+								<div style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px">
+									<icon name="scene" size="20" color="#93c5fd"/>
+									<div style="flex: 1; min-width: 0">
+										<div style="font-weight: 600">island.bsn</div>
+										<div style="color: #a8a8a8">assets</div></div></div></div>
+							<span aria-hidden="true" style="position: absolute; right: -7px; top: 0; width: 5px; height: 110px; border-radius: 3px; background: #6b6b6b"></span></div>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #8f3a3d; background: #2a1215; color: #fa8080; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div></div>
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #a8a8a8">The same when the app ends</div>
+					<div role="dialog" aria-label="Save before you quit?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you quit?</h3>
+								<span style="display: flex; color: #a8a8a8"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p role="alert" style="margin: 0">There is nothing to save now.</p>
+							<div style="flex: none; display: flex; justify-content: flex-end; gap: 6px">
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Quit</button></div></div></div></div></div></div>
+		<div style="box-sizing: border-box; width: 800px; height: 1000px; padding: 18px 18px; display: flex; flex-direction: column; gap: 14px; background: #e8e8e8; color: #171717; font-size: 13px; line-height: 17px">
+			<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 600">Light</h2>
+			<div style="display: flex; gap: 16px; align-items: flex-start">
+			<div style="display: flex; flex-direction: column; gap: 10px">
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #525252">A new colour still waits for its file</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p style="margin: 0">Without saving, the new colour in herd.bsn is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it.</p>
+							<div style="flex: none; border: 1px solid #dbdbdb; border-radius: 8px; background: #f7f7f7">
+								<div style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px">
+									<icon name="scene" size="20" color="#1d4ed8"/>
+									<div style="flex: 1; min-width: 0">
+										<div style="font-weight: 600">island.bsn</div>
+										<div style="color: #525252">assets</div></div></div></div>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #e08a8a; background: #fdeaea; color: #a91919; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #525252">You chose Save, and the change did not work</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p role="alert" style="margin: 0">Nothing closed, because a change did not work.</p>
+							<div style="display: flex; align-items: flex-start; gap: 8px"><icon name="warning" size="16" color="#92400e"/><span style="flex: 1; min-width: 0">The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there. Choose Cancel to try it again. It is lost when this closes.</span></div>
+							<div style="flex: none; border: 1px solid #dbdbdb; border-radius: 8px; background: #f7f7f7">
+								<div style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px">
+									<icon name="scene" size="20" color="#1d4ed8"/>
+									<div style="flex: 1; min-width: 0">
+										<div style="font-weight: 600">island.bsn</div>
+										<div style="color: #525252">assets</div></div></div></div>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #e08a8a; background: #fdeaea; color: #a91919; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #525252">A field has no value that can be saved</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+							<div style="display: flex; align-items: flex-start; gap: 8px"><icon name="warning" size="16" color="#92400e"/><span style="flex: 1; min-width: 0">“fast” for Position X is no value. It cannot be saved, and goes when this closes.</span></div>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #e08a8a; background: #fdeaea; color: #a91919; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #525252">Everything came while the question was open</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p role="alert" style="margin: 0">There is nothing to save now.</p>
+							<div style="flex: none; display: flex; justify-content: flex-end; gap: 6px">
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Close</button></div></div></div></div>
+			<div style="display: flex; flex-direction: column; gap: 10px">
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #525252">You chose Save, and the file is still not there</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p role="alert" style="margin: 0">Nothing closed, because the change is still on its way. Try again in a moment.</p>
+							<p style="margin: 0">Without saving, the new colour in herd.bsn is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it.</p>
+							<div style="flex: none; border: 1px solid #dbdbdb; border-radius: 8px; background: #f7f7f7">
+								<div style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px">
+									<icon name="scene" size="20" color="#1d4ed8"/>
+									<div style="flex: 1; min-width: 0">
+										<div style="font-weight: 600">island.bsn</div>
+										<div style="color: #525252">assets</div></div></div></div>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #e08a8a; background: #fdeaea; color: #a91919; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #525252">Only something new is unsaved, and a game runs</div>
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p style="margin: 0">Without saving, what you added to island.bsn is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it.</p>
+							<p style="margin: 0">The game still runs, and it stops too.</p>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #e08a8a; background: #fdeaea; color: #a91919; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+			<div style="width: 374px; flex: none">
+				<div style="padding-bottom: 7px; color: #525252">Smallest window, text at 200%: it did not work</div>
+				<div style="position: relative; width: 400px; height: 250px; zoom: .935; overflow: hidden; border-radius: 4px; background: #8f8f8f">
+					<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; position: absolute; left: 8px; right: 8px; top: 8px; max-height: 234px; padding: 9px 8px; gap: 8px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h3>
+								<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+						<div style="position: relative; flex: 1; min-height: 0; clip-path: inset(0 -8px 0 0); display: flex; flex-direction: column; gap: 11px">
+							<p role="alert" style="margin: 0">Nothing closed, because a change did not work.</p>
+							<div style="display: flex; align-items: flex-start; gap: 8px"><icon name="warning" size="16" color="#92400e"/><span style="flex: 1; min-width: 0">The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there. Choose Cancel to try it again. It is lost when this closes.</span></div>
+							<div style="flex: none; border: 1px solid #dbdbdb; border-radius: 8px; background: #f7f7f7">
+								<div style="display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px">
+									<icon name="scene" size="20" color="#1d4ed8"/>
+									<div style="flex: 1; min-width: 0">
+										<div style="font-weight: 600">island.bsn</div>
+										<div style="color: #525252">assets</div></div></div></div>
+							<span aria-hidden="true" style="position: absolute; right: -7px; top: 0; width: 5px; height: 110px; border-radius: 3px; background: #8f8f8f"></span></div>
+							<div style="flex: none; display: flex; gap: 6px">
+								<span style="flex: 1"><button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #e08a8a; background: #fdeaea; color: #a91919; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div></div>
+				<div style="width: 374px">
+					<div style="padding-bottom: 7px; color: #525252">The same when the app starts again</div>
+					<div role="dialog" aria-label="Save before Wrensmith restarts?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); display: flex; flex-direction: column; padding: 14px 12px 14px 14px; gap: 11px">
+							<div style="flex: none; display: flex; align-items: center">
+								<h3 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before Wrensmith restarts?</h3>
+								<span style="display: flex; color: #525252"><icon name="close" size="15" color="currentColor"/></span></div>
+							<p role="alert" style="margin: 0">There is nothing to save now.</p>
+							<div style="flex: none; display: flex; justify-content: flex-end; gap: 6px">
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Restart</button></div></div></div></div></div></div></div>
+</div>
+</x-dc>
+<part name="script-3"/>

@@ -12,6 +12,9 @@ in them belongs to the Model Context Protocol project. The logos of GitHub and G
 The same screens are [in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor), where you can zoom in
 and copy parts. That is a copy, and the pictures here are the ones we build from.
 
+The boards that these pictures are made from are in [scripts/design](../../scripts/design),
+with the command that draws one.
+
 An AI made the drawings and the game scene in them, see the
 [AI policy](../../AI_POLICY.md).
 
@@ -129,7 +132,15 @@ Every scene of the game, where the game starts, and what is not saved. Requireme
 
 ![The list of scenes: each with its name, its folder or what you need to know](scenes.jpg)
 
-![Every state of the list: no scene yet, a scene whose file is gone, a name that is typed, and a long name](scenes-states.jpg)
+![Every state of the list: no scene yet, a look that took too long with the button Look again, a scene whose file is gone, a name that is typed, and a long name](scenes-states.jpg)
+
+A new scene, another name and deleting ask only what they have to. A scene that nothing uses gets its new name at once, and goes to the trash at once. What is wrong with a name lies over the rows below, so no row moves.
+
+![A new scene, a name that is taken, a new name for a scene that others use, and the questions and messages for deleting one, with the Trash of a Mac and the Recycle Bin of Windows](scene-files.jpg)
+
+When your unsaved work is in a copy elsewhere, the question says so, and only Cancel and Delete are left. When the file is gone and the system did not say that the trash has it, the message tells you to look there. "Deleted for good" comes only when Windows itself said so.
+
+![Deleting a scene when the work is in a copy, also in the smallest window with text at 200%, and the messages for a file that is not in its place any more and for one that Windows deleted for good](scene-delete.jpg)
 
 ### The menu of the project
 
@@ -165,9 +176,15 @@ The tree shows what has these letters in its name, and what it stands in. The nu
 
 ![Search in the tree screen: three letters leave Kestrel 41 inside Creatures, and Forest sounds](tree-search.jpg)
 
+### Look from a side, and the speed of the camera
+
+The button "Perspective" has the six straight sides with their keys, and then says the name of the side. The mark with X, Y and Z shows where the axes point. A click on a letter looks from there, and on the ball without a letter from behind. A flat scene has neither the buttons nor the mark. In a narrow view the second bar becomes the button "View" below the tools, so that the tools stay on one line. A view that is lower than 210 pixels has no mark. "Wireframe" is "Wire" on its button. Requirements: SCN-13.
+
+![The two open menus, the view from the top, a flat scene, the mark over a dark and a light scene, and the button View in a narrow view, in the dark and the light](view-states.jpg)
+
 ### Groups, the eye and the lock in the tree
 
-Group puts what you chose into one new group, and nothing moves in the picture. A group has the sign of a folder, because it does nothing but hold others. The eye and the lock of a row count only while you work, and players have nothing of them. Requirements: SCN-12, SCN-43.
+Group puts what you chose into one new group, and nothing moves in the picture. A group has the sign of a folder, because it does nothing but hold others. The eye and the lock of a row count only while you work, and players have nothing of them. They stand on a chosen row and on the one below the pointer, and always when they are on. Requirements: SCN-12, SCN-43.
 
 ![The tree in the dark and the light: three things before and after Group, a closed group with a name, and rows with the eye and the lock off and on](group-states.jpg)
 
@@ -176,6 +193,10 @@ Group puts what you chose into one new group, and nothing moves in the picture. 
 A changed value has a name in the normal colour, and a button beside it that brings the start back. The room for that button is always there, so nothing moves or changes its size when a value changes, also while you type. The arrow that folds a part is at the right. Requirements: SCN-8, SCN-37, SCN-40.
 
 ![The inspector in the dark and the light: the same lamp as at the start and changed, with everything in the same place, no number, several things, what you can only see, and a scene that the 3D view does not have](inspector-states.jpg)
+
+A value that can be left out says "Not set" and has a switch. The switch stays in its place, and the field comes in the same row. Values inside a choice stand below it with their names moved in, and every field begins at the same line. Only what stands below makes room for them. Requirements: SCN-37 to SCN-41.
+
+![Choices with values, ranges and values that are not set, in the dark and the light: the same part with and without its values, two choices of fog, values without a name in the code, and a range that Bevy does not take](value-states.jpg)
 
 ### Every kind of value
 
@@ -188,6 +209,16 @@ The fields of the inspector for each kind of value in Bevy, with units, optional
 A camera is selected, with its own values and a small picture of what it sees. Requirements: SCN-12, SCN-37, SCN-50.
 
 ![A camera screen: a camera is selected, with its own values and a small picture of what it sees](camera.jpg)
+
+"Look through this camera" fills the view with what that camera sees, in a blue frame. Moving the view then moves the camera, and each move is one step to undo. "Back to my view" ends it and brings back the view from before. The small picture is away for that time. Requirements: SCN-60.
+
+![Looking through a camera screen: the view shows what Game camera sees, in a blue frame, with a line that says so and the button Back to my view](camera-through.jpg)
+
+![What a camera sees, every state in the dark and the light: the small picture, a camera that is off, one that draws on top of another, the entry in the menu Show, looking through a camera and through a locked one, and the smallest window with text at 200%](camera-states.jpg)
+
+"Put this camera where I look" moves the chosen camera or light to the place of the view, as one step to undo. Edit and the palette have one entry for a camera and one for a light, and the one that does not fit is grey. A right-click shows only the one that fits. A point light has neither, because it shines the same in every direction. A flag in the tree marks the camera that the game starts with. It has its own place beside the lock and the eye, so nothing in the row moves. When two cameras would draw over each other, or none is on, there is no flag and a line over the view says why. Requirements: SCN-50, SCN-60.
+
+![Putting a camera or a light where you look, from the right-click menu, Edit and the palette, and the flag in the tree: for one camera, for two with the same Order and when none is on](camera-place.jpg)
 
 ### Settings of the scene
 
@@ -214,11 +245,18 @@ One list while you type, also with your project and the values that the thing ha
 
 ![Find a component screen: one list while you type, also with your project and the values that the thing has](find-a-component.jpg)
 
-### The sun and a sky of real air
+### Where a component belongs, every state
 
-The sun with its shadows, and the sky that Bevy cannot show by itself. Requirements: SCN-54.
+The window says what a component belongs on, and the question adds what is missing in the same step. The inspector marks
+a component that does nothing where it stands. Requirements: SCN-8, SCN-53.
 
-![The sun and a sky of real air screen: the sun with its shadows, and the sky that Bevy cannot show by itself](sun-and-sky.jpg)
+![Where a component belongs, every state screen: the line in the window, the question that adds what is missing, and the mark in the inspector](component-belongs-states.jpg)
+
+### The sun and its shadows
+
+The sun with the sharpness of its shadows and its size in the sky. The air of the sky belongs to the thing "Sky". Requirements: SCN-54.
+
+![The sun and its shadows screen: the sun is selected, with its colour, strength, shadows and size](sun-and-sky.jpg)
 
 ### Fields that open
 
@@ -494,15 +532,21 @@ The light theme, with the menus inside the window. Requirements: DSK-2, DSK-4.
 
 ### The smallest window
 
-What stays when the window is 800 by 500 pixels. The last places go behind the three dots. Requirements: DSK-7.
+What stays when the window is 800 by 500 pixels. The last places go behind the three dots, and Perspective, Lit, Show and the speed behind the button "View". Requirements: DSK-7.
 
 ![The smallest window screen: what stays when the window is 800 by 500 pixels](small-window.jpg)
 
 ### Large text
 
-The editor in the smallest window with its text at 200%. One button at the top has every place with its name. Requirements: DSK-7, DSK-15.
+The editor in the smallest window with its text at 200%. One button at the top takes the place of the bars at the sides. Its menu has the places, and below a line the panels with a mark at each open one. The button has a dot when something is not saved. The tools show only their icons on two lines, and the button "View" below them has the rest of the view. The mark of the axes has no room there. Requirements: DSK-7, DSK-15.
 
 ![Large text screen: the smallest window with text at 200%, and the open menu with the places](large-text.jpg)
+
+### Large text, every state
+
+The same window with the menu closed, with the menu further down at the panels, and with a scene that is not saved yet. Requirements: DSK-7, DSK-15.
+
+![Large text, every state screen: the closed menu, the panels further down in the menu, and a scene that is not saved yet, in the dark and the light](large-text-states.jpg)
 
 ### The Wrensmith menu on macOS
 
@@ -604,6 +648,16 @@ Every group of the window with its things, from lights to menus. Requirements: S
 
 ![Everything you can add screen: every group of the window with its things, from lights to menus](add-everything.jpg)
 
+### A sky with one click
+
+"Sky" makes the whole sky: a thing of its own, a sun when the scene has none, and what each 3D camera needs. One undo takes it back. The 3D view shows it as the game does, and "Sky" in the menu "Show" hides it there. Requirements: SCN-22, SCN-54.
+
+![A sky with one click screen: the island below a blue sky, with Sky selected in the tree and the open menu Show](sky.jpg)
+
+The row stands under "Lights" until the window has the group "Terrain and sky". The question comes only when Cargo.toml has to change. Requirements: SCN-22, SCN-54.
+
+![Every step in the dark and the light: the row Sky in the window Add something, the question with the lines of Cargo.toml, and Sky in the menu Show](sky-steps.jpg)
+
 ### Folders in the assets
 
 Folders that fold out, a file dragged to another folder, and the menu of a folder. Requirements: AST-4, AST-5, AST-8.
@@ -614,7 +668,15 @@ Folders that fold out, a file dragged to another folder, and the menu of a folde
 
 As soon as you type, the same window shows one list with what fits, below its headings. Escape, or an empty search field, brings the groups back. Requirements: SCN-22.
 
-![Add while you search screen: two letters leave shapes, a camera, files of the project, and Ask the agent](add-search.jpg)
+![Add while you search screen: two letters leave shapes, a camera and files of the project](add-search.jpg)
+
+### Add something in the smallest window
+
+With little room the groups stand in one button above the pictures, and four pictures still fit in a row. The arrow keys
+move in the pictures. Up from the first row goes to the button, and Enter opens it. From a right click in the 3D view the
+words say that the thing comes to that place. Requirements: SCN-22, DSK-7.
+
+![Add something in the smallest window with text at 200%: the pictures of a group, the open button with the groups, the list while you type, and the words after a right click](add-small.jpg)
 
 ### Create
 
@@ -724,21 +786,21 @@ The game crashed and the editor is still there. Requirements: SCN-4, SCN-32.
 
 ### Changed elsewhere
 
-Another program changed the file of a scene, and you have work in it that is not saved. A bar over the bottom of the view asks what should stay, and you can go on working until you choose. "Keep both" joins the two in one step, and Undo takes that back. Undo also brings your work back after "Use the file". Requirements: SAV-4.
+Another program changed the file of a scene, and you have work in it that is not saved. A bar over the bottom of the view asks what should stay, and you can go on working until you choose. "Keep both" comes first and joins the two in one step, and Undo takes that back. When something has to be chosen, "Compare…" comes first, and "Keep both" stands only in its window. A tight window has only "Compare…", and its window has the rest. Undo also brings your work back after "Use the file". Requirements: SAV-4.
 
 ![Changed elsewhere screen: a bar over the bottom of the view with the buttons Compare, Keep both, Use the file and Save over the file](changed-elsewhere.jpg)
 
-![Every state of the bar in the dark and the light: the changes do not touch each other, both changed the same thing, the smallest window, and large text with one button and a list](changed-elsewhere-states.jpg)
+![Every state of the bar in the dark and the light: the changes do not touch each other, both changed the same thing, a tight window with only one button, and large text](changed-elsewhere-states.jpg)
 
 ### Compare your work with the file
 
-"Compare…" shows what you changed and what changed in the file. When both changed the same thing, or one side deleted it, you choose for each thing. "Keep both" waits until everything is chosen. Requirements: SAV-4.
+"Compare…" shows what you changed and what changed in the file. When both changed the same thing, or one side deleted it, you choose for each thing. A line names up to three things, and from four on it ends with "and 1 more" or a higher number. It also says which value changed, where the app knows it. A line under a number marks what differs from before. "Keep both" waits until everything is chosen. In a small window "Cancel" goes, because the x does the same, and both sides of a choice stay beside each other. Requirements: SAV-4.
 
 ![Compare screen: your changes beside the changes in the file, which do not touch each other](compare.jpg)
 
 ![Choose screen: two places for Kestrel 41, and a rock that one side changed and the other deleted](compare-choose.jpg)
 
-![The same window when it is narrow, and in the smallest window, where the middle scrolls](compare-states.jpg)
+![The same window when it is narrow, and the smallest window with text at 200%, where the whole first choice is in sight](compare-states.jpg)
 
 ### A scene whose file is gone
 
@@ -748,11 +810,25 @@ Another program moved or deleted the file of an open scene. The app has the last
 
 ![Every state in the dark and the light: the file is gone, the scene is being saved, could not be saved with the reason, another program broke the file, the rows in the list of scenes, a narrow tab with large text, and the message at the next start about work that was not kept](scene-gone-states.jpg)
 
+### Two scenes inside each other, every state
+
+The line over the view names both scenes, and its button takes the one out that leads there. It is one step to undo. In
+the smallest window with text at 200% the whole sentence and the name of the button stay in sight. Every line over the
+view has this form there. Requirements: SCN-11.
+
+![Two scenes inside each other, every state screen: the line over the view, a narrow view, the smallest window with text at 200%, and the list of problems](scenes-in-a-circle-states.jpg)
+
 ### Another folder in the place of a project
 
-Somebody moved the project that you have open, and another folder has its name now. The app stops as soon as it sees that, and lets you save a copy of each scene somewhere else. It also keeps that work for when you open your own folder again. When a build or a game ran, the window says that they can have used the new folder until then. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
+Somebody moved the project that you have open, and another folder has its name now. The app stops as soon as it sees that. Each scene with work that is not saved has a button that saves a copy elsewhere, and Wrensmith also keeps the work for when you open your own folder again. When a build or a game ran, the window says that they can have used the new folder until then. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
 
 ![A question that says that the folder is not the one you trusted, with two scenes that are not saved](folder-replaced.jpg)
+
+When a scene has its copy, its row says where. When the work could not be kept, no key closes the question, and only a copy or "Close without saving" does. A project that only moved has one window: the old one stays open when some of its work could not go along.
+
+In a small window the question opens at the first scene, with its whole button in sight, and goes on to the next one after each copy.
+
+![Every state in the dark and the light: a copy that is there and one on its way, a copy of every scene, work that could not be kept, a project that moved, and the smallest window with text at 200%](folder-replaced-states.jpg)
 
 ### Wrensmith asks about a project again
 
@@ -816,7 +892,7 @@ A game from a newer Wrensmith is left alone.
 
 ### Unsaved work
 
-One window names every scene with unsaved work, before its tab, its project or the app closes. Such a tab has a dot and no cross. Requirements: SAV-2.
+One window names every scene with unsaved work, before its tab, its project or the app closes. Such a tab has a dot before its name. Requirements: SAV-2.
 
 ![Unsaved work screen: two scenes with their folders, and buttons to close without saving, to cancel, or to save and close](unsaved.jpg)
 
@@ -824,9 +900,15 @@ The window closes only when every scene is saved. Otherwise it stays and says wh
 
 ![Every state in the dark and the light: a save failed, it saves, newer work, another program changed the file, the file is gone, the app quits, and the tabs with a dot](unsaved-states.jpg)
 
+A new colour, a first cube or a new component can still wait for its file when the disk is busy. The question names it, saving waits for it, and nothing closes without it. When it does not work, the reason stands in the question, and the question stays open. It also names a field whose text is no value. The question never closes by itself. When everything came and nothing is unsaved, it says so, and only Cancel and Close are left. Messages in the corner wait until the question is gone.
+
+![Closing while a change is still on its way, in the dark and the light: it waits for its file, the file is still not there after Save, the change did not work, only something new is unsaved, a field with a word in place of a number, the smallest window with text at 200%, and the question when there is nothing to save any more](closing-waits.jpg)
+
+Two scenes never go into one file. While you choose a place or a copy is being saved, the buttons that cannot work are off, and their tip says why.
+
 After the copy nothing can get lost, so the red button goes, and the window waits until you choose Close. When nothing is unsaved and only a game runs, the question is about that alone.
 
-![A copy is written and everything is safe, one of two scenes has its copy, the copy failed too, and the questions before a game stops: to close, to quit and to restart](safe-to-close.jpg)
+![A copy is written and everything is safe, a second scene that may not go into the same file, the copy failed too, the buttons that are off with their reason, and the questions before a game stops: to close, to quit and to restart](safe-to-close.jpg)
 
 ### Update
 
