@@ -34,8 +34,8 @@ use bevy::render::renderer::RenderDevice;
 use bevy::transform::components::Transform;
 use bevy::window::CursorMoved;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
-use wrensmith_link::app::{Gone, News};
-use wrensmith_link::message::{End, Event, Input, Key, Leaving};
+use wrensmith_link::app::{AskError, Gone, News};
+use wrensmith_link::message::{End, Event, FollowDrag, Input, Key, Leaving};
 
 use crate::ENGINE;
 use crate::app_side::{LONG, Outcome, Process, Running, let_in, press, start, view};
@@ -272,6 +272,28 @@ fn says_that_the_card_is_gone(part: &str) -> Outcome {
     assert_eq!(how, Gone::Lost);
     let (status, log) = running.process.finish()?;
     assert_eq!(status.code(), Some(101), "{log:?}");
+    Ok(())
+}
+
+/// The app has to hear that the engine is gone. "Not answered" would be a word of one that goes on.
+#[test]
+fn a_question_that_is_open_gets_no_answer_from_an_engine_that_breaks() -> Outcome {
+    for part in ["panics", "loses the card"] {
+        let running = start_with(part)?;
+        // This is no press on a handle, so the engine waits for what comes of it.
+        let waits_for = running.engine.input(press(false));
+        let question = FollowDrag {
+            scene: scene("assets/a.bsn"),
+            press: waits_for,
+            with_copies: false,
+            copies: None,
+        };
+        let open = running.engine.ask(question, LONG);
+        press_x(&running);
+        assert!(matches!(open.wait(), Err(AskError::Gone)), "{part}");
+        let (status, _) = running.process.finish()?;
+        assert_eq!(status.code(), Some(101), "{part}");
+    }
     Ok(())
 }
 
