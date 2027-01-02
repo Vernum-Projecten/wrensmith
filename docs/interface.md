@@ -320,17 +320,20 @@ same.
   side have the full height, and the bottom is as wide as the middle. In the pictures the assets
   also lie under the tree. A side of its own can close, open and keep its size.
 - You drag a tab or the title of a panel to another place, or an edge to make a side larger. A right-click on the
-  title, or `Shift+F10`, has the same as commands: move, fill the window and hide. They stand in the View menu too, and
-  the palette has all of them with their [keys](menus.md#only-in-the-command-palette). Only the mouse can split an area
-  into a new one.
+  title or the tab, or `Shift+F10`, has the same as commands: fill the window, move, and hide or close. They stand in the
+  menus too, and the palette has all of them with their [keys](menus.md#only-in-the-command-palette). Only the mouse
+  can split an area into a new one.
 - The parts of a split keep their shares in every window. A hidden part keeps its share too, and
   the others divide its room.
 - A part is at least 100 pixels. When you drop a panel where there is less, its side gets larger as
-  far as the middle allows. When that is not enough, the panel joins the tabs where you dropped it.
+  far as the middle allows. When that is not enough, the panel joins what is there.
 - In a smaller window the last parts of a split go until there is room again. The View menu
-  brings such a panel back as a tab beside the others. Nothing stands outside the window.
+  brings such a panel back, in front of the others of its side. Nothing stands outside the window.
+- The panels at the right and the bottom have a title, and each side shows one of them, or several that you put beside
+  each other. The minus hides a panel, and no other one comes in its place. The left side and the middle have tabs, and
+  so has a file that you move to the right or the bottom, because no bar has an icon for it.
 - A panel that you drop has the focus. Escape lets go of a panel that you carry.
-- A side that is empty or closed has no tabs to drop on. While you carry a panel, a place to
+- A side that is empty or closed has nothing to drop on. While you carry a panel, a place to
   drop it appears at that edge, and the panel opens the side.
 - A hidden panel comes back where it was. A panel keeps its content when it moves, and when you
   choose another layout.
@@ -398,6 +401,7 @@ which place.
   top, in a row of 32 pixels, as high as the tabs. A click on the chosen place changes nothing.
 - **A minus hides, and an x ends or closes.** The inspector, the agent and the panels at the bottom have a minus with the
   tip "Hide", because they come back as they were. The tab of a file, a tab of the terminal and a window have an x.
+  It is there with unsaved work too, and then the app asks before it closes.
 
 **In a place**
 

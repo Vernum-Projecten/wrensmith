@@ -328,11 +328,11 @@ opens it at the chosen row with `Shift+F10` too.
 | A project in the start screen | Open, Show the folder, Remove from the list. In the app |
 | A scene in the list | Open, Rename, Duplicate, Delete, Show the file |
 | The bar with the places | Show names |
-| The title of a panel | Fill the window, Move to the left side, the right side, the bottom or the middle, Hide. Also with `Shift+F10` |
+| The title or the tab of a panel | Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel. Where it stands already is not in the list. Also with `Shift+F10` |
 | A tab of the terminal | New terminal, Rename, End |
 | A thing in the scene | Cut, Copy, Paste, Duplicate, Rename, Focus, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
 | The empty scene | Paste, Add, Play from here, Reset the view |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |
 | A task | Show the proof, Accept, Go back, Stop |
-| A tab | Close, Close the others, Move to a second screen |
+| The tab of a file | Fill the window with this panel, Move this panel to another side, Close tab, Close the others, Move to a second screen |
