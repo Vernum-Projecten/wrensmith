@@ -4,7 +4,7 @@
 # Your first scene
 
 On this page you make a new game, put an orange ball beside the cube, and save it. You write no code. First
-[install Wrensmith](install.md). The page "Setup" in the app shows whether Rust and the other tools are there.
+[install Wrensmith](install.md). You need version 0.2.0 or newer. The page "Setup" in the app shows whether Rust and the other tools are there.
 
 The keys are those of Windows and Linux. On a Mac, press Command in place of Ctrl.
 
@@ -18,6 +18,9 @@ The keys are those of Windows and Linux. On a Mac, press Command in place of Ctr
 
 Your computer now builds Bevy, the engine of your game, for the first time. That takes some minutes, and on a slow
 computer more than half an hour. You do not have to wait for it.
+
+The bottom left corner says "1 running" until the build is done. When it says "1 failed", press it. It tells you what went
+wrong, for example that Rust is missing.
 
 ## 2. Open the scene
 
@@ -42,7 +45,8 @@ The ball comes to the middle of your view, on top of the cube. It is selected, a
 
 1. Press `W`. Three arrows come out of the ball.
 2. Drag the red arrow to the right, until the ball is beside the cube.
-3. Press `End`. The ball falls onto the floor.
+3. Choose "Put on the ground" in the menu Edit, or press `End`. On a MacBook that is `Fn` and the right arrow. The ball
+   falls onto the floor.
 
 ![The ball in the air beside the cube, with a red, a green and a blue arrow](first-scene/move.jpg)
 
@@ -70,7 +74,7 @@ When you forget it, Wrensmith asks before it closes.
 
 ## 8. Run your game
 
-Press the arrow in the middle of the bar at the top, once the first build is done. Your game opens in a window of its own,
+Press the arrow in the middle of the bar at the top, once the corner no longer says "1 running". Your game opens in a window of its own,
 with your ball in it. Close that window to go on with your scene.
 
 ## What is next

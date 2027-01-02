@@ -109,6 +109,7 @@ pub(crate) fn trust_ended(why: TrustEnded) -> Text {
 pub(crate) fn progress(progress: &Progress) -> SharedString {
     match (progress.phase, progress.total) {
         (Phase::Waiting, _) => Text::new("build.step.waiting").into(),
+        (Phase::WaitingForPackages, _) => Text::new("build.step.waiting_for_packages").into(),
         (Phase::Downloading, _) => Text::new("build.step.downloading").into(),
         (Phase::Building, Some(total)) => Text::new("build.step.building").with(&[
             ("done", &progress.done.to_string()),

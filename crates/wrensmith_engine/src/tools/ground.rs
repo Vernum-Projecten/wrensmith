@@ -41,8 +41,8 @@ fn knows_all_places(world: &mut World) -> bool {
     all.iter().all(Result::is_ok)
 }
 
-/// Returns the height at which something new stands in this place. Something solid there counts when its top is below
-/// `eye`, because a person sees what stands on it.
+/// Returns the height at which something new stands in this place. That is the first surface straight down from the height
+/// of `eye`, also a roof, because a person who looks down on it sees what stands there.
 pub(crate) fn ground_at(world: &mut World, place: Vec3, eye: f32) -> Option<f32> {
     if !knows_all_places(world) {
         return None;
@@ -53,10 +53,18 @@ pub(crate) fn ground_at(world: &mut World, place: Vec3, eye: f32) -> Option<f32>
 }
 
 fn ground_here(In((place, eye)): In<(Vec3, f32)>, mut all: Falling) -> Option<f32> {
-    // What stands at this height too is there already, so it is no roof.
-    let feet = place.y + INSET;
-    let top = Vec3::new(place.x, eye.max(feet), place.z);
-    all.ground_below(feet, (place, top), &[], &[])
+    let (shown, parents, twins) = (&all.shown, &all.parents, &all.twins);
+    let is_ground = |entity| !twins.contains(entity) && shown.contains(entity, parents);
+    let settings = MeshRayCastSettings {
+        visibility: RayCastVisibility::Visible,
+        filter: &is_ground,
+        early_exit_test: &|_| true,
+    };
+    // What ends in this place has to be below the start.
+    let start = Vec3::new(place.x, eye.max(place.y + INSET), place.z);
+    let ray = Ray3d::new(start, Dir3::NEG_Y);
+    let hits = all.rays.cast_ray(ray, &settings);
+    hits.first().map(|(_, hit)| hit.point.y)
 }
 
 /// Returns where these things stand on what is below them.

@@ -47,8 +47,8 @@ const FIELD: f32 = 9.;
 /// The least room for one of several numbers beside each other.
 const NUMBER: f32 = 4.;
 
-/// So many signs have room in one of several numbers, such as -156.01. A tip shows all of a longer one.
-const FITS: usize = 7;
+/// So many signs have room in one of several numbers, also in a narrower inspector. A tip shows all of a longer one.
+const FITS: usize = 5;
 
 /// The room between parts of a line.
 const GAP: f32 = 0.25;
@@ -622,10 +622,13 @@ impl Inspector {
             .border_color(edge)
             .bg_field(cx)
             .child(
-                div()
-                    .h_full()
-                    .mx(-side())
-                    .child(field.appearance(false).h_full()),
+                // Without this, a click at the edge goes to the number beside it.
+                div().size_full().overflow_hidden().child(
+                    div()
+                        .h_full()
+                        .mx(-side())
+                        .child(field.appearance(false).h_full()),
+                ),
             )
             .when(has_focus, |field| field.focus_ring_style(window, cx));
         let whole = input.read(cx).value();

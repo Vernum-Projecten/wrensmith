@@ -640,7 +640,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   scenes of the project. They are for a scene in 3D. A scene that would bring the open one into itself
   is refused with the reason, also through other scenes, and the same counts when you paste. Light from a picture of the sky
   takes only a picture with six sides, because the game stops with another one, and an AI tool gets the same answer. Enter puts the thing where the middle of the view meets the ground,
-  on top of what stands there when that is lower than your eye,
+  on top of what stands there, also of a roof that you look down on,
   and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
   button that opens the list.
 - **Panels at the bottom** are Assets, Terminal, Console and Problems in every place. A place can have one of its own,

@@ -431,13 +431,15 @@ fn built(table: &mut Table, name: &str, boxes: &[(Vec3, Vec3)]) {
 /// The cube of the template stands on its ground where the view looks at first.
 #[test]
 fn something_new_stands_on_what_is_there() {
-    let names = ["Cube", "Floor", "Roof", "Tower"];
+    let names = ["Cube", "Floor", "Roof", "Tower", "Lower", "Upper"];
     let things = [
         camera(),
         thing("Cube", [0.0, 0.5, 0.0], ""),
         thing("Floor", [10.0, -2.5, 0.0], ""),
         thing("Roof", [20.0, 3.0, 0.0], ""),
         thing("Tower", [30.0, 0.0, 0.0], ""),
+        thing("Lower", [40.0, 0.5, 0.0], ""),
+        thing("Upper", [40.0, 1.5, 0.0], ""),
     ];
     let mut table = Table::with(&things, &names);
     let high = (Vec3::new(1.0, 40.0, 1.0), Vec3::new(0.0, 20.0, 0.0));
@@ -450,8 +452,10 @@ fn something_new_stands_on_what_is_there() {
     assert!(near(height(0.0), 1.0));
     assert!(near(height(0.4), 1.0));
     assert!(near(height(10.0), -2.0));
-    // Nothing is there, or it hangs over the place, or its top is out of sight.
-    assert_eq!([5.0, 20.0, 30.0].map(height), [None; 3]);
+    assert!(near(height(20.0), 3.5), "a roof seen from above");
+    assert!(near(height(40.0), 2.0), "the third thing in one place");
+    // Nothing is there, or its top is out of sight.
+    assert_eq!([5.0, 30.0].map(height), [None; 2]);
 }
 
 /// What is above the feet of a thing is no ground, unless it stands in it.
