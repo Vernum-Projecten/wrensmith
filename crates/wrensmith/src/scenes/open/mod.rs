@@ -323,6 +323,13 @@ impl OpenScenes {
         cx.notify();
     }
 
+    /// Lets the next [`Self::load`] ask again, also when the last question has no answer yet.
+    ///
+    /// The engine can say that it misses the folder before that answer comes. Then nobody would show it the scene again.
+    pub(crate) fn ask_anew(&mut self) {
+        self.asking = None;
+    }
+
     fn leave_another_folder(&mut self, folder: &ProjectFolder, cx: &mut Context<Self>) {
         if self
             .held

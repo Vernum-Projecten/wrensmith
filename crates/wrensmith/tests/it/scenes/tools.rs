@@ -5,6 +5,7 @@
 
 use super::kept::wait_without;
 use super::*;
+use crate::edges::show_each_tip;
 use crate::menus::unhandled;
 
 const NOT_SAVED: &str = "island.bsn, Not saved yet";
@@ -61,6 +62,15 @@ fn a_tool_comes_with_its_key_its_button_and_its_command(cx: &mut TestAppContext)
     wait_for("scale", cx, is_chosen("scale"));
     // The engine hears nothing of these keys.
     assert!(!inputs(&desk).contains("Sign('w')"));
+}
+
+/// A tip that asks for its keys with a condition, and not with a name, never ends in GPUI 0.3.0.
+#[gpui_kit::test]
+fn each_button_around_a_scene_shows_its_tip(cx: &mut TestAppContext) {
+    let (_desk, window) = open("island.bsn", cx);
+    wait_for("the first tool", cx, is_chosen("select"));
+    let tips = show_each_tip(window, "a scene", cx);
+    assert!(tips >= 20, "only {tips} tips came");
 }
 
 #[gpui_kit::test]
