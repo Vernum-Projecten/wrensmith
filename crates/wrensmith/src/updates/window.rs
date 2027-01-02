@@ -29,7 +29,7 @@ use super::notes::{Note, Notes};
 use super::{Updating, restart, the, words};
 use crate::language::Text;
 use crate::layouts::give_back;
-use crate::pieces::{button, link, path, text, tip};
+use crate::pieces::{beside_words, button, link, path, text, tip};
 use crate::project::Stage;
 use crate::theme::{TextSizes, scaled};
 use crate::window::single::{self, Single};
@@ -488,7 +488,7 @@ impl UpdateWindow {
             )
         };
         let mark = (count > 0).then(|| {
-            let icon = Icon::new(IconName::TriangleAlert).small().flex_shrink_0();
+            let icon = beside_words(IconName::TriangleAlert);
             icon.text_color(cx.theme().warning)
         });
         let words =

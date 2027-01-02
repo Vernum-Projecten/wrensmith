@@ -30,7 +30,7 @@ use crate::layouts::give_back;
 use crate::menus::keys::{Command, belong_to_fields};
 use crate::menus::{Menus, SYSTEM};
 use crate::panels::documents::DOCUMENT_CONTEXT;
-use crate::pieces::{WithTip, button, button_with_icon, card};
+use crate::pieces::{WithIcon, WithTip, beside_words, button, button_with_icon, card};
 use crate::preferences::{self, Edit, Name, NewKeys, NotUsed};
 use crate::theme::{TextSizes, scaled};
 
@@ -179,7 +179,7 @@ fn tools(names: Entity<InputState>, find: Entity<KeyField>) -> SettingItem {
                 div().w(rems(13.)).max_w_full().child(
                     Input::new(&names)
                         .id("find-name")
-                        .prefix(Icon::new(IconName::Search).small())
+                        .prefix(beside_words(IconName::Search))
                         .cleanable(true)
                         .bg_field(cx)
                         .aria_label(Text::new("editor_settings.find_by_name")),
@@ -226,7 +226,7 @@ fn draw(command: &Command, is_wide: bool, cx: &App) -> AnyElement {
     let put_back = is_chosen.then(|| {
         let label = Text::new("editor_settings.put_back_name").with(&named);
         Button::new("put-back")
-            .icon(IconName::Undo2)
+            .only_icon(IconName::Undo2)
             .accessibility_label(label.clone())
             .with_tip(label)
             .on_click(move |_, _, cx| change([(id.to_owned(), Shortcut::Ours)], cx))

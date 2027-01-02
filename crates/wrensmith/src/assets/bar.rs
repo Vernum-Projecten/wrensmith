@@ -11,7 +11,7 @@ use gpui_kit::component::breadcrumb::{Breadcrumb, BreadcrumbItem};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render, SharedString,
@@ -26,7 +26,7 @@ use super::files::from_the_field;
 use super::stock::{self, KINDS, Order, TOP, Wish, words_of};
 use crate::language::Text;
 use crate::panels::Tools;
-use crate::pieces::{Flat, WithTip, button};
+use crate::pieces::{Flat, WithIcon, WithTip, beside_words, button};
 use crate::theme::scaled;
 
 /// How the files can look, with what the menu calls it.
@@ -40,7 +40,7 @@ impl AssetsPanel {
     pub(super) fn bar(&self, is_small: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
         let search = Input::new(&self.search)
             .small()
-            .prefix(Icon::new(IconName::Search).small())
+            .prefix(beside_words(IconName::Search))
             .cleanable(true)
             .aria_label(self.asks());
         let search = from_the_field(div(), cx).child(search);
@@ -57,8 +57,7 @@ impl AssetsPanel {
         }
         let up = Button::new("folder-up")
             .flat(cx)
-            .small()
-            .icon(IconName::CornerLeftUp)
+            .only_icon(IconName::CornerLeftUp)
             .accessibility_label(Text::new("assets.up"))
             .map(|up| {
                 if self.view.folder == TOP {
@@ -257,8 +256,7 @@ impl Render for Beside {
         };
         let search = Button::new("find-asset")
             .flat(cx)
-            .xsmall()
-            .icon(IconName::Search)
+            .only_icon(IconName::Search)
             .accessibility_label(asks.clone())
             .with_tip(asks)
             .on_click(move |_, window, cx| {
@@ -267,7 +265,7 @@ impl Render for Beside {
         let this = self.panel.clone();
         let view = button("asset-view", Text::new("assets.view"))
             .flat(cx)
-            .xsmall()
+            .small()
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
                 let menu = menu.item(PopupMenuItem::label(Text::new("assets.view_kinds")));

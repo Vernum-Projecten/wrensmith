@@ -311,6 +311,6 @@ pub(super) fn bar(now: ViewSide, focus: &FocusHandle, cx: &App) -> impl IntoElem
     let name = Text::new("tools.side").with(&[("now", &SharedString::from(short))]);
     let focus = focus.clone();
     let longest = all().map(|side| side.short.into());
-    button("side", steady(short, longest), name, cx)
+    button("side", None, steady(short, longest), name, cx)
         .dropdown_menu(move |menu, _, _| items(menu.action_context(focus.clone()), now))
 }

@@ -31,7 +31,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::toolbar::{Toolbar, ToolbarGroup};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, v_flex};
 use gpui_kit::{
     Action, App, AvailableSpace, Bounds, ClickEvent, Context, Div, Entity, FocusHandle,
     InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Styled, Subscription,
@@ -45,7 +45,7 @@ use super::view::{KEY_CONTEXT, KEY_NAME, SceneView};
 use crate::engine::{Engine, Eye, Looks, Sight, Tools};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place, State};
-use crate::pieces::{Flat, WithTip};
+use crate::pieces::{Flat, WithIcon, WithTip};
 use crate::project::Project;
 use crate::theme::scaled;
 
@@ -425,9 +425,7 @@ fn choice(now: Tools, cx: &Context<SceneView>) -> ToolbarGroup {
             icon.text_color(cx.theme().muted_foreground)
         };
         let button = Button::new(tool.id)
-            .small()
-            .size(scaled(28., cx))
-            .icon(icon)
+            .only_icon(icon)
             .accessibility_label(tool.name)
             .with_tip_and_keys(tool.name, tool.action.as_ref(), KEY_NAME)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {

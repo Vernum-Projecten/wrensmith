@@ -427,7 +427,7 @@ fn a_value_that_hardly_anybody_needs_stands_last() {
         depth
             .help
             .as_ref()
-            .is_some_and(|help| help.contains("camera"))
+            .is_some_and(|help| help.words().contains("camera"))
     );
 }
 

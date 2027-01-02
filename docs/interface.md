@@ -1060,6 +1060,10 @@ These rules hold for every component:
   to set it back. Neither moves or resizes a field.
 - **What it does:** point at a name to read what it does, the start value and the name in Bevy.
   Bevy has its own text for most of the fields. Our plain names come first.
+  A text from the code shows only its first paragraph, which is the summary in Rust, in six lines at most. Names of code
+  have the font for code, and a link shows its words and leads nowhere. The rest is one right-click on the title
+  away, with "Open the documentation". It leads to the search of docs.rs, because many names of types have no page under
+  the name that the code gives them.
 - **Seldom needed:** the values you use most are open. The others stand behind "6 more".
 - **A busy view:** when the 3D view needs more than a second to say the values, the inspector shows what the file says.
   A new component stands there by its name, and a line says that its values come. What was there before stays with
@@ -1203,9 +1207,15 @@ look different.
   shortcuts.
 - **Colours come from the theme, and sizes follow the text size.** A fixed colour or size in
   a view is a defect, and the compiler check refuses it.
-- **Sizes at 100%:** the text is 13 px, and small text beside it is 12 px. A button with only
-  an icon has an icon of 20 px. Nothing that you read or click is smaller, except the keys
-  beside an item in a menu that GPUI Kit draws, which are 11.1 px.
+- **Sizes at 100%:** the text is 13 px, and small text beside it is 12 px. No text is smaller, except the
+  keys beside an item in a menu that GPUI Kit draws, which are 11.1 px.
+- **Icons at 100%:** a button with only an icon has an icon of 20 px, in a button of 28 px. An icon beside a
+  word has 16 px. So has a button inside a row, such as the eye in the tree, the arrow back in the inspector
+  and the x of a tab, because a row of 24 to 29 px has no room for more. Such a button is 24 px, and the one in
+  a tab about 19. A button in the bar at the bottom is about 22 px, as high as one with words, and its icon
+  has 20 px when it stands alone. Only the small arrows are smaller:
+  those that open something, and the one of a link that leaves the app. All icons follow the text size, with
+  `only_icon`, `only_icon_in_row` and `beside_words` in `pieces/icons.rs`.
 - **Movement explains a change of place or state.** It is short, and follows the
   system's setting for reduced motion.
 - **AI actions are visible.** The app shows when an AI changes the scene or starts

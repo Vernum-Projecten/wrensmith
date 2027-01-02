@@ -15,7 +15,7 @@ use wrensmith_update::{State, Step};
 use super::{Updating, the, window, words};
 use crate::bars::{self, Spot};
 use crate::language::Text;
-use crate::pieces::WithTip;
+use crate::pieces::{WithIcon, WithTip};
 use crate::theme::TextSizes;
 
 /// A narrower window has no room for the words beside everything else in the bar.
@@ -59,13 +59,12 @@ fn button(id: &'static str, updating: &Updating, is_short: bool) -> Option<Butto
         .outline()
         .small()
         .text_small()
-        .icon(icon)
         .accessibility_label(says.clone())
         .map(|button| {
             if is_short {
-                button.with_tip(says)
+                button.only_icon_at_bottom(icon).with_tip(says)
             } else {
-                button.label(says)
+                button.icon_and_words(icon, says)
             }
         })
         .map(|button| {

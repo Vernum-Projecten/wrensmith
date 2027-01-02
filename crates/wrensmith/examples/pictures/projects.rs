@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use gpui_kit::test::{ElementSnapshot, TestEventExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, HeadlessAppContext, MouseButton, Pixels, Size, Window, platform, px, size,
+    AnyWindowHandle, HeadlessAppContext, MouseButton, Pixels, Point, Size, Window, platform, point,
+    px, size,
 };
 use wrensmith::theme::{self, Brightness, Contrast, InterfaceSize, Look, set_look};
 use wrensmith_project::recent::RecentFile;
@@ -246,6 +247,44 @@ impl Scene {
                 (Brightness::Dark, usual, 100, large, "dark"),
             ],
         )
+    }
+
+    /// Makes the pictures of a tip, with the pointer where it belongs. It goes when the window gets another size, so the
+    /// pointer comes back for each one.
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    pub(crate) fn draw_each_tip(
+        &mut self,
+        name: &str,
+        to: &Path,
+        place: &dyn Fn(&Window) -> Option<Point<Pixels>>,
+    ) -> Made {
+        let (large, small) = (size(px(1440.), px(900.)), size(px(800.), px(500.)));
+        let (light, dark) = (Brightness::Light, Brightness::Dark);
+        for (brightness, contrast, percent, size, end) in [
+            (light, Contrast::Normal, 100, large, "light"),
+            (dark, Contrast::Normal, 100, large, "dark"),
+            (dark, Contrast::Strong, 100, large, "dark-strong"),
+            (light, Contrast::Normal, 200, small, "light-smallest-200"),
+        ] {
+            let look = Look {
+                brightness,
+                contrast,
+                size: InterfaceSize::new(percent),
+            };
+            self.take_look(look, size)?;
+            self.settle()?;
+            let window = self.window().ok_or("no window")?;
+            self.cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                window.pointer_move(point(px(1.), px(1.)), None, cx);
+                let at = place(window).ok_or("nothing to rest on")?;
+                window.pointer_move(at, None, cx);
+                Ok::<_, Box<dyn Error>>(())
+            })??;
+            self.settle()?;
+            self.draw_now(&format!("{name}-{end}"), to)?;
+        }
+        Ok(())
     }
 
     /// Makes two more pictures, in the strong contrast.

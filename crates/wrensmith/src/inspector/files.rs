@@ -17,7 +17,7 @@ use gpui_kit::component::searchable_list::{
     SearchableListDelegate, SearchableListItem, SearchableVec,
 };
 use gpui_kit::component::select::{SelectEvent, SelectState};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex};
+use gpui_kit::component::{ActiveTheme, h_flex};
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, Focusable, IntoElement, ParentElement,
     SharedString, Styled, Task, Window, div,
@@ -31,7 +31,7 @@ use super::editing::Key;
 use super::fields::Editor;
 use super::{Inspector, Shows, texts};
 use crate::language::Text;
-use crate::pieces::size_of;
+use crate::pieces::{beside_words, size_of};
 use crate::scenes::add;
 use crate::scenes::look::{Missing, Patience};
 use crate::scenes::parts;
@@ -209,7 +209,7 @@ impl gpui_kit::RenderOnce for Gone {
             .min_w_0()
             .gap_1()
             .text_color(danger)
-            .child(Icon::new(IconName::TriangleAlert).xsmall().flex_shrink_0())
+            .child(beside_words(IconName::TriangleAlert))
             .child(div().min_w_0().truncate().child(self.name))
     }
 }

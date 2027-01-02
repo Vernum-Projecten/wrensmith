@@ -30,6 +30,18 @@ pub fn open_page(page: &'static str, cx: &App) {
     }
 }
 
+/// Opens a page of a site that only the code of the app names, such as the one about a type. The rest of the address comes
+/// from the data of the app, and it cannot lead to another site.
+pub fn open_page_of(site: &'static str, rest: &str, cx: &App) {
+    let page = format!("{site}{rest}");
+    let host = |text: &str| Address::new(text).map(|address| address.goes_to().to_owned());
+    if is_page(&page) && site.ends_with('/') && host(&page) == host(site) {
+        open(&page, cx);
+    } else {
+        tracing::error!(site, "a page is not one of its site");
+    }
+}
+
 /// Opens an address that somebody else wrote.
 ///
 /// Show the person the whole address first, and call this only when they agreed.
@@ -83,6 +95,23 @@ mod tests {
         assert_eq!(
             cx.opened_url().as_deref(),
             Some("https://wrensmith.eu/docs/")
+        );
+    }
+
+    #[gpui::test]
+    fn a_page_of_a_site_stays_on_it(cx: &mut TestAppContext) {
+        for (site, rest) in [
+            ("https://docs.rs", "@evil.example/"),
+            ("http://docs.rs/", "bevy"),
+            ("https://docs.rs/", "a\nb"),
+        ] {
+            cx.update(|cx| open_page_of(site, rest, cx));
+            assert_eq!(cx.opened_url(), None, "{site}{rest}");
+        }
+        cx.update(|cx| open_page_of("https://docs.rs/", "bevy/?search=Name", cx));
+        assert_eq!(
+            cx.opened_url().as_deref(),
+            Some("https://docs.rs/bevy/?search=Name")
         );
     }
 

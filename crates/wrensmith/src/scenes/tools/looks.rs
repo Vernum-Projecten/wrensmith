@@ -3,6 +3,7 @@
 
 //! How the view shows a scene: with light or without, and what helps beside it. Nothing of it is in the scene.
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
@@ -18,7 +19,7 @@ use super::{sides, speed, steady};
 use crate::engine::{Engine, Looks, Sight};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Off, Place, State};
-use crate::pieces::{Flat, WithTip};
+use crate::pieces::{Flat, WithTip, beside_words};
 use crate::preferences::{self, Edit};
 use crate::theme::scaled;
 
@@ -180,7 +181,7 @@ pub(super) fn one(now: Looks, sight: Option<Sight>, focus: &FocusHandle, cx: &Ap
 fn all_in_one(now: Looks, sight: Sight, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {
     let focus = focus.clone();
     let (short, name) = (Text::new("tools.view"), Text::new("tools.view_what"));
-    button("view-menu", steady(short, []), name.into(), cx).dropdown_menu(
+    button("view-menu", None, steady(short, []), name.into(), cx).dropdown_menu(
         move |menu, window, cx| {
             let of = |focus: &FocusHandle| {
                 let focus = focus.clone();
@@ -236,8 +237,14 @@ fn shading(now: Looks, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<
     };
     let focus = focus.clone();
     let longest = shadings().map(|(shading, ..)| short(shading).into());
-    button("shading", steady(short(now.shading), longest), name, cx)
-        .dropdown_menu(move |menu, _, _| surface_items(menu.action_context(focus.clone()), now))
+    button(
+        "shading",
+        None,
+        steady(short(now.shading), longest),
+        name,
+        cx,
+    )
+    .dropdown_menu(move |menu, _, _| surface_items(menu.action_context(focus.clone()), now))
 }
 
 fn help_items(menu: PopupMenu, now: Show) -> PopupMenu {
@@ -252,16 +259,23 @@ fn help_items(menu: PopupMenu, now: Show) -> PopupMenu {
 fn show(now: Show, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {
     let focus = focus.clone();
     let (short, name) = (Text::new("tools.show"), Text::new("tools.show_what"));
-    button("show", steady(short, []), name.into(), cx)
+    button("show", None, steady(short, []), name.into(), cx)
         .dropdown_menu(move |menu, _, _| help_items(menu.action_context(focus.clone()), now))
 }
 
-pub(super) fn button(id: &'static str, words: Div, name: SharedString, cx: &App) -> Button {
+pub(super) fn button(
+    id: &'static str,
+    icon: Option<IconName>,
+    words: Div,
+    name: SharedString,
+    cx: &App,
+) -> Button {
     Button::new(id)
         .flat(cx)
         .small()
         .compact()
         .h(scaled(26., cx))
+        .children(icon.map(beside_words))
         .child(words)
         .dropdown_caret(true)
         .accessibility_label(name.clone())

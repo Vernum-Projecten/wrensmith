@@ -9,10 +9,11 @@ use wrensmith_link::message::{ChoiceInfo, FieldInfo, SceneText, ValueKind, Value
 
 use super::{
     AIR, COLOUR, DEEPEST, Ends, Field, OneNumber, Optional, Row, Shown, TURN, Types, Why, Written,
-    beside_each_other, colour, is_written, locked, names, one_number, raw, starts, turn, written,
+    beside_each_other, colour, is_written, locked, names, one_number, starts, turn, written,
 };
 use crate::inspector::texts::{self, Number};
 use crate::language::Text;
+use crate::pieces::Summary;
 
 /// Where a value stands.
 pub(super) struct Place {
@@ -310,7 +311,7 @@ impl Rows<'_> {
                 Field::Number(one) if one.number == Number::Time => Some("s".to_owned()),
                 _ => None,
             },
-            help: what.help.map(raw),
+            help: what.help.and_then(|help| Summary::of(help.as_str())),
             depth: place.depth,
             file: None,
             asset: None,

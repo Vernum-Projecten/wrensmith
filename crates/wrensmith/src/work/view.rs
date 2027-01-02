@@ -15,7 +15,7 @@ use gpui_kit::component::progress::Progress;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
-    Anchor, AnyElement, App, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    Anchor, AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Pixels, Render, ScrollHandle, SharedString, Styled, Subscription,
     Task, WeakEntity, Window, div, rems,
 };
@@ -25,10 +25,11 @@ use crate::bars::{self, Spot};
 use crate::language::Text;
 use crate::moments;
 use crate::pieces::{
-    Flat, WithTip, bar_button, button, button_with_icon, heading, muted, text, when_focus_goes,
+    BESIDE, Flat, WithIcon, WithTip, bar_button, beside_words, button, button_with_icon, heading,
+    muted, text, when_focus_goes,
 };
 use crate::projects;
-use crate::theme::{TextSizes, bottom_bar_height};
+use crate::theme::{TextSizes, bottom_bar_height, scaled};
 use crate::window::reading;
 
 /// How often the open list counts the time again.
@@ -157,7 +158,7 @@ impl InTheBar {
         let (sign, says) = match self.work.read(cx).says() {
             Says::Nothing => {
                 return open
-                    .icon(IconName::Loader)
+                    .only_icon_at_bottom(IconName::ListChecks)
                     .accessibility_label(title)
                     .with_tip(title);
             }
@@ -166,8 +167,7 @@ impl InTheBar {
                 Text::new("work.running").count(number(count), &[]),
             ),
             Says::Failed(count) => (
-                Icon::new(IconName::TriangleAlert)
-                    .small()
+                beside_words(IconName::TriangleAlert)
                     .text_color(cx.theme().warning)
                     .into_any_element(),
                 Text::new("work.failed").count(number(count), &[]),
@@ -285,8 +285,7 @@ fn top(this: &Entity<InTheBar>, bar: &InTheBar, can_clear: bool, cx: &App) -> im
     let name = Text::new("work.close");
     let close = Button::new("close-work")
         .flat(cx)
-        .small()
-        .icon(IconName::Close)
+        .only_icon(IconName::Close)
         .accessibility_label(name)
         .with_tip(name)
         .on_click(move |_, _, cx| shut(&closes, cx));
@@ -316,7 +315,7 @@ fn nothing(cx: &App) -> AnyElement {
         .gap_1()
         .text_center()
         .child(
-            Icon::new(IconName::Loader)
+            Icon::new(IconName::ListChecks)
                 .size(rems(1.25))
                 .text_color(cx.theme().muted_foreground),
         )
@@ -325,8 +324,15 @@ fn nothing(cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn spinner(cx: &App) -> Spinner {
-    Spinner::new().small().color(cx.theme().warning)
+/// Only what runs has this sign, also in the button.
+fn spinner(cx: &App) -> Div {
+    let sign = Spinner::new().with_size(scaled(BESIDE, cx));
+    div().flex_shrink_0().child(
+        div()
+            .id("work-turns")
+            .test_support()
+            .child(sign.color(cx.theme().warning)),
+    )
 }
 
 /// Puts the parts of one row beside each other: a sign, the words, and at most one button.
@@ -417,7 +423,7 @@ fn earlier(place: usize, one: &Finished, this: &Entity<InTheBar>, cx: &App) -> A
         .min_w_0()
         .child(text("title", title).font_semibold())
         .child(muted("what", words::earlier(one, ago), cx).text_small());
-    let sign = Icon::new(icon).small().text_color(colour);
+    let sign = beside_words(icon).text_color(colour);
     let id = ("earlier-row", one.number);
     row(id, place, sign, words, way, cx)
 }

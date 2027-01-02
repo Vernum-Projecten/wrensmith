@@ -19,7 +19,7 @@ use super::steady;
 use crate::engine::{Engine, Tools};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Name, Place, State};
-use crate::pieces::WithTip;
+use crate::pieces::{WithIcon, WithTip};
 use crate::preferences::{self, Edit};
 use crate::theme::scaled;
 
@@ -168,7 +168,7 @@ pub(super) fn buttons(
         super::marked(Button::new(id), is_switched_on, cx)
             .small()
             .compact()
-            .icon(icon)
+            .icon_first(icon)
             .h(scaled(28., cx))
             .child(if has_words { short } else { div() })
             .dropdown_caret(true)

@@ -11,7 +11,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::notification::{Notification, NotificationType};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, InteractiveElement, IntoElement, ParentElement, Pixels, ScrollHandle,
     SharedString, Styled, TestSupportExt, Window, actions, div, prelude::FluentBuilder, rems,
@@ -20,6 +20,7 @@ use gpui_kit::{
 use super::{Card, Message, card_in, close, is_early, skip_the_list, waiting};
 use crate::language::Text;
 use crate::menus::Menus;
+use crate::pieces::beside_words;
 use crate::theme::TextSizes;
 use crate::window::{closes_window, reading, sizes_window};
 
@@ -88,7 +89,7 @@ pub(super) fn beside(
         .bg(theme.background)
         .border_t_1()
         .border_color(theme.border)
-        .child(Icon::new(icon).small().flex_shrink_0().text_color(colour))
+        .child(beside_words(icon).text_color(colour))
         .child(
             div()
                 .flex_1()

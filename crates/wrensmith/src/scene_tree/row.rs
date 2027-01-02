@@ -24,7 +24,7 @@ use super::rows::{self, Rows, SCENE};
 use crate::engine::Apart;
 use crate::kinds::Kind;
 use crate::language::Text;
-use crate::pieces::tip;
+use crate::pieces::{beside_words, tip};
 use crate::theme::TextSizes;
 
 /// The name of a row for the parts in it that show below the pointer.
@@ -175,7 +175,7 @@ pub(super) fn row(
         .text_normal()
         .child(div().flex_shrink_0().w(rems(f32::from(depth))))
         .child(arrow(tree, entry, cx))
-        .child(icon.small().flex_shrink_0())
+        .child(beside_words(icon))
         .child(words)
         .children(count)
         .children(first)
@@ -214,7 +214,7 @@ fn flag(cx: &App) -> impl IntoElement + use<> {
         .test_support()
         .flex_shrink_0()
         .text_color(cx.theme().muted_foreground)
-        .child(Icon::new(IconName::Flag).small())
+        .child(beside_words(IconName::Flag))
         .tooltip(|window, cx| tip(Text::new("scene_tree.first_camera")).build(window, cx))
 }
 
@@ -268,7 +268,7 @@ fn mark(
         .when(!is_on && !is_chosen, |it| {
             it.invisible().group_hover(ROW, gpui_kit::Styled::visible)
         })
-        .child(Icon::new(icon).small())
+        .child(beside_words(icon))
         .tooltip(move |window, cx| tip(says).build(window, cx))
         .on_click(move |_, _, cx| {
             cx.stop_propagation();

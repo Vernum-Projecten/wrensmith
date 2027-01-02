@@ -367,6 +367,11 @@ pub fn scaled(pixels: f32, cx: &App) -> Pixels {
     cx.theme().font_size * (pixels / ROOT)
 }
 
+/// Returns the same as [`scaled`] in root sizes, for a part that takes those.
+pub(crate) const fn of_design(pixels: f32) -> Rems {
+    Rems(pixels / ROOT)
+}
+
 /// The two text sizes of the designs, for our own parts and for components that take a style.
 pub trait TextSizes: Styled + Sized {
     /// Sets the normal text size, 13 pixels at 100 percent.

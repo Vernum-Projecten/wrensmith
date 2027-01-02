@@ -6,8 +6,10 @@
 //! Each text in them wraps, so that long words and 200% text stay inside the window.
 
 mod change;
+mod icons;
 mod name;
 mod size;
+mod summary;
 
 use gpui_kit::assets::IconName;
 use std::rc::Rc;
@@ -32,8 +34,10 @@ use crate::theme::{TextSizes, has_chosen_colours};
 use crate::window::reading;
 
 pub(crate) use change::change;
+pub(crate) use icons::{BESIDE, WithIcon, beside_words};
 pub(crate) use name::{in_two_lines, width_of};
 pub(crate) use size::size_of;
+pub(crate) use summary::Summary;
 
 /// The width of a tip, in root sizes. With the largest text it still fits in the smallest window.
 const TIP: f32 = 20.;
@@ -255,7 +259,7 @@ pub(crate) fn copy_button(
             .min_w_0()
             .justify_center()
             .gap_2()
-            .children(is_done.then(|| Icon::new(IconName::Check).small().flex_shrink_0()))
+            .children(is_done.then(|| beside_words(IconName::Check)))
             .child(words);
         // It keeps its room.
         if is_done == is_copied {
@@ -285,6 +289,16 @@ pub(crate) fn button_with_icon(
     name: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
+    button_with_sign(id, beside_words(icon), name, cx)
+}
+
+/// Does the same with another sign, such as one that turns.
+pub(crate) fn button_with_sign(
+    id: impl Into<ElementId>,
+    sign: impl IntoElement,
+    name: impl Into<SharedString>,
+    cx: &App,
+) -> Button {
     let name = name.into();
     Button::new(id)
         .accessibility_label(name.clone())
@@ -297,7 +311,7 @@ pub(crate) fn button_with_icon(
                 .flex_row_dir(cx)
                 .min_w_0()
                 .gap_2()
-                .child(Icon::new(icon).small().flex_shrink_0())
+                .child(icons::measured(sign))
                 .child(
                     div()
                         .min_w_0()

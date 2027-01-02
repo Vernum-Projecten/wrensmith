@@ -11,8 +11,8 @@ use std::time::Duration;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::h_flex;
 use gpui_kit::component::input::{Redo, Undo};
-use gpui_kit::component::{Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, App, Context, Entity, FutureExt as _, InteractiveElement, IntoElement, KeyContext,
@@ -27,7 +27,7 @@ use crate::engine::{Engine, Needs, in_order, in_order_with};
 use crate::inspector;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, WINDOW_CONTEXT};
-use crate::pieces::{Flat, WithTip};
+use crate::pieces::{Flat, WithIcon, WithTip};
 use crate::project::Project;
 use crate::projects;
 
@@ -337,8 +337,7 @@ impl Render for EditBar {
         let button = |id, icon, name: Text, keys: &dyn Action, off: Option<Text>| {
             let button = Button::new(id)
                 .flat(cx)
-                .small()
-                .icon(icon)
+                .only_icon(icon)
                 .accessibility_label(name);
             match off {
                 None => button.with_tip_and_keys(name, keys, WINDOW_CONTEXT),

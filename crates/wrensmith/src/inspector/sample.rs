@@ -27,6 +27,28 @@ pub(super) const SOIL: &str = "village::Soil";
 pub(super) const SIGN: &str = "village::Sign";
 pub(super) const SHOWN: &str = "bevy_camera::visibility::Visibility";
 
+/// What stands above the place in the code of Bevy, which goes on for long.
+const OF_PLACE: &str =
+    "Describe the position of an entity. If the entity has a parent, the position is relative
+to its parent position.
+
+* To place or move an entity, you should set its [`Transform`].
+* To get the global transform of an entity, you should get its [`GlobalTransform`].
+
+## [`Transform`] and [`GlobalTransform`]
+
+[`Transform`] is the position of an entity relative to its parent position, or the reference
+frame if it doesn't have a [`ChildOf`](bevy_ecs::hierarchy::ChildOf) component.
+";
+
+/// The same for a component of a game, with everything that can stand in one paragraph.
+const OF_HOUSE: &str = "A house of [`Village`](crate::Village), with a [`Roof`] and its <b>own</b>
+![sign](https://a.example/sign.png) for the [people][crate::People] in it. They come when `is_open` is on,
+sit at a [table, and go home when the sun goes down behind the hills in the west of the village. Each of them has
+a bed in one of the rooms, a chair at the long table and a hook for the coat. In the winter they stay for weeks.";
+
+const OF_ROOMS: &str = "How many [`Room`]s it has.\n\n# Panics\n\nWith `0` of them.";
+
 fn one(text: &str) -> ValueNow {
     ValueNow::One(text.into())
 }
@@ -223,6 +245,7 @@ pub(super) fn types() -> BTreeMap<String, TypeInfo> {
     let xyzw = ["x", "y", "z", "w"].map(|name| field(name, "f32")).to_vec();
     let mut rooms = field("rooms", "u8");
     rooms.limits.least = Some("1".into());
+    rooms.help = Some(OF_ROOMS.into());
     let of_house = vec![
         field("height", "f32"),
         rooms,
@@ -247,6 +270,10 @@ pub(super) fn types() -> BTreeMap<String, TypeInfo> {
         field("rotation", "glam::Quat"),
         field("scale", "glam::Vec3"),
     ];
+    let with_help = |(name, mut info): (String, TypeInfo), help: &str| {
+        info.help = Some(help.into());
+        (name, info)
+    };
     [
         kind("f32", ValueKind::Fraction, Some(one("0.0"))),
         kind("u8", ValueKind::Whole(of_u8), Some(one("0"))),
@@ -265,10 +292,10 @@ pub(super) fn types() -> BTreeMap<String, TypeInfo> {
         kind(MESH, fields(vec![only_file()]), None),
         kind(MATERIAL, fields(vec![only_file()]), None),
         kind(SHOWN, choices(&["Inherited", "Hidden", "Visible"]), None),
-        kind(HOUSE, fields(of_house), Some(house("1"))),
+        with_help(kind(HOUSE, fields(of_house), Some(house("1"))), OF_HOUSE),
         kind(AIR, ValueKind::File { of: None }, None),
         kind(SKY, fields(of_sky), None),
-        kind(PLACE, fields(of_place), Some(place("0.0"))),
+        with_help(kind(PLACE, fields(of_place), Some(place("0.0"))), OF_PLACE),
     ]
     .into_iter()
     .chain(types_of_choices())

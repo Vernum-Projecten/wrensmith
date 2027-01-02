@@ -41,8 +41,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{
     App, AppContext, Context, Entity, SharedString, Subscription, Task, WeakEntity, actions,
 };
+use semver::Version;
 use wrensmith_build::{RepositoryError, start_repository};
-use wrensmith_project::look::{Game, Support};
+use wrensmith_project::look::{BevyVersion, Game, Support};
 use wrensmith_project::trust::{GitTrust, TrustQuestion, TrustedProject};
 use wrensmith_project::{Foreign, ProjectRoot};
 
@@ -317,6 +318,14 @@ impl Project {
             Stage::Building(running) => words::progress(&running.progress),
             Stage::Playing(_) => Text::new("game.title.runs").into(),
             _ => Text::new("projects.state.open").into(),
+        }
+    }
+
+    /// Returns the version of Bevy that Cargo builds the game with, when the files of the game say it.
+    pub(crate) fn bevy_version(&self) -> Option<&Version> {
+        match &self.game.as_ref()?.bevy.version {
+            BevyVersion::Exact(version) => Some(version),
+            BevyVersion::Wanted(_) | BevyVersion::Unknown => None,
         }
     }
 

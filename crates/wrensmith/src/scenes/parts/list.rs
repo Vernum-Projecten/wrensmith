@@ -25,7 +25,7 @@ use crate::kinds;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::palette::{self, search};
-use crate::pieces::{heading, muted, text};
+use crate::pieces::{beside_words, heading, muted, text};
 use crate::theme::{TextSizes, scaled};
 use crate::window::reading;
 
@@ -351,7 +351,7 @@ impl PartList {
                 .when(selected.get() == at, |row| {
                     row.child(palette::chosen_row(cx))
                 })
-                .child(kinds::of_a_part(kind, cx).small().flex_shrink_0())
+                .child(beside_words(kinds::of_a_part(kind, cx)))
                 .child(
                     h_flex()
                         .flex_row_dir(cx)
@@ -371,7 +371,7 @@ impl PartList {
                         ),
                 )
                 .when(why_not == Some(WhyNot::IsThere), |row| {
-                    row.child(Icon::new(IconName::Check).xsmall().flex_shrink_0())
+                    row.child(beside_words(IconName::Check))
                 })
         })
     }

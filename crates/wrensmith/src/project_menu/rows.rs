@@ -9,7 +9,7 @@ use std::rc::Rc;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::list::{ListDelegate, ListItem, ListState};
-use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, IndexPath, h_flex, v_flex};
 use gpui_kit::{
     App, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div, rems,
@@ -18,7 +18,7 @@ use wrensmith_project::recent::ProjectPlace;
 
 use super::badge_of;
 use crate::language::Text;
-use crate::pieces::{muted, text, tip};
+use crate::pieces::{beside_words, muted, text, tip};
 use crate::projects::{Badge, Entry, Projects, Recent, is_missing, state_of, words};
 use crate::theme::TextSizes;
 
@@ -251,7 +251,7 @@ impl ListDelegate for Rows {
                 .flex_row_dir(cx)
                 .gap_1()
                 .text_color(warning)
-                .child(Icon::new(IconName::TriangleAlert).xsmall().flex_shrink_0())
+                .child(beside_words(IconName::TriangleAlert))
                 .child(
                     text("trouble", words)
                         .text_color(warning)
@@ -267,10 +267,10 @@ impl ListDelegate for Rows {
                 .into_any_element(),
         };
         let place = row.place;
-        let here = div().flex_shrink_0().w(rems(1.)).children(
-            row.is_here
-                .then(|| Icon::new(IconName::Check).xsmall().flex_shrink_0()),
-        );
+        let here = div()
+            .flex_shrink_0()
+            .w(rems(1.))
+            .children(row.is_here.then(|| beside_words(IconName::Check)));
         let id = SharedString::from(row.folder.to_string_lossy().into_owned());
         Some(
             ListItem::new(id)

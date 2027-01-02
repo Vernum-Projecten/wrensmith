@@ -12,7 +12,7 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::setting::{SettingGroup, SettingPage};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, IntoElement, ParentElement, SharedString, Styled, div, rems,
 };
@@ -20,6 +20,7 @@ use wrensmith_project::settings::{Contrast, Language, LanguageTag, TextSize, The
 
 use super::row::{Row, fact};
 use crate::language::{self, Text};
+use crate::pieces::beside_words;
 use crate::preferences::{self, Edit, Name};
 use crate::theme::{
     InterfaceSize, TextSizes as _, edge_of_card, has_chosen_colours, lacks_contrast, sample,
@@ -161,7 +162,7 @@ fn themes(cx: &App) -> AnyElement {
         h_flex()
             .flex_row_dir(cx)
             .gap_2()
-            .child(Icon::new(IconName::TriangleAlert).small().flex_shrink_0())
+            .child(beside_words(IconName::TriangleAlert))
             .child(Label::new(Text::new("editor_settings.themes_are_off")).id("themes-are-off"))
     });
     v_flex()
