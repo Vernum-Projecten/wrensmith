@@ -10,6 +10,7 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{
     InputEvent, InputState, MaskPattern, NumberInputEvent, TextareaState,
 };
+use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::{SelectEvent, SelectState};
 use gpui_kit::{App, AppContext, Context, Entity, EntityInputHandler, SharedString, Window};
 use wrensmith_link::message::{
@@ -213,10 +214,9 @@ impl Inspector {
                 }
             }
             Now::Choice(all, now) => {
-                let at = all.iter().position(|choice| *choice == now);
-                let items: Vec<_> = all.iter().cloned().map(Choice).collect();
-                let select =
-                    cx.new(|cx| SelectState::new(items, at.map(IndexPath::new), window, cx));
+                let at = all.iter().position(|choice| *choice.value() == now);
+                let (at, items) = (at.map(IndexPath::new), all.clone());
+                let select = cx.new(|cx| SelectState::new(items, at, window, cx));
                 let hears = cx.subscribe_in(
                     &select,
                     window,
@@ -586,8 +586,10 @@ impl Inspector {
             Field::Numbers(all) => Now::Line(number(&all.get(key.at)?.1, row)),
             Field::Turn(turn) => Now::Line(self.degrees(turn).get(key.at)?.clone()),
             Field::Text(text) => Now::Text(text.clone()),
-            Field::Choice { choices, now, .. } => {
-                let names = choices.iter().map(|(name, _)| name.clone());
+            Field::Choice {
+                of, choices, now, ..
+            } => {
+                let names = choices.iter().map(|(name, _)| Choice::new(of, name));
                 Now::Choice(names.collect(), now.clone())
             }
             Field::Colour(colour) => Now::Colour(*colour),

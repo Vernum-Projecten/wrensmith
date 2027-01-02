@@ -7,7 +7,7 @@ use std::error::Error;
 use std::path::Path;
 
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, MouseButton, Role, point, rems};
+use gpui_kit::{AnyWindowHandle, MouseButton, Role, Window, point, rems};
 use wrensmith_project::{ProjectRoot, colours};
 
 use crate::desk;
@@ -448,6 +448,47 @@ village::Weather::Rain(0.5)
         scene.click("view")?;
         scene.wait_for("parts")?;
         scene.draw(&format!("inspector-{}", file.trim_end_matches(".bsn")), to)?;
+        if file == "lens.bsn" {
+            open_menu(&mut scene, to)?;
+        }
+    }
+    Ok(())
+}
+
+/// Opens the menu of the lens as a person without a mouse does, also where its field is out of sight at first.
+fn open_menu(scene: &mut Scene, to: &Path) -> Made {
+    let window = scene.window().ok_or("no window")?;
+    for is_small in [false, true] {
+        if is_small {
+            scene.make_smallest_at_200()?;
+        }
+        scene.cx.update_window(window, |_, window, cx| {
+            let place = window.find_by_label("Name of the thing").bounds().center();
+            window.pointer_down(place, MouseButton::Left, cx);
+            window.pointer_up(place, MouseButton::Left, cx);
+        })?;
+        // The lens stands above the other parts that are a choice.
+        let is_there = |window: &Window| {
+            let all = window.elements();
+            let mut kinds = all.iter().filter(|it| it.label() == Some("Kind"));
+            kinds.any(|it| it.focused() == Some(true))
+        };
+        for _ in 0..40 {
+            if scene
+                .cx
+                .update_window(window, |_, window, _| is_there(window))?
+            {
+                break;
+            }
+            type_keys(&mut scene.cx, window, "tab");
+        }
+        type_keys(&mut scene.cx, window, "enter");
+        if is_small {
+            scene.draw_now("inspector-choice-light-smallest-200", to)?;
+        } else {
+            scene.draw_usual("inspector-choice", to)?;
+            type_keys(&mut scene.cx, window, "escape");
+        }
     }
     Ok(())
 }

@@ -218,7 +218,7 @@ impl Rows<'_> {
                 // The name of the choice says it already.
                 None if is_alone && self.opens(field, value) => String::new(),
                 None if is_alone => names::in_words(name),
-                None => at.saturating_add(1).to_string(),
+                None => value_at(at),
             };
             let below = Place {
                 way: inside(&place.way, &step),
@@ -292,7 +292,7 @@ impl Rows<'_> {
             let label = match &field.name {
                 Some(name) => names::in_words(name.as_str()),
                 None if is_wrapper => place.label.clone(),
-                None => at.saturating_add(1).to_string(),
+                None => value_at(at),
             };
             let inside = Place {
                 way: inside(&place.way, &step),
@@ -391,6 +391,7 @@ impl Rows<'_> {
                     _ => None,
                 };
                 Some(Field::Choice {
+                    of: what.kind.to_owned(),
                     choices: all.collect(),
                     now: name.to_owned(),
                     start,
@@ -410,6 +411,14 @@ fn inside(way: &str, step: &str) -> String {
         return step.to_owned();
     }
     format!("{way}.{step}")
+}
+
+/// Names a value that has only a place in the code.
+fn value_at(at: usize) -> String {
+    let number = at.saturating_add(1).to_string();
+    Text::new("inspector.value_at")
+        .with(&[("number", &number)])
+        .into()
 }
 
 fn step(field: &FieldInfo, at: usize) -> String {

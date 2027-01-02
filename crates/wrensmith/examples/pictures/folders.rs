@@ -45,7 +45,7 @@ pub(crate) fn folders(to: &Path) -> Made {
         window.try_find("project-state").is_some()
     })?;
     scene.draw("folder-away", to)?;
-    scene.make_smallest_with_large_text()?;
+    scene.make_smallest_at_200()?;
     fs::rename(&other.1, &folder)?;
     scene.wait_for("look-at-folder")?;
     scene.draw_now("folder-replaced-opens-at-200", to)?;

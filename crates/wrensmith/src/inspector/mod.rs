@@ -22,6 +22,7 @@ mod editing;
 mod fields;
 mod first;
 mod live;
+mod number_field;
 mod reading;
 #[cfg(test)]
 mod sample;

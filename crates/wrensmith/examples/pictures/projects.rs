@@ -212,14 +212,16 @@ impl Scene {
         self.settle()
     }
 
-    /// The same with large text, for what opens at that size.
+    /// Makes the window as small as it gets, with the largest text.
     #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
-    pub(crate) fn make_smallest_with_large_text(&mut self) -> Made {
+    pub(crate) fn make_smallest_at_200(&mut self) -> Made {
         let look = Look {
+            brightness: Brightness::Light,
+            contrast: Contrast::Normal,
             size: InterfaceSize::new(200),
-            ..Look::default()
         };
-        self.take_look(look, size(px(800.), px(500.)))
+        self.take_look(look, size(px(800.), px(500.)))?;
+        self.settle()
     }
 
     /// Makes one picture of the window as it is. Another size would take the pointer away.

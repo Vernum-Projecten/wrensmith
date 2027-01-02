@@ -34,6 +34,8 @@
 # first: the path of a value, our name for it, and its unit. The other values show after
 #        "more", with the name from Bevy. The field shows degrees for "deg", hundredths for "%" and kilometres for
 #        "km", and the file keeps what Bevy has. "rgb" names three numbers after the colours
+# below: the same three for a value that keeps its place below another one
+# choice: the whole name of a choice in Bevy, our name for it, and sometimes what it does
 # shares: the path of a range that has to go up and stay from 0 to 1, because Bevy stops otherwise
 # seldom: the path of a value that hardly anybody needs, our name for it, and what it does. It shows only after "more"
 #
@@ -981,6 +983,18 @@ has = [["bevy_window::window::Window"]]
 "bevy_text::text::LineHeight::RelativeToFont" = "bevy_text::text::LineHeight::RelativeToFont(1.2)"
 "bevy_ui::widget::image::NodeImageMode::Tiled" = "bevy_ui::widget::image::NodeImageMode::Tiled { tile_x: true, tile_y: true, stretch_value: 1.0 }"
 
+[choice]
+"bevy_camera::clear_color::ClearColorConfig::Default" = ["As the scene", "The colour behind everything in this scene"]
+"bevy_camera::clear_color::ClearColorConfig::Custom" = ["Its own colour", "Only for this camera"]
+"bevy_camera::clear_color::ClearColorConfig::None" = ["Nothing", "What another camera drew before stays"]
+"bevy_camera::projection::Projection::Perspective" = ["With depth", "Far things are smaller"]
+"bevy_camera::projection::Projection::Orthographic" = ["Without depth", "For 2D, and for a view from above"]
+"bevy_camera::projection::Projection::Custom" = ["Your own", "A table of numbers from the code"]
+"bevy_pbr::fog::FogFalloff::Linear" = ["Evenly", "From nothing at the start to all at the end"]
+"bevy_pbr::fog::FogFalloff::Exponential" = ["Fast, then slower", "It begins right at the camera"]
+"bevy_pbr::fog::FogFalloff::ExponentialSquared" = ["Slowly, then fast", "What is near stays clear for longer"]
+"bevy_pbr::fog::FogFalloff::Atmospheric" = ["As in real air", "Each colour fades at its own speed"]
+
 [part."bevy_transform::components::transform::Transform"]
 name = "Transform"
 group = "place"
@@ -1033,8 +1047,8 @@ says = "Shows a thing only while the camera is between two distances. Use it to 
 group = "place"
 use = "add"
 first = [
-    ["start_margin", "From", "m"],
-    ["end_margin", "Until", "m"],
+    ["start_margin", "Appears", "m"],
+    ["end_margin", "Goes away", "m"],
 ]
 
 [part."bevy_ecs::entity_disabling::Disabled"]
@@ -1529,7 +1543,7 @@ use = "add"
 first = [
     ["is_active", "On"],
     ["order", "Order"],
-    ["viewport", "Part of the window"],
+    ["viewport", "Window part"],
     ["clear_color", "Behind it"],
 ]
 shares = ["viewport.depth"]
@@ -1655,7 +1669,13 @@ on = "camera"
 first = [
     ["color", "Colour"],
     ["falloff", "Grows"],
-    ["directional_light_color", "Colour of the sun"],
+    ["directional_light_color", "Sun colour"],
+]
+below = [
+    ["falloff.Linear.start", "Start", "m"],
+    ["falloff.Linear.end", "End", "m"],
+    ["falloff.Exponential.density", "Thickness"],
+    ["falloff.ExponentialSquared.density", "Thickness"],
 ]
 
 [part."bevy_light::volumetric::VolumetricFog"]

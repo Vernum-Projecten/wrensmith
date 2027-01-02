@@ -37,6 +37,8 @@ pub struct Parts {
     pub thing: BTreeMap<String, Thing>,
     /// What a choice begins with, by its whole name.
     pub begins: BTreeMap<String, String>,
+    /// Our name for a choice, and sometimes what it does, by its whole name.
+    pub choice: BTreeMap<String, Vec<String>>,
     /// Parts that are there without a feature, and do nothing then.
     pub does_nothing: Vec<DoesNothing>,
 }
@@ -143,6 +145,9 @@ pub struct Part {
     /// The values that hardly anybody needs: path, our name and what it does.
     #[serde(default)]
     pub seldom: Vec<[String; 3]>,
+    /// The values that keep their place below another one: path, our name and the unit.
+    #[serde(default)]
+    pub below: Vec<Vec<String>>,
     /// The ranges that have to go up from 0 to 1.
     #[serde(default)]
     pub shares: Vec<String>,
@@ -219,12 +224,14 @@ impl Parts {
         }
         self.computers(about, &mut out);
         self.things(&known, &mut out);
-        for (name, text) in &self.begins {
+        for name in self.begins.keys().chain(self.choice.keys()) {
             let (ty, choice) = name.rsplit_once("::").unwrap_or_default();
             let choices = bevy.types.get(ty).map(|it| &it.choices);
             if !choices.is_some_and(|all| all.iter().any(|it| it == choice)) {
-                out.push(format!("`begins` has a choice that is not in Bevy: {name}"));
+                out.push(format!("a choice of our list is not in Bevy: {name}"));
             }
+        }
+        for (name, text) in &self.begins {
             if !text.starts_with(name.as_str()) {
                 out.push(format!("`begins` has the text of another choice: {name}"));
             }
@@ -285,6 +292,7 @@ impl Parts {
             }
             let mut paths: Vec<_> = part.seldom.iter().map(|[path, ..]| path).collect();
             paths.extend(&part.shares);
+            paths.extend(part.below.iter().filter_map(|it| it.first()));
             for field in &part.first {
                 let (2 | 3, Some(path)) = (field.len(), field.first()) else {
                     out.push(format!(
@@ -468,7 +476,7 @@ mod tests {
                 "types": {"a::Lamp": {SAYS "kind": "struct", "role": "component", "needs": ["rays"]}}}"#;
         let bevy: Snapshot = serde_json::from_str(&bevy.replace("SAYS", says)).unwrap();
         let parts: Parts = toml::from_str(&format!(
-            "groups = [[\"light\", \"Light\"]]\ninside_bevy = []\nthing = {{}}\nbegins = {{}}\nnot_offered = []\ndoes_nothing = []\n\
+            "groups = [[\"light\", \"Light\"]]\ninside_bevy = []\nthing = {{}}\nbegins = {{}}\nchoice = {{}}\nnot_offered = []\ndoes_nothing = []\n\
              [computer.rays]\nfeatures = [\"rays\"]\nsay = \"It needs rays.\"\nabilities = [\"RAYS\"]\n\
              [part.\"a::Lamp\"]\nname = \"Lamp\"\ngroup = \"light\"\nuse = \"add\"\n{lines}"
         ))

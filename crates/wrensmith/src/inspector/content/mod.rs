@@ -123,6 +123,8 @@ pub(super) enum Field {
     Switch(bool),
     Text(String),
     Choice {
+        /// The type in the code.
+        of: String,
         /// The name of each choice, and how the file writes it.
         choices: Vec<(String, String)>,
         now: String,
@@ -244,9 +246,17 @@ pub(super) fn content(
     }
 }
 
-/// The place is what a person looks for first.
+/// What a person looks for first. The angle of a camera stands in its lens.
 fn place_first(parts: &mut [Part]) {
-    parts.sort_by_key(|part| part.kind != "bevy_transform::components::transform::Transform");
+    const FIRST: [&str; 3] = [
+        "bevy_transform::components::transform::Transform",
+        "bevy_camera::projection::Projection",
+        "bevy_camera::camera::Camera",
+    ];
+    parts.sort_by_key(|part| {
+        let at = FIRST.iter().position(|kind| part.kind == *kind);
+        at.unwrap_or(FIRST.len())
+    });
 }
 
 /// Whether a part is one of Bevy that only some games have, so the name is no mistake.
@@ -415,6 +425,10 @@ fn in_order(all: Vec<Row>, name: Option<&PartName>) -> (Vec<Row>, Vec<Row>) {
     for mut row in all {
         if let Field::Range(ends) = &mut row.field {
             ends.is_share = name.is_share(&row.known);
+        }
+        if let Some(known) = name.below(&row.known) {
+            known.name.clone_into(&mut row.label);
+            row.unit = known.unit.map(ToOwned::to_owned);
         }
         if row.is_kind() {
             first.push((0, row));

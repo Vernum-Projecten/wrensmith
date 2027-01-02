@@ -8,11 +8,15 @@ use gpui_kit::component::color_picker::ColorPickerState;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::SelectState;
-use gpui_kit::{App, Entity, Hsla, SharedString, Subscription, Window};
+use gpui_kit::component::{ActiveTheme, v_flex};
+use gpui_kit::{
+    App, Entity, Hsla, IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div,
+};
 
 use super::colour::colour_in;
 use super::texts::NoValue;
 use crate::bevy_names as names;
+use crate::theme::TextSizes;
 
 /// The state of a field of GPUI Kit, with what it had when nobody typed. That is what the field made of the value,
 /// because it can leave out signs.
@@ -29,7 +33,7 @@ pub(super) enum Editor {
     },
     Choice {
         select: Entity<SelectState<Vec<Choice>>>,
-        all: Vec<String>,
+        all: Vec<Choice>,
         _hears: Subscription,
     },
     Colour {
@@ -42,18 +46,49 @@ pub(super) enum Editor {
 }
 
 /// A choice in the code, which a person reads in words.
-#[derive(Clone, Debug)]
-pub(super) struct Choice(pub(super) String);
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Choice {
+    name: String,
+    title: SharedString,
+    /// What it does, when our list says it.
+    says: Option<&'static str>,
+}
+
+impl Choice {
+    /// Takes the type and the name in the code.
+    pub(super) fn new(of: &str, name: &str) -> Self {
+        let (title, says) = names::choice(of, name);
+        Self {
+            name: name.to_owned(),
+            title: title.into(),
+            says,
+        }
+    }
+
+    pub(super) fn says_more(&self) -> bool {
+        self.says.is_some()
+    }
+}
 
 impl SearchableListItem for Choice {
     type Value = String;
 
     fn title(&self) -> SharedString {
-        names::in_words(&self.0).into()
+        self.title.clone()
+    }
+
+    fn render(&self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let says = self.says.map(|says| {
+            div()
+                .text_small()
+                .text_color(cx.theme().muted_foreground)
+                .child(says)
+        });
+        v_flex().child(self.title()).children(says)
     }
 
     fn value(&self) -> &String {
-        &self.0
+        &self.name
     }
 }
 
@@ -61,7 +96,7 @@ impl SearchableListItem for Choice {
 pub(super) enum Now {
     Line(String),
     Text(String),
-    Choice(Vec<String>, String),
+    Choice(Vec<Choice>, String),
     Colour(Hsla),
 }
 

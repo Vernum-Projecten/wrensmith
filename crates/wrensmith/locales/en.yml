@@ -1408,6 +1408,8 @@ inspector:
     no_number: "This has to be a number, such as 1.5."
     no_whole_number: "This has to be a whole number, such as 3."
     no_share: "Both numbers have to be from 0 to 1, with the smaller one first."
+  # For a value without a name in the code, such as "Value 1".
+  value_at: "Value %{number}"
   # Why a person can read a value and not change it.
   air_of_earth: "Of the earth"
   locked:
