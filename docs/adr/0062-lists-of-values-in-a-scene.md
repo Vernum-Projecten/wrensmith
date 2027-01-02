@@ -37,6 +37,8 @@ this can change. The facts are in [research.md](../research.md#lists-of-values-i
    file. Such a list stays locked in the inspector.
 4. **A file says all rows or none.** The list of a file takes the place of the whole list that was there, also over that
    of another scene. Single rows have no name that would hold when somebody adds one.
+   For the same reason a list counts as one value when two versions of a scene are joined
+   ([ADR 0059](0059-joining-a-scene-and-its-file.md)).
 5. **A row that does not fit is left out, and the log names its place.** An array needs all of its rows, so there the
    whole array is left out.
 6. **Only our library makes a list of it.** A game without the library, or with an older one, leaves the list out and says
