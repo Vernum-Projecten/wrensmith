@@ -9,6 +9,7 @@ mod keys;
 use std::fmt::Write as _;
 use std::time::Instant;
 
+use gpui_kit::test::TestEventExt;
 use gpui_kit::{Pixels, Point};
 
 use super::tools::can_undo;
@@ -78,19 +79,45 @@ fn wait_rows(wanted: &str, cx: &mut TestAppContext) {
     wait_for(wanted, cx, |window| rows(window) == wanted);
 }
 
-/// Does the same while the clock of the app stands still. Else its two seconds for a key can pass before the desk, which
-/// works by the clock of the computer, has answered.
+/// Does the same while the clock of the app stands still, for a key right behind a change.
 fn wait_rows_for_a_quick_key(wanted: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    wait_for_a_quick_key(wanted, window, cx, |window| rows(window) == wanted);
+}
+
+/// Waits while the clock of the app stands still. Else its two seconds for a key can pass before the desk, which works
+/// by the clock of the computer, has answered.
+fn wait_for_a_quick_key(
+    what: &str,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+    is_there: impl Fn(&Window) -> bool,
+) {
     let begins = Instant::now();
     loop {
         cx.run_until_parked();
-        let now = look(window, cx, rows).unwrap();
-        if now == wanted {
+        if look(window, cx, &is_there) == Some(true) {
             return;
         }
-        assert!(begins.elapsed() < SOON, "{wanted} never came: {now}");
+        let now = look(window, cx, rows);
+        assert!(begins.elapsed() < SOON, "{what} never came: {now:?}");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// Clicks in the view and presses these keys before the app can hear what the click chose, however slow this computer is.
+fn click_with_keys(keys: &[&str], window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let place = window.find("view").bounds().center();
+        window.pointer_down(place, MouseButton::Left, cx);
+        window.pointer_up(place, MouseButton::Left, cx);
+        for key in keys {
+            window.render_frame(cx);
+            window.press(key, cx);
+        }
+    })
+    .unwrap();
+    cx.run_until_parked();
 }
 
 /// The key that adds a row to the chosen ones.

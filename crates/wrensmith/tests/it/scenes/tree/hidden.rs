@@ -211,9 +211,8 @@ fn a_key_right_behind_a_click_asks_whether_that_thing_is_hidden(cx: &mut TestApp
     press(window, "h", cx);
     wait_rows("island-lazy.bsn *House, hidden Sun, hidden", cx);
     click_row("Sun, hidden", Modifiers::default(), window, cx);
-    click("view", cx);
-    press(window, "delete", cx);
-    undo(window, cx);
+    // Undo behind the answer would be a key of its own, for the step before.
+    click_with_keys(&["delete", keys("cmd-z", "ctrl-z")], window, cx);
     wait_words(SAYS, cx);
     wait_rows("island-lazy.bsn *House, hidden Sun, hidden", cx);
 }
