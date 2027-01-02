@@ -96,6 +96,8 @@ pub(crate) fn follow_a_save(project: &Project, save: &Saves, cx: &mut Context<Pr
 }
 
 /// An edit that first writes a file into the game. Until then nothing in the window changes.
+///
+/// What writes such a file asks for one of these, so that no place forgets it. Dropping it says that nothing changes.
 pub(crate) struct Change {
     report: Running,
     scene: PathInProject,
@@ -111,6 +113,8 @@ pub(crate) enum Changes {
     Colour,
     Thing,
     Component,
+    /// What a button repairs, such as a thing without a shape.
+    Repair,
 }
 
 impl Change {
@@ -127,9 +131,10 @@ impl Change {
                 Changes::Colour => Text::new("unsaved.coming.colour"),
                 Changes::Thing => Text::new("unsaved.coming.thing"),
                 Changes::Component => Text::new("unsaved.coming.component"),
+                Changes::Repair => Text::new("unsaved.coming.repair"),
             };
             let sentence = about(sentence, scene)();
-            let until = scenes.update(cx, |scenes, _| scenes.comes_later(sentence));
+            let until = scenes.update(cx, |scenes, _| scenes.comes_later(scene.clone(), sentence));
             let not_changed = about(Text::new("work.scene.not_changed"), scene);
             let begin = Begin {
                 title: about(Text::new("work.scene.changing"), scene),

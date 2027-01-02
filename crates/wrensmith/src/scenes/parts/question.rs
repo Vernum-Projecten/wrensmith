@@ -87,7 +87,8 @@ pub(super) fn ask(
                         None => target.getting(adding.kind, adding.part),
                     };
                     let (adding, target) = (adding.clone(), target.clone());
-                    cx.spawn(async move |cx| add(adding, &target, things, cx).await)
+                    let change = super::begins(&target, cx);
+                    cx.spawn(async move |cx| add(adding, &target, things, change, cx).await)
                         .detach();
                 }
             });

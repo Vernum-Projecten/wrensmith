@@ -667,9 +667,15 @@ fn a_colour_that_fails_while_something_closes_is_said(cx: &mut TestAppContext) {
             wait_words(COMING, &mut cx);
             fs::remove_file(desk.path("silent")).unwrap();
             click("save-and-close", &mut cx);
-            wait_words("Nothing closed, because a change did not work.", &mut cx);
+            wait_for_the_disk("the end of the wait", &mut cx, |cx| {
+                let says = "Nothing closed, because a change did not work.";
+                all_words(cx).iter().any(|it| it == says)
+            });
+        } else {
+            wait_for_the_disk("the question", &mut cx, |cx| {
+                all_words(cx).iter().any(|it| it == "Save and close")
+            });
         }
-        wait_id("unsaved-question", &mut cx);
         wait_words(WHY, &mut cx);
         wait_words(
             "Choose Cancel to try it again. It is lost when this closes.",

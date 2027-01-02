@@ -9,19 +9,23 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::{
-    ClickEvent, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    Pixels, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
-    div,
+    App, AsyncApp, ClickEvent, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, Pixels, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, div,
 };
+use wrensmith_desk::DeskError;
 use wrensmith_link::message::{
     EditScene, HandleTool, NamedThing, PathInProject, ReadThing, SceneAuthor, SceneCommand,
     SceneEdit, ThingNumber, WhyUnseen,
 };
 use wrensmith_project::{Foreign, scenes};
 
+use super::open::OpenScenes;
+use super::report::{Change, Changes};
 use super::{add, reasons};
 use crate::engine::{Apart, Engine};
 use crate::language::Text;
+use crate::messages::{self, Topic};
 use crate::panels::documents::Open;
 use crate::pieces::{line, line_button};
 use crate::project::Project;
@@ -103,22 +107,27 @@ impl Unseen {
                 let Some(content) = scenes.read(cx).ask(read) else {
                     return;
                 };
+                let change = Change::begin(&self.project, scene, Changes::Repair, cx);
                 let scene = scene.clone();
-                cx.spawn(async move |_, cx| match content.answer().await {
-                    Ok(content) => {
-                        let mut parts = content.parts.iter();
-                        let is_here = parts.any(|part| part.key.as_str().starts_with(VISIBILITY));
-                        // Another scene can say it too, and this file goes over that.
-                        let edit = if is_here {
-                            let part = VISIBILITY.into();
-                            SceneEdit::RemovePart { things, part }
-                        } else {
-                            let part = format!("{VISIBILITY}::Inherited").into();
-                            SceneEdit::AddPart { things, part }
-                        };
-                        scenes.update(cx, |scenes, cx| scenes.change(edit_of(scene, edit), cx));
-                    }
-                    Err(error) => cx.update(|cx| reasons::tell_not_changed(&error, cx)),
+                cx.spawn(async move |_, cx| {
+                    let went = match content.answer().await {
+                        Ok(content) => {
+                            let mut parts = content.parts.iter();
+                            let is_here =
+                                parts.any(|part| part.key.as_str().starts_with(VISIBILITY));
+                            // Another scene can say it too, and this file goes over that.
+                            let edit = if is_here {
+                                let part = VISIBILITY.into();
+                                SceneEdit::RemovePart { things, part }
+                            } else {
+                                let part = format!("{VISIBILITY}::Inherited").into();
+                                SceneEdit::AddPart { things, part }
+                            };
+                            ask(&scenes, edit_of(scene, edit), cx).await
+                        }
+                        Err(error) => said(Err(error)),
+                    };
+                    cx.update(|cx| tell(change, went, cx));
                 })
                 .detach();
             }
@@ -128,12 +137,14 @@ impl Unseen {
             }
             Repair::Shape(edit) => {
                 let (question, project) = (question(edit), self.project.downgrade());
-                cx.spawn(
-                    async move |_, cx| match add::bring_shapes(&project, cx).await {
-                        Ok(()) => scenes.update(cx, |scenes, cx| scenes.change(question, cx)),
-                        Err(why) => cx.update(|cx| reasons::say_not_changed(why.into(), cx)),
-                    },
-                )
+                let change = Change::begin(&self.project, scene, Changes::Repair, cx);
+                cx.spawn(async move |_, cx| {
+                    let went = match add::bring_shapes(&project, &change, cx).await {
+                        Ok(()) => ask(&scenes, question, cx).await,
+                        Err(why) => Err(why.into()),
+                    };
+                    cx.update(|cx| tell(change, went, cx));
+                })
                 .detach();
             }
         }
@@ -200,6 +211,35 @@ impl Unseen {
         );
         let place = div().id("unseen-place").flex_shrink_0();
         Some(place.track_scroll(&self.place).child(line))
+    }
+}
+
+/// Asks for an edit, and returns why it did not work.
+async fn ask(
+    scenes: &Entity<OpenScenes>,
+    question: EditScene,
+    cx: &AsyncApp,
+) -> Result<(), SharedString> {
+    let asked = scenes.read_with(cx, |scenes, _| scenes.ask(question));
+    match asked {
+        Some(asked) => said(asked.answer().await.map(|_| ())),
+        None => Ok(()),
+    }
+}
+
+/// Nobody waits for an answer any more when the project closed.
+fn said(answer: Result<(), DeskError>) -> Result<(), SharedString> {
+    match answer {
+        Ok(()) | Err(DeskError::OtherProject | DeskError::Closed) => Ok(()),
+        Err(error) => Err(reasons::not_changed(&error)),
+    }
+}
+
+fn tell(change: Change, went: Result<(), SharedString>, cx: &mut App) {
+    change.end(went.clone(), cx);
+    match went {
+        Ok(()) => messages::withdraw(Topic::NotChanged, cx),
+        Err(why) => reasons::say_not_changed(why, cx),
     }
 }
 

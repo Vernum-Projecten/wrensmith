@@ -26,7 +26,7 @@ use gpui_kit::{
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
     EditScene, ListThings, PathInProject, ReadView, SceneAuthor, SceneCommand, SceneEdit,
-    SceneText, Select, SelectHow, SelectWhat, ThingHolder, ThingPlace, ViewState,
+    SceneText, Select, SelectHow, SelectWhat, ThingHolder, ThingNumber, ThingPlace, ViewState,
 };
 use wrensmith_project::{scenes, shapes};
 
@@ -367,23 +367,43 @@ fn look_again(files: Entity<Shelf>, field: &WeakEntity<CommandState>, cx: &App) 
 
 /// Puts a thing into the scene and selects it.
 fn add(chosen: Chosen, target: &Arc<Target>, cx: &mut App) {
+    let Some(project) = target.project.upgrade() else {
+        return;
+    };
     let target = Arc::clone(target);
-    let change = target.project.upgrade();
-    let change = change.map(|project| Change::begin(&project, &target.scene, Changes::Thing, cx));
-    cx.spawn(async move |cx| {
-        let went = bring_and_edit(&chosen, &target, cx).await;
-        if let Some(change) = change {
-            cx.update(|cx| change.end(went.clone(), cx));
-        }
-        if let Err(why) = went {
-            cx.update(|cx| tell(why, cx));
-        }
-    })
-    .detach();
+    let change = Change::begin(&project, &target.scene, Changes::Thing, cx);
+    cx.spawn(async move |cx| add_and_select(&chosen, &target, change, cx).await)
+        .detach();
+}
+
+/// The change ends with the edit, because the thing is in its scene then. The engine can need longer for the choice.
+async fn add_and_select(chosen: &Chosen, target: &Target, change: Change, cx: &mut AsyncApp) {
+    let added = bring_and_edit(chosen, target, &change, cx).await;
+    let went = added.as_ref().map(|_| ()).map_err(Clone::clone);
+    cx.update(|cx| change.end(went, cx));
+    let things = match added {
+        Ok(things) => things,
+        Err(why) => return cx.update(|cx| tell(why, cx)),
+    };
+    let Some(link) = target.link.as_ref().filter(|_| !things.is_empty()) else {
+        return;
+    };
+    let select = Select {
+        scene: target.scene.clone(),
+        what: SelectWhat::Things(things),
+        how: SelectHow::Only,
+    };
+    if let Err(error) = link.ask(select, ANSWERS).await {
+        tracing::debug!(%error, "the new thing is not selected");
+    }
 }
 
 /// Puts the file with our shapes into the project when it is not there.
-pub(super) async fn bring_shapes(project: &WeakEntity<Project>, cx: &AsyncApp) -> Result<(), Text> {
+pub(super) async fn bring_shapes(
+    project: &WeakEntity<Project>,
+    _for: &Change,
+    cx: &AsyncApp,
+) -> Result<(), Text> {
     let place = project.read_with(cx, |project, _| {
         Some((project.trusted()?.root().clone(), project.game_folder()?))
     });
@@ -438,28 +458,25 @@ pub(super) async fn add_camera(project: Entity<Project>, scene: PathInProject, c
     } else {
         Chosen::Thing(Thing::Camera)
     };
-    let went = bring_and_edit(&camera, &target, cx).await;
-    cx.update(|cx| change.end(went.clone(), cx));
-    if let Err(why) = went {
-        cx.update(|cx| tell(why, cx));
-    }
+    add_and_select(&camera, &target, change, cx).await;
 }
 
-/// Returns why it did not work.
+/// Returns the new things, or why it did not work.
 async fn bring_and_edit(
     chosen: &Chosen,
     target: &Target,
+    change: &Change,
     cx: &AsyncApp,
-) -> Result<(), SharedString> {
+) -> Result<Vec<ThingNumber>, SharedString> {
     if matches!(chosen, Chosen::Thing(thing) if thing.needs_shapes()) {
-        bring_shapes(&target.project, cx).await?;
+        bring_shapes(&target.project, change, cx).await?;
     }
     let opened = target
         .project
         .read_with(cx, |project, cx| project.engine().read(cx).scenes().clone());
     let Ok(opened) = opened else {
         // The window closed in the meantime.
-        return Ok(());
+        return Ok(Vec::new());
     };
     let scene = || target.scene.clone();
     let there = opened.read_with(cx, |opened, _| {
@@ -497,17 +514,7 @@ async fn bring_and_edit(
     };
     let edited = edited.answer().await;
     let edited = edited.map_err(|error| reasons::not_changed(&error))?;
-    if let Some(link) = &target.link {
-        let select = Select {
-            scene: scene(),
-            what: SelectWhat::Things(edited.things),
-            how: SelectHow::Only,
-        };
-        if let Err(error) = link.ask(select, ANSWERS).await {
-            tracing::debug!(%error, "the new thing is not selected");
-        }
-    }
-    Ok(())
+    Ok(edited.things)
 }
 
 #[cfg(test)]

@@ -135,3 +135,45 @@ fn newer_work_is_never_thrown_away_without_a_question(cx: &mut TestAppContext) {
         "#Tree\n"
     );
 }
+
+/// Somebody asks for the end twice, and a change failed in between. The question that is open still has to say it.
+#[gpui_kit::test]
+fn a_second_question_takes_no_reason_from_the_first(cx: &mut TestAppContext) {
+    let folder = game(&["a.bsn"]);
+    cx.executor().allow_parking();
+    cx.update(crate::start);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    let root = ProjectRoot::open(folder.path()).unwrap();
+    let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+    let scenes = project.read_with(cx, |project, cx| project.engine().read(cx).scenes().clone());
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    let until = scenes.update(cx, |scenes, _| {
+        scenes.comes_later(path("a.bsn"), "It waits.".into())
+    });
+    let asks = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            ask(&project, Closes::Project, window, cx, |_, _| {
+                panic!("it closed")
+            });
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    asks(cx);
+    cx.executor().advance_clock(Duration::from_secs(3));
+    wait("the question", cx, |cx| has("unsaved-question", window, cx));
+    scenes.update(cx, |scenes, _| scenes.did_not_take("It failed.".into()));
+    asks(cx);
+    drop(until);
+    click("save-and-close", window, cx);
+    wait("the reason", cx, |cx| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find(("no-value", 0_usize)).is_some()
+        })
+        .unwrap()
+    });
+}

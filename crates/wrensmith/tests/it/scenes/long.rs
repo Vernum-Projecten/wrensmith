@@ -138,6 +138,10 @@ fn closing_takes_a_thing_along_that_waits_for_its_file(cx: &mut TestAppContext) 
         cx,
     );
     fs::remove_file(desk.path("silent")).unwrap();
+    // The question says that it came, also when nobody presses anything.
+    wait_id(("unsaved", 0_usize), cx);
+    let said = words(window, cx).join(" ");
+    assert!(!said.contains("what you added"), "{said}");
     save_and_close(cx);
     let text = fs::read_to_string(folder.join("assets/island.bsn")).unwrap();
     assert!(text.contains("shapes"), "{text}");
@@ -170,4 +174,69 @@ fn what_gets_lost_is_in_sight_with_two_scenes_in_the_smallest_window(cx: &mut Te
     let is_whole = sentence.top() >= px(0.) && sentence.bottom() <= buttons.top();
     assert!(is_whole, "{sentence:?} is not above {buttons:?}");
     fs::remove_file(desk.path("silent")).unwrap();
+}
+
+/// The card in the corner says it too, and waits. Else it covers the buttons that keep the work.
+#[gpui_kit::test]
+fn a_card_covers_no_button_of_the_question_about_unsaved_work(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    write(&desk.path("silent"), "").unwrap();
+    add_a_cube(window, cx);
+    size_text(200, &desk, window, cx);
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    act(window, "panel::CloseTab", cx);
+    wait_words("Without saving, what you added to island.bsn is lost.", cx);
+    // A file stands where a folder has to be.
+    write(&folder.join("assets/models"), "").unwrap();
+    fs::remove_file(desk.path("silent")).unwrap();
+    click("save-and-close", cx);
+    wait_for_the_disk("the reason", cx, |cx| {
+        let says = "Choose Cancel to try it again. It is lost when this closes.";
+        all_words(cx).iter().any(|it| it.ends_with(says))
+    });
+    for _ in 0..5 {
+        step(cx);
+    }
+    let said = words(window, cx);
+    assert!(!said.iter().any(|it| it == "Nothing was added"), "{said:?}");
+    for id in ["close-without-saving", "stay", "save-and-close"] {
+        let button = look(window, cx, |window| window.find(id).bounds()).unwrap();
+        let is_whole = button.left() >= px(0.)
+            && button.right() <= px(800.)
+            && button.top() >= px(0.)
+            && button.bottom() <= px(500.);
+        assert!(is_whole, "{id} is at {button:?}");
+    }
+    click("stay", cx);
+    wait_words("Nothing was added", cx);
+}
+
+/// What waits belongs to another scene, and that one stays open.
+#[gpui_kit::test]
+fn a_tab_closes_while_a_change_of_another_scene_waits(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "other.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    for scene in ["other.bsn", "island.bsn"] {
+        choose(scene, window, cx);
+        wait_for("the picture", cx, draws(scene));
+    }
+    write(&desk.path("silent"), "").unwrap();
+    add_a_cube(window, cx);
+    go_to("other.bsn", window, cx);
+    wait_words("3D view of other.bsn", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_so("the end of the tab", cx, |cx| {
+        let asks = look(window, cx, |it| it.try_find("unsaved-question").is_some());
+        assert_eq!(asks, Some(false), "nothing of it gets lost");
+        !words(window, cx)
+            .iter()
+            .any(|it| it == "3D view of other.bsn")
+    });
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_words("island.bsn, Not saved yet", cx);
 }

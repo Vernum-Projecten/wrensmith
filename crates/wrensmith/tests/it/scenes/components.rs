@@ -121,6 +121,36 @@ fn what_the_game_needs_for_a_component_comes_with_it_and_stays(cx: &mut TestAppC
     assert_eq!(fs::read_to_string(&game).unwrap(), after);
 }
 
+/// The app reads the file of the game first, and the project closes meanwhile.
+#[gpui_kit::test]
+fn closing_waits_for_a_component_while_the_game_is_read(cx: &mut TestAppContext) {
+    let (desk, file, window) = select(cx);
+    let add = |cx: &mut TestAppContext| {
+        act(window, "scene::AddComponent", cx);
+        wait_id("add-component", cx);
+        type_keys("rectlight", window, cx);
+        wait_words("Light from a", cx);
+        press(window, "enter", cx);
+    };
+    // The first time brings the line for the game.
+    add(cx);
+    click("add-it", cx);
+    assert!(save(&file, window, cx).contains("RectLight"));
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    assert_eq!(save(&file, window, cx), LAMP);
+
+    write(&desk.path("silent"), "").unwrap();
+    add(cx);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_words(
+        "Without saving, the component that you added in valued.bsn is lost.",
+        cx,
+    );
+    fs::remove_file(desk.path("silent")).unwrap();
+    save_and_close(cx);
+    assert!(fs::read_to_string(&file).unwrap().contains("RectLight"));
+}
+
 fn manifest_of(file: &Path) -> PathBuf {
     file.ancestors().nth(2).unwrap().join("Cargo.toml")
 }

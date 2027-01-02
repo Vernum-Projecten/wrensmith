@@ -40,6 +40,7 @@ use super::open::{Deciding, NotSaved, OpenScenes, Opened, send_typed, until_done
 use crate::engine::when_all_went;
 use crate::language::Text;
 use crate::layouts::give_back;
+use crate::messages;
 use crate::pieces::{mark, muted, text};
 use crate::process;
 use crate::project::Project;
@@ -211,14 +212,11 @@ fn open(
         let scenes = scenes_of(&project, cx);
         // A field in this window can say something, and gives the focus back.
         let is_here = here.as_ref() == Some(&project);
-        let refused = scenes.update(cx, |scenes, _| {
-            drop(scenes.take_not_taken());
-            scenes.refused_edits()
-        });
+        let refused = scenes.read(cx).refused_edits();
         let sent = send_typed(&scenes, is_here.then_some(&mut *window), cx);
         waits.extend(sent.wait);
         no_value.extend(sent.no_value);
-        waits.extend(still_coming(&project, &scenes, cx));
+        waits.extend(still_coming(&project, &scenes, &closes, cx));
         let Some(deciding) = scenes.read(cx).deciding() else {
             no_desk.push(project);
             return None;
@@ -242,6 +240,10 @@ fn open(
         let_go(asked, cx);
         return;
     }
+    // What failed before this question is told already.
+    for asked in &asked {
+        drop(asked.scenes.update(cx, |it, _| it.take_not_taken()));
+    }
     cx.set_global(Open(window.window_handle()));
     let question = cx.new(|cx| {
         cx.on_release(|this: &mut Question, cx| {
@@ -259,6 +261,7 @@ fn open(
             not_taken: Vec::new(),
             is_on_its_way: false,
             coming: Vec::new(),
+            comes: None,
             stage: Stage::Asks,
             news: None,
             then: Some(then),
@@ -276,7 +279,7 @@ fn open(
                 question.update(cx, |question, cx| {
                     question.note_refusals(cx);
                     question.rows = rows;
-                    question.note_what_comes(is_on_its_way, cx);
+                    question.note_what_comes(is_on_its_way, window, cx);
                     question.only_game = !question.has_work();
                 });
                 show(&question, window, cx);
@@ -290,11 +293,13 @@ fn open(
 fn still_coming(
     project: &Entity<Project>,
     scenes: &Entity<OpenScenes>,
+    closes: &Closes,
     cx: &mut App,
 ) -> Option<Task<()>> {
     let engine = project.read(cx).engine().clone();
     let mut all = vec![when_all_went(&engine, cx)];
-    all.extend(scenes.read(cx).coming().map(|it| it.ends.clone()));
+    let coming = scenes.read(cx).coming().filter(|it| closes.has(&it.scene));
+    all.extend(coming.map(|it| it.ends.clone()));
     all.retain(|it| !it.is_closed());
     until_done(all, cx)
 }
@@ -307,6 +312,26 @@ fn let_go(asked: Vec<Asked>, cx: &App) {
         .detach();
 }
 
+/// Waits for `first`, such as the file of a colour, which the desk knows nothing of. Then it waits until the last edits are in
+/// their scenes.
+async fn until_all_came(
+    question: &WeakEntity<Question>,
+    first: Vec<Task<()>>,
+    cx: &AsyncWindowContext,
+) {
+    for one in first {
+        one.await;
+    }
+    let all = question.read_with(cx, |this, _| {
+        let all = this.asked.iter().map(|asked| asked.deciding.finish_edits());
+        all.collect::<Vec<_>>()
+    });
+    for one in all.unwrap_or_default() {
+        // A desk that is closed has none any more.
+        drop(one.answer().await);
+    }
+}
+
 /// Waits until the last edits are in their scenes, and before that for `first`. Returns whether they came in time.
 async fn finish_edits(
     question: &WeakEntity<Question>,
@@ -314,21 +339,7 @@ async fn finish_edits(
     cx: &AsyncWindowContext,
 ) -> bool {
     let clock = cx.background_executor().clone();
-    let done = async {
-        // Such as the file of a colour, which the desk knows nothing of.
-        for one in first {
-            one.await;
-        }
-        let all = question.read_with(cx, |this, _| {
-            let all = this.asked.iter().map(|asked| asked.deciding.finish_edits());
-            all.collect::<Vec<_>>()
-        });
-        let all = all.unwrap_or_default();
-        for one in all {
-            // A desk that is closed has none any more.
-            drop(one.answer().await);
-        }
-    };
+    let done = until_all_came(question, first, cx);
     let is_done = done.with_timeout(COMES, &clock).await.is_ok();
     if !is_done {
         tracing::warn!("the last edits did not come into their scenes in time");
@@ -395,11 +406,13 @@ fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
             })
     });
     question.update(cx, |question, _| question.dialog = Some(dialog));
+    messages::wait_for_the_question(Some(window.window_handle().window_id()), cx);
 }
 
 fn is_over(cx: &mut App) {
     if cx.has_global::<Open>() {
         cx.remove_global::<Open>();
+        messages::wait_for_the_question(None, cx);
     }
 }
 
@@ -421,6 +434,8 @@ struct Question {
     is_on_its_way: bool,
     /// A sentence for each of these that has a name.
     coming: Vec<SharedString>,
+    /// Waits for them, so that nobody reads that something waits when it came.
+    comes: Option<Task<()>>,
     stage: Stage,
     /// What a person has to know about the last try.
     news: Option<Text>,
@@ -435,9 +450,7 @@ impl Question {
     fn save_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.stage, self.news) = (Stage::Saves, None);
         cx.notify();
-        let asked = self.asked.iter();
-        let waits = asked.filter_map(|asked| still_coming(&asked.project, &asked.scenes, cx));
-        let waits: Vec<_> = waits.collect();
+        let waits = self.still_coming(cx);
         if !self.is_on_its_way && waits.is_empty() {
             self.save_rows(window, cx);
             return;
@@ -445,14 +458,15 @@ impl Question {
         self.work = Some(cx.spawn_in(window, async move |this, cx| {
             if !finish_edits(&this, waits, cx).await {
                 drop(this.update_in(cx, |this, window, cx| {
-                    this.note_what_comes(true, cx);
+                    this.note_what_comes(true, window, cx);
+                    this.note_refusals(cx);
                     this.asks_again(Text::new("unsaved.still_busy"), window, cx);
                 }));
                 return;
             }
             let rows = look(&this, cx).await;
             drop(this.update_in(cx, |this, window, cx| {
-                this.note_what_comes(false, cx);
+                this.note_what_comes(false, window, cx);
                 this.take_rows(rows);
                 if this.note_refusals(cx) {
                     this.asks_again(Text::new("unsaved.not_taken"), window, cx);
@@ -464,11 +478,58 @@ impl Question {
     }
 
     /// Notes whether something has not reached its scene, and what.
-    fn note_what_comes(&mut self, is_on_its_way: bool, cx: &App) {
+    fn note_what_comes(&mut self, is_on_its_way: bool, window: &Window, cx: &mut Context<Self>) {
         self.is_on_its_way = is_on_its_way;
-        let asked = self.asked.iter().filter(|_| is_on_its_way);
-        let coming = asked.flat_map(|asked| asked.scenes.read(cx).coming());
-        self.coming = coming.map(|it| it.sentence.clone()).collect();
+        self.coming = if is_on_its_way {
+            self.what_comes(cx)
+        } else {
+            Vec::new()
+        };
+        let waits = self.still_coming(cx);
+        self.comes = is_on_its_way.then(|| {
+            cx.spawn_in(window, async move |this, cx| {
+                until_all_came(&this, waits, cx).await;
+                let rows = look(&this, cx).await;
+                drop(this.update(cx, |this, cx| {
+                    // A save that goes on looks by itself. A reason comes only after a press, because one that shows up
+                    // just before it counts as read.
+                    if this.stage == Stage::Asks && !this.has_failures(cx) {
+                        (this.is_on_its_way, this.news) = (false, None);
+                        this.coming.clear();
+                        this.take_rows(rows);
+                        cx.notify();
+                    }
+                }));
+            })
+        });
+    }
+
+    /// Whether a change did not work that the person was not told of.
+    fn has_failures(&self, cx: &App) -> bool {
+        self.asked.iter().any(|asked| {
+            asked.deciding.refused_edits() != asked.refused || asked.scenes.read(cx).has_not_taken()
+        })
+    }
+
+    /// Names what waits for its file now.
+    fn what_comes(&self, cx: &App) -> Vec<SharedString> {
+        let all = self.asked.iter();
+        let all = all.flat_map(|asked| asked.scenes.read(cx).coming());
+        let all = all.filter(|it| self.closes.has(&it.scene));
+        all.map(|it| it.sentence.clone()).collect()
+    }
+
+    /// Whether something waits for its file that the person was not told of.
+    fn has_news(&self, cx: &App) -> bool {
+        let mut all = self.what_comes(cx).into_iter();
+        all.any(|one| !self.coming.contains(&one))
+    }
+
+    fn still_coming(&self, cx: &mut App) -> Vec<Task<()>> {
+        let asked = self.asked.iter();
+        let waits =
+            asked.filter_map(|asked| still_coming(&asked.project, &asked.scenes, &self.closes, cx));
+        waits.collect()
     }
 
     /// Notes the edits that no scene took since the last look. Returns whether there is one.
@@ -561,7 +622,7 @@ impl Question {
             let now = look(&this, cx).await;
             let going = this.update_in(cx, |this, window, cx| {
                 let is_known = |row: &Row| this.rows.iter().any(|it| it.seen == row.seen);
-                if !now.iter().all(is_known) {
+                if !now.iter().all(is_known) || this.has_news(cx) {
                     this.look_again(now, window, cx);
                     return None;
                 }
@@ -615,7 +676,11 @@ impl Question {
     /// Goes on when nothing is unsaved any more. Else newer work came, and the person decides about that too.
     fn look_again(&mut self, rows: Vec<Row>, window: &mut Window, cx: &mut Context<Self>) {
         self.take_rows(rows);
-        if self.rows.is_empty() {
+        let has_news = self.has_news(cx);
+        if has_news {
+            self.note_what_comes(true, window, cx);
+        }
+        if self.rows.is_empty() && !has_news {
             self.close(window, cx);
             self.go(window, cx);
         } else {
@@ -660,6 +725,11 @@ impl Question {
         let Some(then) = self.then.take() else {
             return;
         };
+        for asked in &self.asked {
+            asked.scenes.update(cx, |scenes, _| {
+                scenes.give_up_what_comes(|scene| self.closes.has(scene));
+            });
+        }
         // The other windows went on, so there can be a project in one of them that the person was not asked about.
         match self.closes.ends() {
             Some(go) if self.misses_a_project(cx) => {

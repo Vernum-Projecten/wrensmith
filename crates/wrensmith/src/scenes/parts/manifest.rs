@@ -18,7 +18,8 @@ use crate::bevy_names::PartName;
 use crate::language::Text;
 use crate::messages::{self, Message, Topic};
 use crate::project::Project;
-use crate::tasks;
+use crate::scenes::report::Change;
+use crate::{tasks, tools};
 
 /// What the file of a game needs for a part.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -47,14 +48,18 @@ pub(super) fn look(part: &PartName, project: &Entity<Project>, cx: &App) -> Task
     };
     let root = project.root().clone();
     let source = LoaderSource::of_this_version();
-    let work = move || match features::propose(&root, &game, &wanted, &source) {
-        Ok(Features::AreThere) => Needs::Nothing,
-        Ok(Features::Change(change)) => Needs::Change(change),
-        Ok(Features::ByHand(lines)) => Needs::ByHand(lines),
-        Ok(Features::OlderLibrary { from, to }) => Needs::NewerLibrary { from, to },
-        Err(error) => {
-            tracing::warn!(%error, "nobody knows which features a game has");
-            unknown(&wanted)
+    let disk = tools::disk(cx);
+    let work = move || {
+        disk.begins();
+        match features::propose(&root, &game, &wanted, &source) {
+            Ok(Features::AreThere) => Needs::Nothing,
+            Ok(Features::Change(change)) => Needs::Change(change),
+            Ok(Features::ByHand(lines)) => Needs::ByHand(lines),
+            Ok(Features::OlderLibrary { from, to }) => Needs::NewerLibrary { from, to },
+            Err(error) => {
+                tracing::warn!(%error, "nobody knows which features a game has");
+                unknown(&wanted)
+            }
         }
     };
     tasks::on_own_thread("the features of a game", work, cx)
@@ -80,10 +85,15 @@ fn unknown(wanted: &[Wanted]) -> Needs {
 pub(super) fn write(
     change: TextChange,
     project: &Entity<Project>,
+    _for: &Change,
     cx: &App,
 ) -> Task<Result<(), WriteProblem>> {
     let root = project.read(cx).root().clone();
-    let work = move || change.write(&root).map_err(|error| error.reason);
+    let disk = tools::disk(cx);
+    let work = move || {
+        disk.begins();
+        change.write(&root).map_err(|error| error.reason)
+    };
     tasks::on_own_thread("a change of Cargo.toml", work, cx)
 }
 

@@ -1639,6 +1639,7 @@ unsaved:
     colour: "Without saving, the new colour in %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
     thing: "Without saving, what you added to %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
     component: "Without saving, the component that you added in %{name} is lost. It still waits for Cargo.toml, because the disk is busy. Saving waits a moment for it."
+    repair: "Without saving, your last change in %{name} is lost. It is still on its way, because the disk is busy. Saving waits a moment for it."
   still_busy: "Nothing closed, because the change is still on its way. Try again in a moment."
   not_taken: "Nothing closed, because a change did not work."
   # %{reason} is one or more whole sentences, which can name something that only works after Cancel.

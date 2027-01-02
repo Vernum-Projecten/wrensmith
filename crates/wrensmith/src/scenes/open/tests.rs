@@ -258,3 +258,41 @@ fn a_scene_that_is_open_is_never_one_of_an_earlier_time(cx: &mut TestAppContext)
         assert_eq!(scenes.kept().next(), None, "it is saved");
     });
 }
+
+/// The session of the system ends without a question. The next start names the scene then.
+#[gpui_kit::test]
+fn a_change_that_waits_for_its_file_at_the_end_is_named(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = game(&["a.bsn", "b.bsn"]);
+    let scenes = cx.new(OpenScenes::new);
+    for name in ["a.bsn", "b.bsn"] {
+        load(&scenes, &folder, name, cx).unwrap();
+    }
+    let until = scenes.update(cx, |scenes, _| {
+        drop(scenes.comes_later(path("b.bsn"), "It came.".into()));
+        scenes.comes_later(path("a.bsn"), "It waits.".into())
+    });
+    let rest = cx.update(super::write_the_rest);
+    cx.foreground_executor().block_test(rest.done());
+    let lost = rest.lost();
+    assert_eq!(lost.len(), 1, "{lost:?}");
+    assert!(lost[0].file.ends_with("a.bsn") && lost[0].is_sure);
+    drop(until);
+}
+
+/// An edit can come while the desk still says how the scene stood before. Nobody may read then that everything is saved.
+#[gpui_kit::test]
+fn an_old_answer_hides_no_newer_edit(cx: &mut TestAppContext) {
+    let scenes = cx.new(OpenScenes::new);
+    scenes.update(cx, |scenes, _| {
+        let mut edited = SceneState::new(2);
+        edited.is_unsaved = true;
+        for state in [SceneState::new(0), edited, SceneState::new(1)] {
+            scenes.stands(&path("a.bsn"), state);
+        }
+        assert_eq!(scenes.unsaved_now().count(), 1);
+        // A save changes nothing in the scene, so its number stays.
+        scenes.stands(&path("a.bsn"), SceneState::new(2));
+        assert_eq!(scenes.unsaved_now().count(), 0);
+    });
+}
