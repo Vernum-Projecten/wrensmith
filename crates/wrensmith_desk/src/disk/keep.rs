@@ -11,7 +11,7 @@ use wrensmith_link::Trouble;
 use wrensmith_link::message::{PathInProject, ReasonCode};
 use wrensmith_project::{ProjectPath, ProjectRoot, SaveError, trust};
 use wrensmith_scene::OpenScene;
-use wrensmith_scene::file::{self, Belongs, RecoverError, Recovery, SceneName};
+use wrensmith_scene::file::{self, Belongs, InProject, RecoverError, Recovery, SceneName};
 
 use super::worker::Job;
 use crate::open::{Opened, Scenes};
@@ -64,8 +64,11 @@ struct Kept {
 
 /// Returns what the unsaved edits of a scene are kept under. It asks the disk for the identity of the folder.
 pub(crate) fn name_of(place: &ProjectPath, project: &ProjectRoot) -> SceneName {
-    let project = trust::identity(project);
-    SceneName::new(place.absolute().display().to_string(), project)
+    let own = trust::identity(project).and_then(|project| {
+        let path = PathInProject::new(place).ok()?.as_str().to_owned();
+        Some(InProject { project, path })
+    });
+    SceneName::new(place.absolute().display().to_string(), own)
 }
 
 impl Keeper {
@@ -87,6 +90,36 @@ impl Keeper {
             name: opened.kept_as.clone(),
             claims: false,
         })
+    }
+
+    /// Lets what is kept of a scene follow its new name. The old one goes when the new one is on the disk.
+    pub(super) fn renamed(
+        &mut self,
+        from: &PathInProject,
+        opened: &Opened,
+        old: SceneName,
+    ) -> Option<Job> {
+        let before = self.scenes.remove(from).unwrap_or_default();
+        let mut kept = Kept::default();
+        let folder = self.folder.clone()?;
+        let has_old = before.revision.is_some();
+        let job = if opened.scene.has_unsaved_edits() {
+            (kept.revision, kept.is_on_its_way) = (Some(opened.scene.revision()), true);
+            Some(Job::Keep {
+                path: opened.path.clone(),
+                folder,
+                recovery: Recovery::of(&opened.scene, &opened.kept_as),
+                instead_of: has_old.then_some(old),
+            })
+        } else {
+            has_old.then_some(Job::Forget {
+                folder,
+                name: old,
+                claims: false,
+            })
+        };
+        self.scenes.insert(opened.path.clone(), kept);
+        job
     }
 
     /// Takes note that the kept edits of an open scene were thrown away. They are kept again.
@@ -111,6 +144,7 @@ impl Keeper {
             path: opened.path.clone(),
             folder,
             recovery: Recovery::of(&opened.scene, &opened.kept_as),
+            instead_of: None,
         })
     }
 
@@ -147,6 +181,7 @@ impl Keeper {
                     path: opened.path.clone(),
                     folder: folder.clone(),
                     recovery: Recovery::of(&opened.scene, &opened.kept_as),
+                    instead_of: None,
                 });
             }
         }

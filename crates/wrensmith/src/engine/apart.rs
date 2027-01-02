@@ -501,6 +501,49 @@ impl Engine {
         }
     }
 
+    /// Lets what is hidden, locked and selected go along with a scene that got another name. Its things keep their
+    /// numbers.
+    pub(crate) fn is_renamed(
+        &mut self,
+        from: &PathInProject,
+        to: &PathInProject,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(of_scene) = self.apart.remove(from) {
+            self.apart.insert(to.clone(), of_scene);
+        }
+        if let Some(things) = self.selected.remove(from) {
+            self.selected.insert(to.clone(), things);
+        }
+        // The desk tells what is wrong with it again, under the new name.
+        self.of_scenes.forget(from);
+        // An engine that starts later gets it with the scene.
+        if let Stage::Runs(running) = &self.stage {
+            self.give_apart(to, &running.link);
+        }
+        let things = self.kept_apart.remove(from);
+        // A scene that had this name before can have left something.
+        let of_another = self.kept_apart.remove(to);
+        if things.is_none() && of_another.is_none() {
+            return;
+        }
+        if let Some(things) = &things {
+            self.kept_apart.insert(to.clone(), things.clone());
+        }
+        let Some(game) = self.game.as_ref().map(|game| game.place.clone()) else {
+            return;
+        };
+        let moves = [(from, None), (to, things)];
+        for (scene, things) in moves {
+            let change = Change {
+                game: game.clone(),
+                scene: scene.clone(),
+                things: things.unwrap_or_default(),
+            };
+            self.unsaved_apart.save(change, cx);
+        }
+    }
+
     /// Gives an engine what is hidden and locked in every scene.
     pub(super) fn give_all_apart(&self, link: &Link) {
         for scene in self.apart.keys() {

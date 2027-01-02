@@ -43,6 +43,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
+use wrensmith_desk::Project as Desk;
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
     CameraMove, CameraPlace, Input, InputNumber, PathInProject, Reason, Refusal, ThingNumber,
@@ -53,7 +54,7 @@ use wrensmith_project::scenes::HiddenOrLocked;
 use wrensmith_project::trust::TrustedProject;
 
 use crate::preferences::Preferences;
-use crate::scenes::open::{OpenScenes, Opened};
+use crate::scenes::open::{LeftWork, OpenScenes, Opened};
 use apart::{OfScene, Unsaved};
 use blame::{Ends, Refusals};
 use closed::{Closed, Known};
@@ -265,13 +266,13 @@ impl Engine {
         Some(self.game.as_ref()?.project.time_to_look())
     }
 
-    /// Ends the engine, because the person does not trust the project any more.
-    pub(crate) fn forbid(&mut self, cx: &mut Context<Self>) {
+    /// Ends the engine, because the person does not trust the project any more. Returns the unsaved work of its scenes.
+    pub(crate) fn forbid(&mut self, cx: &mut Context<Self>) -> Option<LeftWork> {
         self.game = None;
         self.misses = Misses::default();
         self.stop(cx);
         self.looking = None;
-        self.scenes.update(cx, OpenScenes::let_go);
+        let left = self.scenes.update(cx, OpenScenes::let_go);
         self.not_taken.clear();
         self.left_closed.clear();
         self.knows_left_closed = false;
@@ -283,6 +284,7 @@ impl Engine {
         self.selected.clear();
         self.lost.clear();
         cx.notify();
+        left
     }
 
     /// Draws this scene from now on, and starts the engine when it does not run.
@@ -340,6 +342,21 @@ impl Engine {
             self.pictures = None;
             cx.notify();
         }
+    }
+
+    /// Returns the open scenes of the project, also when there is none yet, for work with their files.
+    pub(crate) fn desk(&self, cx: &Context<Self>) -> Task<Option<Desk>> {
+        let Some(game) = &self.game else {
+            return Task::ready(None);
+        };
+        let looking = game.folder(cx);
+        cx.spawn(async move |this, cx| {
+            let folder = looking.await.ok()?;
+            let desk = this.update(cx, |this, cx| {
+                this.scenes.update(cx, |scenes, cx| scenes.desk(folder, cx))
+            });
+            desk.ok()?.recv().await.ok()
+        })
     }
 
     /// Forgets a scene whose tab closed.

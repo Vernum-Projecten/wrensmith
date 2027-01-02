@@ -6,7 +6,7 @@
 use wrensmith::theme::{InterfaceSize, Look, set_look};
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
-use wrensmith_scene::file::{Recovery, SceneName};
+use wrensmith_scene::file::{InProject, Recovery, SceneName};
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
 use gpui_kit::OperatingSystem;
@@ -303,14 +303,18 @@ fn a_file_that_comes_back_broken_leaves_the_scene_as_it_was(cx: &mut TestAppCont
 }
 
 /// Leaves an edit of a scene that no file has, as a crash leaves it: a second hut.
-pub(super) fn keep_work(desk: &Desk, folder: &Path, scene: &str, project: Option<String>) {
+pub(crate) fn keep_work(desk: &Desk, folder: &Path, scene: &str, project: Option<String>) {
     let mut open = OpenScene::from_file(HUT).unwrap();
     let things = open.document().all_things();
     let edit = Edit::Duplicate { things };
     open.run(&Command::new(Author::Person, vec![edit])).unwrap();
     let game = ProjectRoot::open(folder).unwrap();
     let file = game.resolve(format!("assets/{scene}")).unwrap();
-    let name = SceneName::new(file.absolute().display().to_string(), project);
+    let own = project.map(|project| InProject {
+        project,
+        path: format!("assets/{scene}"),
+    });
+    let name = SceneName::new(file.absolute().display().to_string(), own);
     let recovery = Recovery::folder(&desk.folders().unwrap());
     Recovery::of(&open, &name).save(&recovery).unwrap();
 }

@@ -7,7 +7,7 @@ use std::error::Error;
 use std::path::Path;
 
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, MouseButton, Role, point, rems};
+use gpui_kit::{AnyWindowHandle, MouseButton, Role, Window, point, rems};
 use wrensmith_project::{ProjectRoot, colours};
 
 use crate::desk;
@@ -99,6 +99,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     drop(scene);
     colour(to)?;
     unseen(to)?;
+    choices(to)?;
     add_component(to)?;
     others(to)
 }
@@ -418,6 +419,78 @@ pub(crate) fn add_component(to: &Path) -> Made {
     type_keys(&mut scene.cx, window, "b o u n c e s enter");
     scene.wait_for("add-component-question")?;
     scene.draw("add-component-asks-rays", to)
+}
+
+/// Choices with values of their own, values that can be missing, and a camera with its lens and fog.
+fn choices(to: &Path) -> Made {
+    const GARDEN: &str = "#Inn
+village::Garden { pond: Some(village::Pond { fish: 3, is_deep: false }), gate: village::Gate::Wooden { width: 1.5 } }
+village::Weather::Rain(0.5)
+";
+    // The middle of the view has the mark of this thing.
+    let lens = sample::deep_scene(1)?.replace(
+        "#Sun",
+        "#Lens bevy_camera::components::Camera3d bevy_camera::camera::Camera { is_active: false } \
+         bevy_pbr::fog::DistanceFog",
+    );
+    for (engine, file, text) in [
+        ("wrensmith_stand_in", "garden.bsn", GARDEN),
+        ("wrensmith_engine", "lens.bsn", lens.as_str()),
+    ] {
+        let (desk, folder) = game(engine, &[(file, text)])?;
+        std::fs::create_dir_all(folder.join("assets/models"))?;
+        sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+        loads_its_scenes(&folder)?;
+        let mut scene = open(desk, &folder)?;
+        show(&mut scene, file)?;
+        wait_for_the_picture(&mut scene)?;
+        scene.settle()?;
+        scene.click("view")?;
+        scene.wait_for("parts")?;
+        scene.draw(&format!("inspector-{}", file.trim_end_matches(".bsn")), to)?;
+        if file == "lens.bsn" {
+            open_menu(&mut scene, to)?;
+        }
+    }
+    Ok(())
+}
+
+/// Opens the menu of the lens as a person without a mouse does, also where its field is out of sight at first.
+fn open_menu(scene: &mut Scene, to: &Path) -> Made {
+    let window = scene.window().ok_or("no window")?;
+    for is_small in [false, true] {
+        if is_small {
+            scene.make_smallest_at_200()?;
+        }
+        scene.cx.update_window(window, |_, window, cx| {
+            let place = window.find_by_label("Name of the thing").bounds().center();
+            window.pointer_down(place, MouseButton::Left, cx);
+            window.pointer_up(place, MouseButton::Left, cx);
+        })?;
+        // The lens stands above the other parts that are a choice.
+        let is_there = |window: &Window| {
+            let all = window.elements();
+            let mut kinds = all.iter().filter(|it| it.label() == Some("Kind"));
+            kinds.any(|it| it.focused() == Some(true))
+        };
+        for _ in 0..40 {
+            if scene
+                .cx
+                .update_window(window, |_, window, _| is_there(window))?
+            {
+                break;
+            }
+            type_keys(&mut scene.cx, window, "tab");
+        }
+        type_keys(&mut scene.cx, window, "enter");
+        if is_small {
+            scene.draw_now("inspector-choice-light-smallest-200", to)?;
+        } else {
+            scene.draw_usual("inspector-choice", to)?;
+            type_keys(&mut scene.cx, window, "escape");
+        }
+    }
+    Ok(())
 }
 
 /// Several things, then no engine, and a language from right to left.

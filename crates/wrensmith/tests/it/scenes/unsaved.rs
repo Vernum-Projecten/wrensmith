@@ -6,7 +6,8 @@
 use std::sync::Arc;
 
 use gpui_kit::test::{TestEventExt, TestQueryExt};
-
+use gpui_kit::{Bounds, ElementId, Pixels};
+use wrensmith::theme::{Brightness, Contrast, look as look_of};
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
 
@@ -178,6 +179,50 @@ fn work_that_cannot_be_saved_goes_into_a_copy(cx: &mut TestAppContext) {
     wait_without("3D view of herd.bsn", cx);
     wait_without(NOT_SAVED, cx);
     assert_eq!(huts(&folder), 0);
+}
+
+/// With its work in a copy, only the file of the scene goes to the trash. What goes is in sight before Enter does it, also
+/// with the largest text in the smallest window.
+#[gpui_kit::test]
+fn a_deleted_scene_with_a_copy_says_what_goes(cx: &mut TestAppContext) {
+    let (desk, folder) = with_work();
+    fs::create_dir_all(desk.path("trash")).unwrap();
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
+    wait_words("Another program changed the file of herd.bsn", cx);
+    manage::focus_the_list(window, cx);
+    size_text(200, &desk, window, cx);
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    act(window, "scene::Delete", cx);
+    wait_for_the_question("unsaved-question", window, cx);
+    wait_words("“Save and delete” puts the scene into", cx);
+    assert!(is_above("save-and-close", "trash", window, cx));
+    press(window, "enter", cx);
+    wait_id("save-copy", cx);
+    for _ in 0..4 {
+        if look(window, cx, |it| it.find("save-copy").focused()) == Some(Some(true)) {
+            break;
+        }
+        press(window, "tab", cx);
+    }
+    press(window, "enter", cx);
+    wait_so("the window of the system", cx, |cx| {
+        cx.did_prompt_for_new_path()
+    });
+    let copy = desk.path("copy.bsn");
+    let to = copy.clone();
+    cx.simulate_new_path_selection(|_| Some(to));
+    wait_words("Your work is in the copy.", cx);
+    wait_without("“Save and delete” puts the scene into", cx);
+    wait_so("what goes", cx, |cx| is_above("go-on", "trash", window, cx));
+    press(window, "enter", cx);
+    wait_so("the file in the trash", cx, |_| {
+        desk.path("trash/herd.bsn").exists()
+    });
+    let text = fs::read_to_string(desk.path("trash/herd.bsn")).unwrap();
+    assert_eq!(text, "#Tree\n");
+    assert_eq!(copies(&copy), 2);
 }
 
 /// Another game with one scene.
@@ -456,6 +501,11 @@ async fn a_restart_waits_for_the_answer(cx: &mut TestAppContext) {
     let ask = |cx: &mut TestAppContext| {
         click("restart", cx);
         wait_words("Save before Wrensmith restarts?", cx);
+        // The name with its folder stands only in the question, and not on the tab or in the list behind it.
+        wait_so("the name of the scene", cx, |cx| {
+            let words = all_words(cx);
+            words.windows(2).any(|it| it == ["herd.bsn", "assets"])
+        });
     };
     click("update", cx);
     ask(cx);
@@ -579,4 +629,111 @@ fn the_place_says_when_a_scene_is_not_saved(cx: &mut TestAppContext) {
         window.find("place").label().map(str::to_owned)
     });
     assert_eq!(label.unwrap().as_deref(), Some(DOT));
+}
+
+fn is_whole(id: impl Into<ElementId>, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    is_above("save-and-close", id, window, cx)
+}
+
+/// Says whether a person sees all of this, between the top of the window and this button of the question.
+pub(super) fn is_above(
+    button: &'static str,
+    id: impl Into<ElementId>,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> bool {
+    let id = id.into();
+    let seen = look(window, cx, |window| {
+        let buttons = window.find(button).bounds();
+        let part = window.find_all(id.clone());
+        part.first().is_some_and(|part| {
+            let part = part.bounds();
+            part.top() >= px(0.) && part.bottom() <= buttons.top()
+        })
+    });
+    seen == Some(true)
+}
+
+/// With the largest text, the smallest window and a strong contrast. Nobody touches a mouse in the question.
+#[gpui_kit::test]
+fn the_keyboard_reaches_everything_in_the_smallest_window(cx: &mut TestAppContext) {
+    let names = ["a.bsn", "b.bsn", "c.bsn", "d.bsn", "e.bsn"];
+    let (desk, folder) = prepare(&names);
+    let game = ProjectRoot::open(&folder).unwrap();
+    for name in names {
+        keep_work(&desk, &folder, name, identity(&game));
+    }
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    for name in names {
+        choose(&format!("{name}, Not saved yet"), window, cx);
+        wait_words(&format!("● {name}"), cx);
+    }
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    for theme in ["light", "dark"] {
+        size_text(200, &desk, window, cx);
+        let look = format!(
+            "interface.text_size = 200\ninterface.theme = \"{theme}\"\ninterface.contrast = \"strong\"\n"
+        );
+        write(&settings, &look).unwrap();
+        wait_so("the look", cx, |cx| {
+            let look = cx.update(|cx| look_of(cx));
+            let is_dark = look.brightness == Brightness::Dark;
+            look.contrast == Contrast::Strong && is_dark == (theme == "dark")
+        });
+        act(window, "wrensmith::CloseProject", cx);
+        wait_id("unsaved-question", cx);
+        for id in ["close-without-saving", "stay", "save-and-close"] {
+            let button = look_at(id, window, cx);
+            assert!(
+                button.left() >= px(0.)
+                    && button.right() <= px(800.)
+                    && button.bottom() <= px(500.),
+                "{id} is at {button:?}"
+            );
+        }
+        assert!(!is_whole(("unsaved", 4_usize), window, cx));
+        wait_so("the last scene", cx, |cx| {
+            press(window, "pagedown", cx);
+            is_whole(("unsaved", 4_usize), window, cx)
+        });
+        press(window, "escape", cx);
+        wait_for_the_end_of_the_question(cx);
+    }
+    // The button in the row of a scene that fails comes into view with the focus.
+    fs::write(folder.join("assets/e.bsn"), "#Tree\n").unwrap();
+    wait_words("Another program changed the file of e.bsn", cx);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("unsaved-question", cx);
+    press(window, "enter", cx);
+    wait_words("Not everything was saved, so nothing closed.", cx);
+    let has_focus = |cx: &mut TestAppContext| {
+        look(window, cx, |it| it.find("save-copy").focused()) == Some(Some(true))
+    };
+    for _ in 0..8 {
+        if has_focus(cx) {
+            break;
+        }
+        press(window, "tab", cx);
+    }
+    assert!(has_focus(cx));
+    wait_so("the button for a copy", cx, |cx| {
+        is_whole("save-copy", window, cx)
+    });
+    press(window, "enter", cx);
+    wait_so("the window of the system", cx, |cx| {
+        cx.did_prompt_for_new_path()
+    });
+    cx.simulate_new_path_selection(|_| None);
+    wait_so("the buttons", cx, |cx| {
+        look(window, cx, |it| it.find("save-and-close").disabled()) != Some(Some(true))
+    });
+    press(window, "escape", cx);
+    wait_for_the_end_of_the_question(cx);
+    wait_words("3D view of e.bsn", cx);
+}
+
+fn look_at(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Bounds<Pixels> {
+    look(window, cx, |window| window.find(id).bounds()).unwrap()
 }

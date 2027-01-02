@@ -111,9 +111,11 @@ pub fn in_crate(path: &str) -> String {
 }
 
 impl Snapshot {
-    /// Follows a path such as `Perspective.0.fov` from a type to a field.
+    /// Follows a path such as `Perspective.0.fov` from a type to a field. A value that can be missing is no step.
     #[must_use]
     pub fn has_path(&self, ty: &str, path: &str) -> bool {
+        let inside = ty.strip_prefix("core::option::Option<");
+        let ty = inside.and_then(|it| it.strip_suffix('>')).unwrap_or(ty);
         if let Some(source) = self.unlisted.get(ty) {
             let whole = path == "0" && !source.choices.is_empty();
             return whole || source.fields.contains_key(path);

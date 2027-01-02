@@ -48,6 +48,20 @@ pub(crate) struct Close {
     pub(crate) tab: SharedString,
 }
 
+/// Takes the tab of a file away, and opens that of another one for it. Without such a tab it does nothing.
+///
+/// It asks nothing, so the work has to be safe before.
+#[expect(
+    clippy::unsafe_derive_deserialize,
+    reason = "GPUI derives an unsafe method, which does not depend on the values"
+)]
+#[derive(Action, Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
+#[action(namespace = panel)]
+pub(crate) struct Replace {
+    pub(crate) tab: SharedString,
+    pub(crate) by: Option<SharedString>,
+}
+
 /// Returns the name of the tab for a file. The path has `/` between its parts.
 pub(crate) fn name(kind: &str, file: &str) -> SharedString {
     format!("{kind}{BETWEEN}{file}").into()

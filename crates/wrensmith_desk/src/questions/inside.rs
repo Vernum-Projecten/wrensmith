@@ -12,6 +12,7 @@ use wrensmith_project::{ProjectRoot, scenes};
 use wrensmith_scene::{Document, file};
 
 use crate::open::Scenes;
+use crate::project::SceneUses;
 
 /// The scenes of a project, and which others each of them starts from.
 pub(super) struct Uses {
@@ -116,24 +117,73 @@ impl Uses {
         None
     }
 
-    /// A file that is missing or is no scene has nothing in it.
+    /// Returns the scenes that start from this one. It reads every scene of the project.
+    pub(super) fn of(&self, scene: &PathInProject) -> SceneUses {
+        let found = scenes::find(&self.project);
+        let mut all: BTreeSet<_> = self.open.keys().cloned().collect();
+        let mut is_incomplete = found.incomplete || found.stopped.is_some();
+        for path in &found.scenes {
+            let place = self.project.resolve(path).ok();
+            match place.and_then(|place| PathInProject::new(&place).ok()) {
+                Some(path) => drop(all.insert(path)),
+                None => is_incomplete = true,
+            }
+        }
+        let mut scenes = Vec::new();
+        for other in all.into_iter().filter(|other| other != scene) {
+            match self.names(&other) {
+                Some(names) if self.find(&names).contains(scene) => scenes.push(other),
+                Some(_) => {}
+                None => is_incomplete = true,
+            }
+        }
+        SceneUses {
+            scenes,
+            is_incomplete,
+        }
+    }
+
+    pub(super) fn is_open(&self, scene: &PathInProject) -> bool {
+        self.open.contains_key(scene)
+    }
+
+    /// Returns the scenes that start from this one, and all ways in which it is written.
+    pub(super) fn names_of(&self, scene: &PathInProject) -> (Vec<PathInProject>, BTreeSet<String>) {
+        let mut written = BTreeSet::new();
+        let users = self.of(scene).scenes;
+        for user in &users {
+            let names = self.names(user).into_iter().flatten();
+            written.extend(names.filter(|name| self.find_one(name).as_ref() == Some(scene)));
+        }
+        (users, written)
+    }
+
+    /// A file that is missing or is no scene has nothing in it, and Bevy shows nothing of it.
     fn inside(&self, scene: &PathInProject) -> Vec<PathInProject> {
+        self.find(self.names(scene).unwrap_or_default())
+    }
+
+    /// Returns what a scene starts from, as it is written there. Nobody knows that of a file that cannot be read.
+    fn names(&self, scene: &PathInProject) -> Option<BTreeSet<String>> {
         if let Some(inside) = self.open.get(scene) {
-            return self.find(inside);
+            return Some(inside.clone());
         }
         let text = scene.resolve(&self.project).ok();
         let text = text.and_then(|place| file::read(&place).ok());
         let document = text.and_then(|text| Document::read(&text).ok());
-        let inside = document.map(|document| document.other_scenes());
-        self.find(inside.into_iter().flatten())
+        document.map(|document| document.other_scenes())
     }
 
     fn find(&self, files: impl IntoIterator<Item = impl AsRef<str>>) -> Vec<PathInProject> {
-        let places = files.into_iter().filter_map(|file| {
-            let place = self.project.resolve(without_ways_back(file.as_ref())?);
-            PathInProject::new(&place.ok()?).ok()
-        });
-        places.collect()
+        let places = files.into_iter();
+        places
+            .filter_map(|file| self.find_one(file.as_ref()))
+            .collect()
+    }
+
+    fn find_one(&self, file: &str) -> Option<PathInProject> {
+        let place = self.project.resolve(without_ways_back(file)?);
+        PathInProject::new(&place.ok()?).ok()
     }
 }
 

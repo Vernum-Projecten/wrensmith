@@ -64,6 +64,11 @@ fn another_folder_in_the_place_is_neither_read_nor_written() -> Outcome {
     assert_eq!(place.read()?, OTHER);
     assert_eq!(app.text(), edited, "the edits are still there");
     app.wait_for_kept(&place, 1)?;
+    let copy = app.project.copy(scene()).wait()?.ok_or("no copy")?;
+    let elsewhere = place.folder.path().join("copy.bsn");
+    copy.save(&elsewhere)?;
+    assert_eq!(fs::read_to_string(&elsewhere)?, edited);
+    assert_eq!(place.read()?, OTHER);
 
     move_folder(&place.game(), &place.game().with_file_name("other"))?;
     move_folder(&ours, &place.game())?;

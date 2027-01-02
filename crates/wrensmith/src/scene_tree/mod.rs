@@ -356,7 +356,12 @@ impl SceneTree {
             return;
         }
         self.chosen = chosen.to_vec();
-        self.search_shows_the_choice(window, cx);
+        if self.search.focus_handle(cx).is_focused(window) {
+            // A click takes the keyboard out of the field, so this answers one from before the person typed.
+            self.keep_what_was_found(cx);
+        } else {
+            self.search_shows_the_choice(window, cx);
+        }
         self.show_the_choice(cx);
     }
 

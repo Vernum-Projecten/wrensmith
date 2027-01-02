@@ -7,17 +7,19 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use async_channel::Sender;
+use futures_lite::future::block_on;
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
 use tempfile::TempDir;
 use wrensmith_desk::kept_scenes;
 use wrensmith_link::message::{
-    PathInProject, ProjectFolder, Refusal, SceneFile, SceneState, UnixMillis,
+    EditScene, PathInProject, ProjectFolder, Refusal, SceneAuthor, SceneCommand, SceneEdit,
+    SceneFile, SceneState, ThingHolder, ThingPlace, UnixMillis,
 };
 use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders, ProjectRoot};
 use wrensmith_scene::file::Recovery;
 
-use super::{Desks, NotSaved, OpenScenes, Opened};
+use super::{Desks, NotSaved, OpenScenes, Opened, write_the_rest};
 use crate::tools::{self, Outside};
 
 const LONG: Duration = Duration::from_secs(60);
@@ -31,7 +33,7 @@ pub(crate) fn game(scenes: &[&str]) -> TempDir {
     folder
 }
 
-fn marked(folder: &Path) -> ProjectFolder {
+pub(crate) fn marked(folder: &Path) -> ProjectFolder {
     let root = ProjectRoot::open(folder).unwrap();
     let mark = FolderMark::of(root.folder(), false).unwrap();
     ProjectFolder::new(root.folder(), mark).unwrap()
@@ -39,6 +41,14 @@ fn marked(folder: &Path) -> ProjectFolder {
 
 pub(crate) fn path(name: &str) -> PathInProject {
     PathInProject::try_from(name.to_owned()).unwrap()
+}
+
+/// Returns the project as an agent has it.
+pub(crate) fn agent(scenes: &Entity<OpenScenes>, cx: &TestAppContext) -> wrensmith_desk::Project {
+    scenes.read_with(cx, |scenes, _| {
+        let held = scenes.held.as_ref().unwrap();
+        held.project.as_ref().unwrap().for_agent()
+    })
 }
 
 /// Opens a scene, and returns how it stands when it is open.
@@ -327,4 +337,34 @@ fn a_change_that_failed_is_told_for_its_own_scene(cx: &mut TestAppContext) {
         assert_eq!(about(scenes, "b.bsn").len(), 0);
         assert_eq!(about(scenes, "a.bsn"), ["It failed."]);
     });
+}
+
+/// The disk of the app took nothing, and the person saved a copy. The next start must not call that work lost.
+#[gpui_kit::test]
+fn work_with_a_copy_is_not_lost(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = game(&["a.bsn"]);
+    let scenes = cx.update(|cx| cx.new(OpenScenes::new));
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    let edit = EditScene {
+        scene: path("a.bsn"),
+        command: SceneCommand {
+            name: None,
+            author: SceneAuthor::Person,
+            edits: vec![SceneEdit::Add {
+                place: ThingPlace::LastIn(ThingHolder::Top),
+                things: "#New".into(),
+            }],
+            gesture: None,
+        },
+    };
+    let edited = scenes.read_with(cx, |scenes, _| scenes.ask(edit)).unwrap();
+    edited.wait().unwrap();
+    let left = scenes.update(cx, OpenScenes::let_go).unwrap();
+    assert_eq!(block_on(left.copies()).len(), 1);
+    assert_eq!(block_on(left.not_kept()), Some(vec![path("a.bsn")]));
+    let lost = |cx: &mut TestAppContext| cx.update(|cx| write_the_rest(cx).lost().len());
+    assert_eq!(lost(cx), 1);
+    left.is_settled(path("a.bsn"));
+    assert_eq!(lost(cx), 0);
 }

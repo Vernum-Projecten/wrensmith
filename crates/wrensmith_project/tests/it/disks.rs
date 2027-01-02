@@ -22,14 +22,13 @@ use crate::saving::names;
 use crate::trust::place::{GAME, question};
 use crate::{Outcome, write};
 
-/// Makes a disk that is gone when the folder around it goes.
-fn make(kind: Kind) -> Result<(Disk, tempfile::TempDir), Box<dyn std::error::Error>> {
+/// Makes a disk and the folder around it. Keep them in this order: the last one goes first, and a folder with a disk in
+/// it stays.
+fn make(kind: Kind) -> Result<(tempfile::TempDir, Disk), Box<dyn std::error::Error>> {
     let around = tempfile::tempdir()?;
     let at = around.path().join("disk");
-    Ok((
-        Disk::make(kind, 40, &around.path().join("one.dmg"), &at)?,
-        around,
-    ))
+    let disk = Disk::make(kind, 40, &around.path().join("one.dmg"), &at)?;
+    Ok((around, disk))
 }
 
 fn all_kinds() -> impl Iterator<Item = Kind> {
@@ -46,7 +45,7 @@ fn says_little(kind: Kind) -> bool {
 #[ignore = "it makes disks"]
 fn no_file_is_lost_on_any_kind_of_disk() -> Outcome {
     for kind in all_kinds() {
-        let (disk, _around) = make(kind)?;
+        let (_around, disk) = make(kind)?;
         let [new, target, aside] = ["new", "target", "aside"].map(|name| disk.at.join(name));
         fs::write(&new, "new")?;
         fs::write(&target, "old")?;
@@ -92,7 +91,7 @@ fn fill(file: &Path) -> Outcome {
 #[ignore = "it makes disks"]
 fn a_full_disk_leaves_the_old_file_whole_on_any_kind_of_disk() -> Outcome {
     for kind in all_kinds() {
-        let (disk, _around) = make(kind)?;
+        let (_around, disk) = make(kind)?;
         let game = disk.at.join("game");
         let old = "#Old\n".repeat(100_000);
         write(&game.join("a.bsn"), &old)?;
@@ -133,7 +132,7 @@ struct Two {
 
 impl Two {
     fn make(kind: Kind, at: &'static str) -> Result<Self, Box<dyn std::error::Error>> {
-        let (disk, around) = make(kind)?;
+        let (around, disk) = make(kind)?;
         let source = around.path().join("source");
         write(&source.join("Cargo.toml"), GAME)?;
         let id = "version = 1\n[project]\nid = \"0123456789abcdef0123456789abcdef\"\n";
@@ -272,11 +271,12 @@ fn work_in_a_trusted_folder_ends_no_answer_on_any_kind_of_disk() -> Outcome {
 #[ignore = "it makes disks"]
 fn an_answer_goes_on_after_the_project_closed_on_any_kind_of_disk() -> Outcome {
     for (kind, at) in all_places() {
+        // The last one goes first, and the folder has to go after its disk.
         let Two {
+            around: _around,
             disk,
             project,
             file,
-            around: _around,
             ..
         } = Two::make(kind, at)?;
         drop(project);

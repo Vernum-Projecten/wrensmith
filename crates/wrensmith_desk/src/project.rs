@@ -130,6 +130,42 @@ impl Project {
         pending
     }
 
+    /// Finds the scenes that start from this one, as they are now, also when that is not saved. It reads every scene of
+    /// the project.
+    pub fn who_uses(&self, scene: PathInProject) -> Pending<SceneUses> {
+        let (reply, pending) = Reply::new();
+        self.send(Wish::WhoUses(scene, reply));
+        pending
+    }
+
+    /// Writes a copy of a scene as it is now, also with what is not saved. It never goes over a file that is there.
+    pub fn copy_scene(&self, from: PathInProject, to: PathInProject) -> Pending<()> {
+        let (reply, pending) = Reply::new();
+        self.send(Wish::CopyScene { from, to, reply });
+        pending
+    }
+
+    /// Gives the file of a scene another name, and never goes over a file that is there. An open one keeps its steps of
+    /// undo and its unsaved edits.
+    ///
+    /// With `follow`, the scenes that start from it get the new name too, or nothing is renamed when one of their files
+    /// cannot be written. In an open one that is a step of undo.
+    pub fn rename_scene(
+        &self,
+        from: PathInProject,
+        to: PathInProject,
+        follow: bool,
+    ) -> Pending<()> {
+        let (reply, pending) = Reply::new();
+        self.send(Wish::RenameScene {
+            from,
+            to,
+            follow,
+            reply,
+        });
+        pending
+    }
+
     /// Closes the project with its scenes. Saves on their way end first. Before the person is asked about unsaved edits,
     /// take [`Project::person_decides`].
     pub fn close(&self, unsaved: Unsaved) -> Pending<()> {
@@ -286,6 +322,15 @@ fn project(desk: Arc<Inner>, opened: Opened) -> (Project, ProjectNews) {
         dragged: opened.dragged,
     };
     (project, news)
+}
+
+/// The scenes that start from a scene.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SceneUses {
+    /// Their files, in the order of their names.
+    pub scenes: Vec<PathInProject>,
+    /// Whether a folder could not be read, so that one can be missing.
+    pub is_incomplete: bool,
 }
 
 /// What happens to edits that are not saved.

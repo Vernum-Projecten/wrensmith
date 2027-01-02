@@ -26,7 +26,7 @@ fn asked(desk: &Desk) -> Vec<String> {
 }
 
 /// Moves a folder. Windows refuses that while a build or a look has something open in it.
-fn rename(from: &Path, to: &Path) {
+pub(crate) fn rename(from: &Path, to: &Path) {
     let start = time::Instant::now();
     while let Err(error) = fs::rename(from, to) {
         assert!(start.elapsed().as_secs() < 30, "{error}");
@@ -47,7 +47,7 @@ fn open(cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
 
 /// Puts another project where this one was, with scenes of the same names.
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
-fn replace(desk: &Desk, folder: &Path) {
+pub(crate) fn replace(desk: &Desk, folder: &Path) {
     rename(folder, &folder.with_file_name("moved"));
     assert_eq!(desk.game("herd", MAIN).unwrap(), folder);
     for scene in ["island.bsn", "second.bsn"] {
@@ -64,7 +64,7 @@ fn show(tab: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
 }
 
 /// Waits for the question itself, because the page of the game says nearly the same words.
-fn wait_question(cx: &mut TestAppContext) -> AnyWindowHandle {
+pub(crate) fn wait_question(cx: &mut TestAppContext) -> AnyWindowHandle {
     wait_id("look-at-folder", cx)
 }
 

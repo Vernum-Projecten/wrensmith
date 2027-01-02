@@ -312,8 +312,11 @@ They look into a scene with `ListThings`, `ReadThing` and `ListSteps`. `SceneSta
 - **Work that only the recovery data has** stands in the list of scenes too, with "Not saved yet" or "Not on the disk",
   also before any scene is open. The list asks `wrensmith_desk::kept_scenes`, and so does every other place that tells
   about such work.
-- **Recovery data belongs to one folder**, and its identity is a part of the name of the file. Another project at the
-  same path gets none of it, and the data stays for when the old folder comes back. Some disks, such as those with
+- **Recovery data belongs to one folder.** The identity of the folder and the path of the scene inside it make the name
+  of the file, so the data goes along when the folder moves on its disk. Another project at the
+  same path gets none of it. `Closing::copies` gives the same work to the app at once, and the question about another
+  folder saves it elsewhere. One folder has one window, also after it moved (`project/moved.rs`), because two would
+  write the same data. Some disks, such as those with
   FAT, do not tell one folder from another for good. There the data goes by the path, and the list and the scene say
   that it may belong to another project.
 - **A desk that closes** writes what nobody saved, in the background. The next one for the same folder waits for that,

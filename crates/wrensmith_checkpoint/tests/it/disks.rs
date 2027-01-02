@@ -266,9 +266,10 @@ fn in_project(world: &World, name: &str, kind: Kind) -> Result<Disk, Box<dyn std
     make_disk(kind, &image, &world.game().join("disk"))
 }
 
-/// A restore that ended in the middle, with a text that somebody wrote to an open file after it.
+/// A restore that ended in the middle, with a text that somebody wrote to an open file after it. Keep both in this order:
+/// the last one goes first, and a folder with a disk in it stays.
 #[cfg(unix)]
-fn stopped_with_a_held_file(kind: Kind) -> Result<(Disk, World), Box<dyn std::error::Error>> {
+fn stopped_with_a_held_file(kind: Kind) -> Result<(World, Disk), Box<dyn std::error::Error>> {
     use std::io::Write as _;
     let world = World::new()?;
     let disk = in_project(&world, "disk", kind)?;
@@ -285,7 +286,7 @@ fn stopped_with_a_held_file(kind: Kind) -> Result<(Disk, World), Box<dyn std::er
         "changing 1"
     )?);
     held.write_all(b"held text")?;
-    Ok((disk, world))
+    Ok((world, disk))
 }
 
 /// Our folder lies on the disk, and no other folder there may take a file.
@@ -297,7 +298,7 @@ fn disk_of_its_own_that_becomes_a_repository() -> Answer {
         wrensmith_checkpoint::Way::On,
         wrensmith_checkpoint::Way::Back,
     ] {
-        let (disk, world) = stopped_with_a_held_file(Kind::Usual)?;
+        let (world, disk) = stopped_with_a_held_file(Kind::Usual)?;
         world.write("disk/.git/HEAD", "ref: refs/heads/main\n")?;
         world.write("disk/a", "written since")?;
         let checkpoints = world.open()?;
@@ -319,7 +320,7 @@ fn disk_of_its_own_that_is_away_while_a_restore_ends() -> Answer {
         wrensmith_checkpoint::Way::On,
         wrensmith_checkpoint::Way::Back,
     ] {
-        let (disk, world) = stopped_with_a_held_file(Kind::Usual)?;
+        let (world, disk) = stopped_with_a_held_file(Kind::Usual)?;
         disk.take_away()?;
         let checkpoints = world.open()?;
         let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
@@ -400,7 +401,7 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
 #[ignore = "it makes a disk"]
 fn disk_of_its_own_with_another_one_in_its_place() -> Answer {
     for kind in Kind::UNSURE {
-        let (disk, world) = stopped_with_a_held_file(*kind)?;
+        let (world, disk) = stopped_with_a_held_file(*kind)?;
         disk.take_away()?;
         let checkpoints = world.open()?;
         {

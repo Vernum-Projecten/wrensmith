@@ -21,6 +21,11 @@ use crate::bevy_names::{self as names, MESH, PartName};
 use crate::language::Text;
 pub(super) use coming::coming;
 
+mod rows;
+mod starts;
+
+use rows::{Place, Rows, What};
+
 const COLOUR: &str = "bevy_color::color::Color";
 const TURN: &str = "glam::Quat";
 const AIR: &str = "bevy_asset::handle::Handle<bevy_light::atmosphere::ScatteringMedium>";
@@ -75,6 +80,8 @@ pub(super) struct Row {
     pub(super) part: String,
     /// The way to the value inside its part, such as `translation`. It is empty for the part itself.
     pub(super) way: String,
+    /// The same way as our list has it, with the name of each choice, such as `Perspective.0.fov`.
+    known: String,
     pub(super) label: String,
     pub(super) unit: Option<String>,
     pub(super) help: Option<String>,
@@ -83,15 +90,32 @@ pub(super) struct Row {
     pub(super) field: Field,
     /// The file with the colour of a simple shape.
     pub(super) file: Option<String>,
+    /// The switch of a value that can be missing.
+    pub(super) optional: Option<Optional>,
+    /// What it starts with, as a scene file writes it. Only where a file cannot leave the value out: one without a
+    /// name in a choice, or one of several without a name.
+    pub(super) start: Option<String>,
     /// Whether the file has another value than the one that it starts with.
     pub(super) is_changed: bool,
+}
+
+/// A value that can be missing.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Optional {
+    /// The way to it. The value inside has one step more.
+    pub(super) way: String,
+    /// What it becomes when a person switches it on, or nothing while it is there.
+    pub(super) begins: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Field {
     /// A name above the values inside it.
     Heading,
+    /// An optional value that is missing.
+    NotSet,
     Number(OneNumber),
+    Range(Ends),
     /// Numbers beside each other, such as X, Y and Z.
     Numbers(Vec<(String, OneNumber)>),
     /// x, y, z and w of a rotation, as the file writes them.
@@ -99,15 +123,41 @@ pub(super) enum Field {
     Switch(bool),
     Text(String),
     Choice {
-        kind: String,
-        choices: Vec<String>,
+        /// The type in the code.
+        of: String,
+        /// The name of each choice, and how the file writes it.
+        choices: Vec<(String, String)>,
         now: String,
+        /// The choice that the part starts with.
+        start: Option<String>,
     },
     Colour(Hsla),
     Locked {
         shown: Shown,
         why: Why,
     },
+}
+
+impl Row {
+    /// Returns the way to the whole value, which can be missing.
+    pub(super) fn whole_way(&self) -> &str {
+        self.optional.as_ref().map_or(&self.way, |it| &it.way)
+    }
+
+    /// Whether the part itself is a choice, and this is the field for it.
+    fn is_kind(&self) -> bool {
+        self.way.is_empty() && matches!(self.field, Field::Choice { .. })
+    }
+}
+
+/// From one number to another.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Ends {
+    pub(super) numbers: [OneNumber; 2],
+    /// Whether the last one belongs to it.
+    pub(super) with_end: bool,
+    /// Whether Bevy stops when it goes down or leaves 0 to 1.
+    pub(super) is_share: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -196,9 +246,17 @@ pub(super) fn content(
     }
 }
 
-/// The place is what a person looks for first.
+/// What a person looks for first. The angle of a camera stands in its lens.
 fn place_first(parts: &mut [Part]) {
-    parts.sort_by_key(|part| part.kind != "bevy_transform::components::transform::Transform");
+    const FIRST: [&str; 3] = [
+        "bevy_transform::components::transform::Transform",
+        "bevy_camera::projection::Projection",
+        "bevy_camera::camera::Camera",
+    ];
+    parts.sort_by_key(|part| {
+        let at = FIRST.iter().position(|kind| part.kind == *kind);
+        at.unwrap_or(FIRST.len())
+    });
 }
 
 /// Whether a part is one of Bevy that only some games have, so the name is no mistake.
@@ -289,11 +347,14 @@ fn parts_of_file(thing: &ThingContent) -> Vec<Part> {
         let row = Row {
             part: kind.clone(),
             way: String::new(),
+            known: String::new(),
             label: String::new(),
             unit: None,
             help: None,
             depth: 0,
             file: None,
+            optional: None,
+            start: None,
             field: Field::Locked {
                 shown: Shown::Words(text),
                 why: Why::NoEngine,
@@ -322,8 +383,9 @@ fn part(now: &PartNow, thing: &ThingContent, types: &Types) -> Part {
     };
     let start = info.and_then(|info| info.start.as_ref());
     rows.add(
-        Place {
+        &Place {
             way: String::new(),
+            known: String::new(),
             label: String::new(),
             depth: 0,
         },
@@ -357,19 +419,36 @@ fn in_order(all: Vec<Row>, name: Option<&PartName>) -> (Vec<Row>, Vec<Row>) {
     };
     let mut first: Vec<(usize, Row)> = Vec::new();
     let (mut more, mut around) = (Vec::new(), None::<(String, usize, usize)>);
+    let mut has_seldom = false;
+    // The values of a part that is a choice stand below it.
+    let least = usize::from(all.first().is_some_and(Row::is_kind));
     for mut row in all {
-        if let Some((at, known)) = name.value(&row.way) {
-            around = Some((format!("{}.", row.way), at, row.depth));
+        if let Field::Range(ends) = &mut row.field {
+            ends.is_share = name.is_share(&row.known);
+        }
+        if let Some(known) = name.below(&row.known) {
             known.name.clone_into(&mut row.label);
             row.unit = known.unit.map(ToOwned::to_owned);
-            row.depth = 0;
+        }
+        if row.is_kind() {
+            first.push((0, row));
+        } else if let Some((at, known)) = name.value(&row.known) {
+            around = Some((format!("{}.", row.known), at, row.depth));
+            known.name.clone_into(&mut row.label);
+            row.unit = known.unit.map(ToOwned::to_owned);
+            row.depth = least;
             first.push((at, row));
         } else if let Some((way, at, depth)) = &around
-            && row.way.starts_with(way)
+            && row.known.starts_with(way)
         {
-            row.depth = row.depth.saturating_sub(*depth);
+            row.depth = row.depth.saturating_sub(*depth).saturating_add(least);
             first.push((*at, row));
         } else {
+            if let Some((ours, says)) = name.seldom(&row.known) {
+                ours.clone_into(&mut row.label);
+                row.help = Some(says.to_owned());
+                has_seldom = true;
+            }
             more.push(row);
         }
     }
@@ -377,176 +456,16 @@ fn in_order(all: Vec<Row>, name: Option<&PartName>) -> (Vec<Row>, Vec<Row>) {
     let ways: Vec<String> = more.iter().map(|row| row.way.clone()).collect();
     more.retain(|row| {
         let inside = format!("{}.", row.way);
-        row.field != Field::Heading || ways.iter().any(|way| way.starts_with(&inside))
+        row.field != Field::Heading
+            || row.optional.is_some()
+            || ways.iter().any(|way| way.starts_with(&inside))
     });
     first.sort_by_key(|(at, _)| *at);
-    let first: Vec<Row> = first.into_iter().map(|(_, row)| row).collect();
-    if first.is_empty() {
-        return (more, first);
+    let mut first: Vec<Row> = first.into_iter().map(|(_, row)| row).collect();
+    if first.iter().all(Row::is_kind) && !has_seldom {
+        first.append(&mut more);
     }
     (first, more)
-}
-
-/// Where a value stands.
-struct Place {
-    way: String,
-    label: String,
-    depth: usize,
-}
-
-/// What is known about a value.
-struct What<'t> {
-    kind: &'t str,
-    limits: &'t ValueLimits,
-    help: Option<&'t SceneText>,
-}
-
-/// Makes the rows of one part.
-struct Rows<'t> {
-    part: &'t str,
-    types: &'t Types,
-    /// The values of the part in the file.
-    written: Option<&'t Fields<'t>>,
-    is_by_game: bool,
-    all: Vec<Row>,
-}
-
-impl Rows<'_> {
-    fn add(&mut self, place: Place, what: &What<'_>, now: &ValueNow, start: Option<&ValueNow>) {
-        let kind = self.types.get(what.kind).map(|info| &info.kind);
-        if let (Some(ValueKind::Fields { fields }), ValueNow::Fields(values)) = (kind, now)
-            && place.depth < DEEPEST
-            && what.kind != TURN
-            && beside_each_other(fields, values, self.types).is_none()
-        {
-            self.add_inside(&place, what, (fields, values), start);
-            return;
-        }
-        let mut field = self.field(what, now);
-        if self.is_by_game && !matches!(field, Field::Locked { .. }) {
-            field = locked(now, Why::ByGame);
-        }
-        let is_changed = start.is_some_and(|start| start != now)
-            && self
-                .written
-                .is_some_and(|fields| is_written(fields, &place.way));
-        self.all.push(Row {
-            part: self.part.to_owned(),
-            way: place.way,
-            label: place.label,
-            unit: None,
-            help: what.help.map(raw),
-            depth: place.depth,
-            file: None,
-            field,
-            is_changed,
-        });
-    }
-
-    fn add_inside(
-        &mut self,
-        place: &Place,
-        what: &What<'_>,
-        (fields, values): (&[FieldInfo], &[ValueNow]),
-        start: Option<&ValueNow>,
-    ) {
-        let starts = match start {
-            Some(ValueNow::Fields(starts)) => &starts[..],
-            _ => &[],
-        };
-        let is_wrapper = matches!(fields, [only] if only.name.is_none());
-        let has_heading = !place.label.is_empty() && !is_wrapper && !fields.is_empty();
-        if has_heading {
-            self.all.push(Row {
-                part: self.part.to_owned(),
-                way: place.way.clone(),
-                label: place.label.clone(),
-                unit: None,
-                help: what.help.map(raw),
-                depth: place.depth,
-                file: None,
-                field: Field::Heading,
-                is_changed: false,
-            });
-        }
-        for (at, (field, value)) in fields.iter().zip(values).enumerate() {
-            let step = field
-                .name
-                .as_ref()
-                .map_or_else(|| at.to_string(), |name| name.as_str().to_owned());
-            let label = match &field.name {
-                Some(name) => names::in_words(name.as_str()),
-                None if is_wrapper => place.label.clone(),
-                None => at.saturating_add(1).to_string(),
-            };
-            let way = if place.way.is_empty() {
-                step
-            } else {
-                format!("{}.{step}", place.way)
-            };
-            let inside = Place {
-                way,
-                label,
-                depth: place.depth.saturating_add(usize::from(has_heading)),
-            };
-            let of = What {
-                kind: field.of.as_str(),
-                limits: &field.limits,
-                help: field.help.as_ref().or(what.help.filter(|_| is_wrapper)),
-            };
-            self.add(inside, &of, value, starts.get(at));
-        }
-    }
-
-    fn field(&self, what: &What<'_>, now: &ValueNow) -> Field {
-        let Some(info) = self.types.get(what.kind) else {
-            return locked(now, Why::NoField);
-        };
-        if what.kind == COLOUR {
-            return colour(now).map_or_else(|| locked(now, Why::Colour), Field::Colour);
-        }
-        // Without a file, the loader of scenes gives a sky the air of the earth.
-        if what.kind == AIR && matches!(now, ValueNow::One(text) if text.as_str() == "\"\"") {
-            return Field::Locked {
-                shown: Shown::Words(SharedString::from(Text::new("inspector.air_of_earth")).into()),
-                why: Why::Air,
-            };
-        }
-        let known = match (&info.kind, now) {
-            (ValueKind::YesNo, ValueNow::One(text)) => match text.as_str() {
-                "true" => Some(Field::Switch(true)),
-                "false" => Some(Field::Switch(false)),
-                _ => None,
-            },
-            (ValueKind::Whole(_) | ValueKind::Fraction, ValueNow::One(text)) => {
-                Some(Field::Number(one_number(what, &info.kind, text)))
-            }
-            (ValueKind::Text, ValueNow::One(text)) => {
-                texts::text_for_person(text.as_str()).map(Field::Text)
-            }
-            (ValueKind::Fields { .. }, ValueNow::Fields(values)) if what.kind == TURN => {
-                turn(values).map(Field::Turn)
-            }
-            (ValueKind::Fields { fields }, ValueNow::Fields(values)) => {
-                beside_each_other(fields, values, self.types).map(Field::Numbers)
-            }
-            (ValueKind::Choices { choices }, ValueNow::Choice { name, .. })
-                if !choices.is_empty() && choices.iter().all(|choice| choice.fields.is_empty()) =>
-            {
-                let all = choices.iter().map(|choice| choice.name.as_str().to_owned());
-                Some(Field::Choice {
-                    kind: what.kind.to_owned(),
-                    choices: all.collect(),
-                    now: name.as_str().to_owned(),
-                })
-            }
-            _ => None,
-        };
-        known.unwrap_or_else(|| {
-            let is_list = matches!(info.kind, ValueKind::List { .. } | ValueKind::Pairs { .. });
-            locked(now, if is_list { Why::List } else { Why::NoField })
-        })
-    }
 }
 
 fn one_number(what: &What<'_>, kind: &ValueKind, text: &SceneText) -> OneNumber {

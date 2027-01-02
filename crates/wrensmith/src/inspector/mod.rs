@@ -7,6 +7,7 @@
 //! - `texts`: values as a file has them, and as a person reads and types them
 //! - `reading`: finds the thing, and asks the desk and the engine about it
 //! - `editing`: the fields that a person can change, and their edits
+//! - `fields`: the state of each field
 //! - `dragged`: how far a number goes while a person drags it
 //! - `live`: a value that changes while the pointer moves
 //! - `typed`: what stands in a field and is in no scene yet
@@ -18,8 +19,10 @@ mod colour_field;
 mod content;
 mod dragged;
 mod editing;
+mod fields;
 mod first;
 mod live;
+mod number_field;
 mod reading;
 #[cfg(test)]
 mod sample;

@@ -44,7 +44,7 @@ use wrensmith_project::{ProjectRoot, readable};
 
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
-use crate::project::{Found, Project};
+use crate::project::{Found, Project, leave_the_old_place};
 use crate::window::chooser;
 use crate::{MainWindow, home, projects, tasks, tools};
 use look::{Asked, Looked};
@@ -632,6 +632,10 @@ impl Opening {
             found.game.name.raw().clone(),
             found.game.title.raw().clone(),
         );
+        if let Some(agreed) = &found.agreed {
+            let into = into.as_ref().and_then(WeakEntity::upgrade);
+            leave_the_old_place(&agreed.project, into.as_ref(), cx);
+        }
         match into {
             Some(project) => {
                 // Fails when the window closed while the person read the question.

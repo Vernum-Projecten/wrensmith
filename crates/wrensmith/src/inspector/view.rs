@@ -9,26 +9,27 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::accordion::Accordion;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{
-    Escape, IndentInline, Input, NumberInput, OutdentInline, Redo, Textarea, Undo,
+    Escape, IndentInline, Input, OutdentInline, Redo, Textarea, Undo,
 };
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::select::Select;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, ThemeStyled, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    Window, div, px, rems,
+    AnyElement, App, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
+    Pixels, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, rems,
 };
 use wrensmith_project::Foreign;
 
 use super::colour_field::colour_field;
 use super::content::{Field, MATERIAL, Note, Part, Row, Shown as Words, Why};
 use super::editing::{Editor, Key};
+use super::fields::Choice;
 use super::live::with_drag;
+use super::number_field::Beside;
 use super::typed::Way;
 use super::{CONTEXT, Inspector, Shown, Shows, texts};
 use crate::language::Text;
@@ -47,16 +48,16 @@ const NAMES: f32 = 5.75;
 const FIELD: f32 = 9.;
 
 /// The least room for one of several numbers beside each other.
-const NUMBER: f32 = 4.;
-
-/// So many signs have room in one of several numbers, also in a narrower inspector. A tip shows all of a longer one.
-const FITS: usize = 5;
+pub(super) const NUMBER: f32 = 4.;
 
 /// The room between parts of a line.
 const GAP: f32 = 0.25;
 
 /// The room for the button that brings a value back. It is always there, so nothing moves when the button comes.
 const BACK: f32 = 1.5;
+
+/// The width of a list with long lines, which is wider than its field.
+const LIST: f32 = 20.;
 
 /// How far a value stands behind the one that it is in.
 const STEP: f32 = 0.75;
@@ -379,7 +380,7 @@ impl Inspector {
         } else {
             row.part.as_str()
         };
-        let id = ElementId::from(SharedString::from(format!("value-{}{of}", row.way)));
+        let id = ElementId::from(SharedString::from(format!("value-{}{of}", row.whole_way())));
         // A part that is one value itself has no name of its own for that.
         let name = if row.label.is_empty() {
             foreign(&part.title)
@@ -409,9 +410,14 @@ impl Inspector {
             _ => label.into_any_element(),
         };
         let inside = f32::from(u8::try_from(row.depth).unwrap_or(u8::MAX)) * STEP;
-        let line = div().id(id).test_support().w_full().ps(rems(inside), cx);
-        if row.field == Field::Heading {
-            return line.child(label).into_any_element();
+        // Only the name moves in, so that all fields begin at the same line.
+        let line = div().id(id).test_support().w_full();
+        let switch = row
+            .optional
+            .as_ref()
+            .map(|it| Self::switch_of(&key, &name, it.begins.is_none(), cx));
+        if row.field == Field::Heading && switch.is_none() {
+            return line.ps(rems(inside), cx).child(label).into_any_element();
         }
         let field = self.field(&key, row, &name, window, cx);
         // Three numbers need the whole line in a narrow panel.
@@ -422,7 +428,8 @@ impl Inspector {
         };
         // A part that is one value itself needs no name beside it.
         let has_name = !row.label.is_empty();
-        let back = (!matches!(row.field, Field::Locked { .. })).then(|| {
+        let is_locked = matches!(row.field, Field::Locked { .. }) && switch.is_none();
+        let back = (!is_locked).then(|| {
             div()
                 .size(rems(BACK))
                 .flex_shrink_0()
@@ -447,6 +454,7 @@ impl Inspector {
                     h_flex()
                         .flex_row_dir(cx)
                         .w(rems(NAMES))
+                        .ps(rems(inside), cx)
                         .flex_shrink_0()
                         .child(label)
                         .children(beside_name)
@@ -460,6 +468,7 @@ impl Inspector {
                         .flex_basis(rems(least))
                         .gap_1()
                         .child(div().flex_1().min_w_0().child(field))
+                        .children(switch)
                         .children(behind),
                 ),
         )
@@ -482,6 +491,9 @@ impl Inspector {
     ) -> AnyElement {
         match &row.field {
             Field::Heading => div().into_any_element(),
+            Field::NotSet => {
+                muted("not-set", Text::new("inspector.not_set"), cx).into_any_element()
+            }
             Field::Locked { shown, why } => locked(shown, *why, cx),
             Field::Switch(is_on) => {
                 let key = key.clone();
@@ -499,12 +511,22 @@ impl Inspector {
                     .into_any_element()
             }
             Field::Number(_) => {
-                self.number(key, name.clone(), None, row.unit.as_deref(), (window, cx))
+                let beside = Beside {
+                    letter: None,
+                    unit: row.unit.as_deref(),
+                    is_narrow: false,
+                };
+                self.number(key, name.clone(), beside, window, cx)
             }
             Field::Numbers(all) => {
                 let unit = row.unit.as_deref();
                 let all = all.iter().map(|(name, _)| texts::letter_of(name, unit));
                 self.numbers(key, row, name, all, (window, cx))
+            }
+            Field::Range(..) => {
+                let all = [Text::new("inspector.from"), Text::new("inspector.to")];
+                let all = all.map(|word| SharedString::from(word).to_string());
+                self.numbers(key, row, name, all.into_iter(), (window, cx))
             }
             Field::Turn(_) => {
                 let all = ["X", "Y", "Z"].map(ToOwned::to_owned).into_iter();
@@ -518,10 +540,13 @@ impl Inspector {
                             .h(rems(3.5))
                             .aria_label(name.clone()),
                     ),
-                    Some(Editor::Choice { select, .. }) => Select::new(select)
+                    Some(Editor::Choice { select, all, .. }) => Select::new(select)
                         .id("choice")
                         .small()
                         .bg_field(cx)
+                        .when(all.iter().any(Choice::says_more), |select| {
+                            select.menu_width(rems(LIST))
+                        })
                         .accessibility_label(name.clone())
                         .into_any_element(),
                     Some(Editor::Colour { picker, .. }) => {
@@ -536,113 +561,21 @@ impl Inspector {
         }
     }
 
-    /// Puts numbers beside each other, or below when there is no room.
-    fn numbers(
-        &self,
+    /// The switch beside a value that can be missing.
+    fn switch_of(
         key: &Key,
-        row: &Row,
         name: &SharedString,
-        letters: impl Iterator<Item = String>,
-        (window, cx): (&Window, &Context<Self>),
-    ) -> AnyElement {
-        let fields = letters.enumerate().map(|(at, letter)| {
-            let key = Key { at, ..key.clone() };
-            let spoken = match letter.as_str() {
-                "R" => Text::new("inspector.red").into(),
-                "G" => Text::new("inspector.green").into(),
-                "B" => Text::new("inspector.blue").into(),
-                _ => SharedString::from(letter.clone()),
-            };
-            let name = SharedString::from(format!("{name} {spoken}"));
-            // Only an angle says its unit, because three units beside each other take the room of the numbers.
-            let unit = row.unit.as_deref().filter(|unit| *unit == "deg");
-            div().flex_1().min_w(rems(NUMBER)).child(self.number(
-                &key,
-                name,
-                Some(letter),
-                unit,
-                (window, cx),
-            ))
-        });
-        h_flex()
-            .flex_row_dir(cx)
-            .flex_wrap()
-            .w_full()
-            .gap_1()
-            .children(fields)
-            .into_any_element()
-    }
-
-    fn number(
-        &self,
-        key: &Key,
-        name: SharedString,
-        letter: Option<String>,
-        unit: Option<&str>,
-        (window, cx): (&Window, &Context<Self>),
-    ) -> AnyElement {
-        let Some(Editor::Line { input, .. }) = self.editors.get(key) else {
-            return div().into_any_element();
-        };
-        let colour = match letter.as_deref() {
-            Some("X" | "R") => cx.theme().red,
-            Some("Y" | "G") => cx.theme().green,
-            Some("Z" | "B") => cx.theme().blue,
-            _ => cx.theme().muted_foreground,
-        };
-        let has_letter = letter.is_some();
-        let letter = letter.map(|letter| {
-            let letter = div()
-                .id("letter")
-                .pe(rems(0.125), cx)
-                .text_color(colour)
-                .child(letter);
-            with_drag(key, letter, cx)
-        });
-        let sign = unit.map(|unit| texts::sign_of(unit).to_owned());
-        let sign = sign.filter(|_| !has_letter);
-        let field = NumberInput::new(input)
-            .small()
-            .font_family(cx.theme().mono_font_family.clone())
-            .stepper(false)
-            .accessibility_label(name)
-            .when_some(letter, NumberInput::prefix)
-            .when_some(sign, |field, sign| {
-                field.suffix(div().text_color(cx.theme().muted_foreground).child(sign))
-            });
-        let id = ElementId::from(("number", key.at));
-        if !has_letter {
-            let field = field.bg_field(cx);
-            return with_escape(key, div().id(id).w_full().child(field), cx);
-        }
-        // The same frame as around every other field. `Input` of GPUI Kit 1.2.0 keeps eight pixels free at each side,
-        // and three numbers in a line need most of them.
-        let has_focus = input.focus_handle(cx).is_focused(window);
-        let theme = cx.theme();
-        let edge = if has_focus { theme.ring } else { theme.input };
-        let field = div()
-            .id(id)
-            .w_full()
-            .h_6()
-            .rounded(theme.radius)
-            .border_1()
-            .border_color(edge)
-            .bg_field(cx)
-            .child(
-                // Without this, a click at the edge goes to the number beside it.
-                div().size_full().overflow_hidden().child(
-                    div()
-                        .h_full()
-                        .mx(-side())
-                        .child(field.appearance(false).h_full()),
-                ),
-            )
-            .when(has_focus, |field| field.focus_ring_style(window, cx));
-        let whole = input.read(cx).value();
-        let field = field.when(whole.chars().count() > FITS, |field| {
-            field.tooltip(move |window, cx| tip(whole.clone()).build(window, cx))
-        });
-        with_escape(key, field, cx)
+        is_on: bool,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let key = key.clone();
+        let turn = cx.listener(move |this, _: &bool, window, cx| this.switch(&key, window, cx));
+        div().id("is-set").test_support().flex_shrink_0().child(
+            Switch::new("switch")
+                .checked(is_on)
+                .accessibility_label(Text::new("inspector.is_set").with(&[("name", name)]))
+                .on_change(move |is_on, window, cx| turn(is_on, window, cx)),
+        )
     }
 
     /// Says why the last change of a field did not work.
@@ -659,15 +592,6 @@ impl Inspector {
                 .child(LiveRegion::new("words", refused.words.clone()).w_full())
         })
     }
-}
-
-/// How much of the room at the sides of a field a letter and its number take.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "that room has the same pixels at each size of the text"
-)]
-fn side() -> Pixels {
-    px(7.)
 }
 
 /// The button that brings the value back with which the part starts.
@@ -701,7 +625,7 @@ fn left_with_tab(field: impl IntoElement) -> AnyElement {
 }
 
 /// Lets Escape bring the value back that was there before somebody typed.
-fn with_escape(key: &Key, field: Stateful<Div>, cx: &Context<Inspector>) -> AnyElement {
+pub(super) fn with_escape(key: &Key, field: Stateful<Div>, cx: &Context<Inspector>) -> AnyElement {
     let key = key.clone();
     field
         .test_support()

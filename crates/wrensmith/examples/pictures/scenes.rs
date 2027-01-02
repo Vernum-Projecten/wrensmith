@@ -13,10 +13,11 @@ use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{App, MouseButton, Pixels, Point, Role, Window, point, px};
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
-use wrensmith_scene::file::{Recovery, SceneName};
+use wrensmith_scene::file::{InProject, Recovery, SceneName};
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
 use super::desk::{self, Desk};
+use super::folders;
 use super::projects::{Made, Scene, new_desk};
 use super::sample;
 use super::stand_in::{StandIn, ready};
@@ -125,7 +126,7 @@ pub(super) fn wait_for_the_picture(scene: &mut Scene) -> Made {
 }
 
 pub(crate) fn draw_all(to: &Path) -> Made {
-    folders(to)?;
+    folders::folders(to)?;
     let (desk, folder) = game("wrensmith_engine", &[])?;
     let mut scene = open(desk, &folder)?;
     scene.wait_for("no-scenes")?;
@@ -244,8 +245,122 @@ pub(crate) fn work(to: &Path) -> Made {
     unsaved(to)
 }
 
+/// Making, renaming and deleting scenes.
+pub(crate) fn files(to: &Path) -> Made {
+    const STARTS: &str =
+        "#[cfg(any())]\nfn first() { queue_spawn_scene(bsn! { :\"island.bsn\" }); }\n";
+    const ALL: &str = if cfg!(target_os = "macos") {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    };
+    let scenes = [
+        ("island.bsn", HUT),
+        ("burrow.bsn", HUT),
+        ("first_winter.bsn", HUT),
+        ("levels/village.bsn", ":\"island.bsn\" #One"),
+        ("levels/caves.bsn", ":\"island.bsn\" #Two"),
+    ];
+    let (desk, folder) = game("wrensmith_engine", &scenes)?;
+    let trash = desk.path("trash");
+    desk::write(&folder.join("src/lib.rs"), STARTS)?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "burrow.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    let window = scene.window().ok_or("no window")?;
+    scene.run("scene::Add", None)?;
+    scene.wait_for("add")?;
+    super::frame::type_keys(&mut scene.cx, window, "enter");
+    scene.wait("the edit", &|window| {
+        window.try_find("bar-undo").is_some() && window.try_find("add").is_none()
+    })?;
+    let list = serde_json::json!({ "panel": "scenes" });
+    scene.run("panel::Toggle", Some(list))?;
+    scene.draw("scenes-list", to)?;
+    scene.draw_strong("scenes-list", to)?;
+    choose(&mut scene, "first_winter.bsn", MouseButton::Right)?;
+    scene.draw("scenes-menu", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "down down enter");
+    scene.wait_for("rename")?;
+    scene.draw("scenes-name", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "i s l a n d");
+    scene.wait_for("rename-problem")?;
+    scene.draw("scenes-name-taken", to)?;
+    scene.draw_strong("scenes-name-taken", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "escape");
+    scene.settle()?;
+
+    choose(
+        &mut scene,
+        "island.bsn, The game starts here",
+        MouseButton::Right,
+    )?;
+    super::frame::type_keys(&mut scene.cx, window, "down down enter");
+    scene.wait_for("rename")?;
+    super::frame::type_keys(&mut scene.cx, window, ALL);
+    super::frame::type_keys(&mut scene.cx, window, "b e a c h enter");
+    scene.wait_for("rename-question")?;
+    scene.draw("scenes-rename", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "escape");
+    scene.settle()?;
+    scene.run("scene::Delete", None)?;
+    scene.wait("the question", &|window| window.try_find("ok").is_some())?;
+    scene.draw("scenes-delete", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "escape");
+    scene.settle()?;
+
+    choose(&mut scene, "burrow.bsn, Not saved yet", MouseButton::Right)?;
+    super::frame::type_keys(&mut scene.cx, window, "down down down down enter");
+    scene.wait_for("unsaved-question")?;
+    scene.draw("scenes-delete-unsaved", to)?;
+    // The first press behind a menu is for the window alone.
+    scene.click("save-and-close")?;
+    scene.click("save-and-close")?;
+    scene.wait("the end of the question", &|window| {
+        window.try_find("unsaved-question").is_none()
+    })?;
+    scene.wait("no tab", &|window| window.try_find("view").is_none())?;
+    scene.settle()?;
+    scene.draw("scenes-no-trash", to)?;
+    fs::create_dir_all(&trash)?;
+    choose(&mut scene, "burrow.bsn", MouseButton::Right)?;
+    super::frame::type_keys(&mut scene.cx, window, "down down down down enter");
+    scene.wait("the file in the trash", &|_| {
+        trash.join("burrow.bsn").exists()
+    })?;
+    scene.settle()?;
+    scene.draw("scenes-deleted", to)?;
+    desk::write(&trash.join("no-answer"), "")?;
+    choose(&mut scene, "first_winter.bsn", MouseButton::Right)?;
+    super::frame::type_keys(&mut scene.cx, window, "down down down down enter");
+    scene.wait("the file out of its place", &|_| {
+        trash.join("first_winter.bsn").exists()
+    })?;
+    scene.settle()?;
+    scene.draw("scenes-away", to)?;
+    scene.click("new-scene")?;
+    scene.wait_for("scene-form")?;
+    scene.draw("scenes-new", to)?;
+    scene.draw_strong("scenes-new", to)?;
+    drop(scene);
+    let (desk, folder) = game("wrensmith_engine", &[])?;
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("no-scenes")?;
+    scene.draw("scenes-none", to)
+}
+
+/// Clicks on a row of the list of scenes.
+fn choose(scene: &mut Scene, row: &str, button: MouseButton) -> Made {
+    let row = place(scene, row)?;
+    pointer(scene, |window, cx| {
+        window.pointer_down(row, button, cx);
+        window.pointer_up(row, button, cx);
+    })
+}
+
 /// Leaves an edit of a scene that no file has, as a crash leaves it.
-fn keep_work(desk: &Desk, folder: &Path, scene: &str) -> Made {
+pub(super) fn keep_work(desk: &Desk, folder: &Path, scene: &str) -> Made {
     let mut open = OpenScene::from_file(HUT)?;
     let things = open.document().all_things();
     open.run(&Command::new(
@@ -254,7 +369,11 @@ fn keep_work(desk: &Desk, folder: &Path, scene: &str) -> Made {
     ))?;
     let game = ProjectRoot::open(folder)?;
     let file = game.resolve(format!("assets/{scene}"))?;
-    let name = SceneName::new(file.absolute().display().to_string(), identity(&game));
+    let own = identity(&game).map(|project| InProject {
+        project,
+        path: format!("assets/{scene}"),
+    });
+    let name = SceneName::new(file.absolute().display().to_string(), own);
     Recovery::of(&open, &name).save(&Recovery::folder(&desk.folders()?))?;
     Ok(())
 }
@@ -301,7 +420,20 @@ pub(crate) fn coming(to: &Path) -> Made {
     scene.wait("the reason", &|window| {
         window.try_find(("no-value", 0_usize)).is_some()
     })?;
-    scene.draw("unsaved-did-not-work", to)
+    scene.draw("unsaved-did-not-work", to)?;
+    all_saved(to)
+}
+
+/// The 3D view does not say what a click was for, and then nothing turns out to be unsaved.
+fn all_saved(to: &Path) -> Made {
+    let (desk, folder) = game("wrensmith_stand_in", &[("island-numb.bsn", HUT)])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island-numb.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.click("view")?;
+    scene.run("wrensmith::CloseProject", None)?;
+    scene.wait_for("go-on")?;
+    scene.draw("unsaved-all-saved", to)
 }
 
 /// The same question when nothing is unsaved.
@@ -318,7 +450,7 @@ fn only_the_game(to: &Path) -> Made {
 }
 
 /// The question before a project, the app and a restart take unsaved work with them.
-fn unsaved(to: &Path) -> Made {
+pub(crate) fn unsaved(to: &Path) -> Made {
     const SCENES: [&str; 2] = ["creatures/herd.bsn", "island.bsn"];
     let texts = SCENES.map(|name| (name, HUT));
     let (mut desk, folder) = game("wrensmith_stand_in", &texts)?;
@@ -354,6 +486,7 @@ fn unsaved(to: &Path) -> Made {
         })?;
         scene.settle()?;
         scene.draw("unsaved-failed", to)?;
+        scene.draw_strong("unsaved-failed", to)?;
         fs::set_permissions(&closed, usual)?;
     }
     scene.click("stay")?;
@@ -515,10 +648,13 @@ fn group(scene: &mut Scene, to: &Path) -> Made {
 /// Returns the middle of a row.
 pub(super) fn place(scene: &mut Scene, row: &str) -> Result<Point<Pixels>, Box<dyn Error>> {
     let place = |window: &Window| {
-        let rows = window.find_all_by_role(Role::TreeItem);
+        let mut trees = window.find_all_by_role(Role::TreeItem);
         // A hidden or a locked one says so behind its name.
         let is_it = |label: &str| label.split(", ").next() == Some(row);
-        let row = rows.iter().find(|it| it.label().is_some_and(is_it));
+        trees.retain(|it| it.label().is_some_and(is_it));
+        let mut rows = window.find_all_by_role(Role::ListItem);
+        rows.retain(|it| it.label() == Some(row));
+        let row = trees.iter().chain(&rows).next();
         row.map(|row| row.bounds().center())
     };
     scene.wait(row, &|window| place(window).is_some())?;
@@ -603,7 +739,11 @@ pub(crate) fn gone(to: &Path) -> Made {
     ))?;
     let game = ProjectRoot::open(&folder)?;
     let file = game.resolve("assets/creatures/herd.bsn")?;
-    let name = SceneName::new(file.absolute().display().to_string(), identity(&game));
+    let own = identity(&game).map(|project| InProject {
+        project,
+        path: "assets/creatures/herd.bsn".to_owned(),
+    });
+    let name = SceneName::new(file.absolute().display().to_string(), own);
     Recovery::of(&herd, &name).save(&Recovery::folder(&desk.folders()?))?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "island.bsn")?;
@@ -648,88 +788,6 @@ pub(crate) fn circle(to: &Path) -> Made {
         scene.draw(name, to)?;
     }
     Ok(())
-}
-
-/// A project whose folder goes, and then another one in its place.
-fn folders(to: &Path) -> Made {
-    let (desk, folder) = game(
-        "wrensmith_stand_in",
-        &[("island.bsn", HUT), ("herd.bsn", HUT)],
-    )?;
-    let other = game("wrensmith_stand_in", &[])?;
-    let mut scene = open(desk, &folder)?;
-    scene.wait_for("run-game")?;
-    show(&mut scene, "island.bsn")?;
-    wait_for_the_picture(&mut scene)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let usual = fs::metadata(&folder)?.permissions();
-        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000))?;
-        show(&mut scene, "herd.bsn")?;
-        scene.wait_for("decide")?;
-        scene.draw("folder-closed", to)?;
-        fs::set_permissions(&folder, usual)?;
-        wait_for_the_picture(&mut scene)?;
-        show(&mut scene, "island.bsn")?;
-        wait_for_the_picture(&mut scene)?;
-    }
-    fs::rename(&folder, folder.with_file_name("moved"))?;
-    show(&mut scene, "herd.bsn")?;
-    scene.wait_for("scene-card")?;
-    scene.wait("the words", &|window| {
-        window.try_find("project-state").is_some()
-    })?;
-    scene.draw("folder-away", to)?;
-    fs::rename(&other.1, &folder)?;
-    scene.wait_for("look-at-folder")?;
-    scene.draw("folder-replaced", to)?;
-    let window = scene.window().ok_or("no window")?;
-    scene
-        .cx
-        .update_window(window, |_, window, cx| window.press("escape", cx))?;
-    scene.run("panel::Open", Some(serde_json::json!({ "tab": "game" })))?;
-    scene.draw("folder-not-trusted", to)
-}
-
-/// A project on a stick that says too little about itself. Only macOS makes one without an administrator.
-#[cfg(target_os = "macos")]
-pub(crate) fn disks(to: &Path) -> Made {
-    use wrensmith_test_disks::{Disk, Kind};
-
-    let (desk, usual) = game("wrensmith_stand_in", &[])?;
-    let stick = Disk::make(
-        Kind::ExFat,
-        40,
-        &desk.path("stick.dmg"),
-        &desk.path("stick"),
-    )?;
-    let folder = stick.at.join("evolution");
-    for file in [
-        "Cargo.toml",
-        "src/main.rs",
-        "bevy/Cargo.toml",
-        "bevy/src/lib.rs",
-    ] {
-        desk::write(&folder.join(file), &fs::read_to_string(usual.join(file))?)?;
-    }
-    let mut scene = Scene::open(desk)?;
-    scene.open_folder(&folder)?;
-    scene.wait_for("lasts")?;
-    scene.draw("trust-until-the-disk-goes", to)?;
-    scene.click("trust")?;
-    scene.wait_for("run-game")?;
-    stick.take_away()?;
-    // The build looks at the folder first.
-    scene.click("run-game")?;
-    scene.wait_for("build-again")?;
-    scene.draw("disk-away", to)?;
-    stick.connect()?;
-    scene.wait_for("look-at-folder")?;
-    scene.draw("disk-was-away", to)?;
-    scene.click("look-at-folder")?;
-    scene.wait_for("because")?;
-    scene.draw("disk-was-away-question", to)
 }
 
 /// What the tab shows until there is a picture.

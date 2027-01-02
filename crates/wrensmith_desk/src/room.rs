@@ -116,12 +116,7 @@ impl Room {
     ) {
         reply.send(if Some(project) == self.project_number() {
             let opened = self.scenes.iter().find(|opened| opened.path == *scene);
-            Ok(opened.and_then(|opened| {
-                Some(SceneCopy {
-                    of: opened.unsaved()?,
-                    text: opened.scene.document().write(),
-                })
-            }))
+            Ok(opened.and_then(Opened::copy))
         } else {
             Err(DeskError::OtherProject)
         });

@@ -1,0 +1,3 @@
+#Camera
+bevy_camera::components::Camera2d
+bevy_transform::components::transform::Transform

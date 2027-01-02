@@ -11,6 +11,7 @@ use gpui_kit::{
 use super::{Question, Stage};
 use crate::language::Text;
 use crate::pieces::{WithTip, button};
+use crate::window::reading;
 
 /// The buttons below the list. Only Cancel works while the scenes are being saved.
 pub(super) struct Buttons {
@@ -40,7 +41,7 @@ impl Render for Buttons {
                 question.update(cx, |question, cx| act(question, window, cx));
             }
         };
-        DialogFooter::new()
+        let footer = DialogFooter::new()
             .flex_row_dir(cx)
             .flex_wrap()
             .children((!goes_on).then(|| {
@@ -68,6 +69,7 @@ impl Render for Buttons {
                     } else {
                         Question::save_all
                     })),
-            )
+            );
+        reading::scrolls_with_keys(div(), &question.scroll).child(footer)
     }
 }

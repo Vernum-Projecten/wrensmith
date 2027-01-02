@@ -4,6 +4,7 @@
 //! The inspector beside the view (SCN-4). The engine that stands in says the same about the thing after each edit,
 //! so the file shows what an edit did.
 
+mod choices;
 mod colours;
 mod dragged;
 mod room;
@@ -62,7 +63,7 @@ fn click_field(field: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
 }
 
 /// Puts another text in a field, and does not leave it.
-fn type_in(field: &str, text: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub(super) fn type_in(field: &str, text: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     click_field(field, window, cx);
     press(window, keys("cmd-a", "ctrl-a"), cx);
     cx.update_window(window, |_, window, cx| window.input(text, cx))
@@ -83,8 +84,14 @@ fn value(field: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Strin
 
 fn save(file: &Path, window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
     act(window, "scene::Save", cx);
-    wait_without(NOT_SAVED, cx);
+    wait_without(&not_saved(file), cx);
     fs::read_to_string(file).unwrap()
+}
+
+/// What the tab of a scene says while its changes are not saved.
+fn not_saved(file: &Path) -> String {
+    let name = file.file_name().unwrap().to_string_lossy();
+    format!("{name}, Not saved yet")
 }
 
 /// Saves what one change did, and holds that one step takes it back.
@@ -96,13 +103,12 @@ fn holds_one_step(
     window: AnyWindowHandle,
     cx: &mut TestAppContext,
 ) {
-    wait_so(part, cx, |cx| {
-        all_words(cx).iter().any(|it| it == NOT_SAVED)
-    });
+    let not_saved = not_saved(file);
+    wait_so(part, cx, |cx| all_words(cx).contains(&not_saved));
     let text = save(file, window, cx);
     assert!(text.contains(part), "{part}: {text}");
     click("bar-undo", cx);
-    wait_words(NOT_SAVED, cx);
+    wait_words(&not_saved, cx);
     assert_eq!(save(file, window, cx), before, "{part}");
 }
 

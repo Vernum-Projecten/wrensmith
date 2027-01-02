@@ -8,7 +8,7 @@ use std::fs;
 use proptest::prelude::*;
 use tempfile::tempdir;
 use wrensmith_project::{Build, Folders, ProjectRoot};
-use wrensmith_scene::file::{Belongs, Look, RecoverError, Recovery, SceneName, look};
+use wrensmith_scene::file::{Belongs, InProject, Look, RecoverError, Recovery, SceneName, look};
 use wrensmith_scene::{Edit, OpenScene, Place};
 
 use crate::{Outcome, named, paste, run, set};
@@ -88,7 +88,13 @@ fn scenes_with_the_same_name_have_their_own_file() -> Outcome {
 #[test]
 fn each_project_at_one_place_has_its_own_data() -> Outcome {
     let folder = tempdir()?;
-    let of = |project: Option<&str>| SceneName::new(FILE, project.map(ToOwned::to_owned));
+    let of = |project: Option<&str>| {
+        let own = project.map(|project| InProject {
+            project: project.to_owned(),
+            path: "a.bsn".to_owned(),
+        });
+        SceneName::new(FILE, own)
+    };
     let (one, two, unknown) = (of(Some("1")), of(Some("2")), of(None));
     Recovery::of(&edited(), &one).save(folder.path())?;
     assert_eq!(Recovery::claim(folder.path(), &one)?, Some(Belongs::Surely));
@@ -115,6 +121,28 @@ fn each_project_at_one_place_has_its_own_data() -> Outcome {
     assert!(Recovery::find(folder.path(), &two)?.is_some());
     assert!(Recovery::find(folder.path(), &unknown)?.is_none());
     assert_eq!(Recovery::claim(folder.path(), &two)?, Some(Belongs::Surely));
+    Ok(())
+}
+
+/// A person moves the folder of a project while it has unsaved edits.
+#[test]
+fn data_goes_along_with_a_project_that_moves() -> Outcome {
+    let folder = tempdir()?;
+    let of = |file: &str, project: &str| {
+        let own = InProject {
+            project: project.to_owned(),
+            path: "assets/a.bsn".to_owned(),
+        };
+        SceneName::new(file, Some(own))
+    };
+    Recovery::of(&edited(), &of("/old/assets/a.bsn", "1")).save(folder.path())?;
+    let moved = of("/new/assets/a.bsn", "1");
+    let found = Recovery::claim(folder.path(), &moved)?;
+    assert_eq!(found, Some(Belongs::Surely));
+    assert!(Recovery::find(folder.path(), &moved)?.is_some());
+    // The next one in the old place gets nothing of it.
+    let next = of("/old/assets/a.bsn", "2");
+    assert_eq!(Recovery::claim(folder.path(), &next)?, None);
     Ok(())
 }
 

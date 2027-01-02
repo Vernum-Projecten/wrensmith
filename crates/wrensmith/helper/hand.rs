@@ -12,8 +12,8 @@ use wrensmith_link::message::{
     Amount, Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event,
     FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaces, HandleTool, HideAndLock, Input,
     InputNumber, Key, NamedThing, PathInProject, Position, ReadSelection, ReadValues, Select,
-    SelectWhat, Selection, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind,
-    ViewChange, ViewSide, ViewState, WhyUnseen,
+    SelectWhat, Selection, Text, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind,
+    ValueNow, ViewChange, ViewSide, ViewState, WhyUnseen,
 };
 
 use crate::sample;
@@ -51,6 +51,8 @@ pub(crate) struct Hand {
     blank: Vec<Reply<ReadValues>>,
     /// Whether somebody asked for values in a scene with "renewed" or "blank" in its name.
     is_read: bool,
+    /// The fence of a garden, when the person gave it one.
+    fence: Option<ValueNow>,
 }
 
 /// The parts of Bevy that the real engine is built without. A test of the engine holds the list against it.
@@ -74,6 +76,20 @@ fn describe(question: DescribeTypes) -> DescribedTypes {
     let mut found = DescribedTypes::default();
     found.types = types.into_values().collect();
     found
+}
+
+/// Waits until the test writes the file `answer` beside this program, and takes it away for the next time.
+fn wait_for_the_test() {
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    let answer = program.with_file_name("answer");
+    for _ in 0..3_000 {
+        if std::fs::remove_file(&answer).is_ok() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// Puts everything to one place in something else.
@@ -168,11 +184,20 @@ impl Hand {
                 self.choose(question, reply, link)?;
             }
             // As the real engine. Without this answer the app shows the whole scene anew after each edit.
-            FromApp::Asked(Asked::ChangeShown(change, reply))
-                if !change.scene.as_str().contains("dim") =>
-            {
+            FromApp::Asked(Asked::ChangeShown(question, reply)) => {
                 // Every edit repairs it.
-                self.says_why(None, link)?;
+                if !question.scene.as_str().contains("dim") {
+                    self.says_why(None, link)?;
+                }
+                let change = question.change.into_bytes();
+                let change = String::from_utf8_lossy(&change);
+                if change.contains("fence") {
+                    let has_one = change.contains("fence: Some(");
+                    self.fence = has_one.then(|| ValueNow::Choice {
+                        name: "Some".into(),
+                        values: vec![ValueNow::One("0.0".into())],
+                    });
+                }
                 reply.give(Done::new());
             }
             FromApp::Asked(Asked::ReadValues(question, reply)) => {
@@ -186,8 +211,6 @@ impl Hand {
             FromApp::Asked(Asked::DescribeTypes(question, reply)) => {
                 reply.give(describe(question));
             }
-            // As the real engine. Without this answer the app shows the whole scene anew after each edit.
-            FromApp::Asked(Asked::ChangeShown(_, reply)) => reply.give(Done::new()),
             FromApp::Asked(Asked::ReadSelection(question, reply)) => {
                 self.say_what_is_selected(&question, reply);
             }
@@ -255,7 +278,15 @@ impl Hand {
         let is_late =
             scene.as_str().contains("renewed") && !std::mem::replace(&mut self.is_read, true);
         if !is_late {
-            reply.give(values_in(&scene));
+            let mut values = values_in(&scene);
+            let garden = values.parts.first_mut();
+            if let (Some(fence), Some(garden)) = (&self.fence, garden)
+                && let ValueNow::Fields(all) = &mut garden.value
+                && let Some(first) = all.first_mut()
+            {
+                first.clone_from(fence);
+            }
+            reply.give(values);
             return Ok(());
         }
         reply.give(ThingValues::default());
@@ -305,7 +336,20 @@ impl Hand {
             }
         ) && let Some(scene) = self.scene.clone()
         {
+            let is_tardy = scene.as_str().contains("tardy");
+            if is_tardy {
+                wait_for_the_test();
+            }
             self.click(scene, link)?;
+            if is_tardy {
+                // What comes behind the answer shows when the app has heard it.
+                link.tell(Event::Problem {
+                    file: None,
+                    scene: None,
+                    text: Text::shortened("The click has its answer."),
+                    reason: None,
+                })?;
+            }
         }
         Ok(())
     }
@@ -471,6 +515,9 @@ impl Hand {
 }
 
 fn values_in(scene: &PathInProject) -> ThingValues {
+    if scene.as_str().contains("garden") {
+        return sample::garden(1).1;
+    }
     let mut values = sample::thing(1).1;
     if scene.as_str().contains("sky") {
         values.parts = sample::sky();

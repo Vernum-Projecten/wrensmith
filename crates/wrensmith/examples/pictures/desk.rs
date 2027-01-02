@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use gpui_kit::{App, Global};
 use jiff::tz::TimeZone;
-use wrensmith::{Disk, NewUpdater, Outside, Writing};
+use wrensmith::{Disk, NewUpdater, Outside, Trash, Writing};
 use wrensmith_build::computer::Places;
 use wrensmith_moment::Wishes;
 use wrensmith_process::{Environment, Setup};
@@ -197,6 +197,17 @@ impl Desk {
                 std::thread::sleep(Duration::from_millis(5));
             }
         });
+        // No check may fill the trash of the person. It fails while the folder is not there, and with `no-answer` in it, it
+        // does not say that it has the file.
+        let folder = self.path("trash");
+        let trash = Trash::that(move |file| {
+            let name = file.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+            fs::rename(file, folder.join(name))?;
+            if folder.join("no-answer").exists() {
+                return Err(io::ErrorKind::Other.into());
+            }
+            Ok(())
+        });
         Outside {
             setup,
             places,
@@ -205,6 +216,7 @@ impl Desk {
             updater: self.updater.clone(),
             writing: Some(self.writing.clone()),
             disk,
+            trash,
         }
     }
 

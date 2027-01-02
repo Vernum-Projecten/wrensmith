@@ -55,6 +55,12 @@ impl ProjectFolder {
         ProjectRoot::open(&self.path)?.trusted(self.mark.clone())
     }
 
+    /// Returns what stays the same when the folder moves on its disk. Nothing on a disk that says too little for that.
+    #[must_use]
+    pub fn identity(&self) -> Option<&str> {
+        self.mark.lasts().then(|| self.mark.as_str())
+    }
+
     /// Returns the folder, to show it.
     #[must_use]
     pub fn path(&self) -> &Path {

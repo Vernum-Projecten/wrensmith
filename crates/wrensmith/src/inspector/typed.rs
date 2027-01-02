@@ -233,6 +233,10 @@ impl Inspector {
         let row = self.row(key)?;
         let letter = match &row.field {
             Field::Numbers(all) => texts::letter_of(&all.get(key.at)?.0, row.unit.as_deref()),
+            Field::Range(..) => {
+                let ends = [Text::new("inspector.from"), Text::new("inspector.to")];
+                SharedString::from(*ends.get(key.at)?).to_string()
+            }
             Field::Turn(_) => ["X", "Y", "Z"].get(key.at)?.to_string(),
             _ => String::new(),
         };

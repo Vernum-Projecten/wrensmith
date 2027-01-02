@@ -51,6 +51,10 @@ struct Names {
     inside_bevy: BTreeSet<String>,
     /// What a computer has to have, by the word in `runs_on`.
     computer: BTreeMap<String, Computer>,
+    /// What a choice begins with when a person chooses it, by its whole name.
+    begins: BTreeMap<String, String>,
+    /// Our name for a choice and sometimes what it does, by its whole name in Bevy.
+    choice: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -96,6 +100,15 @@ pub(crate) struct PartName {
     /// The values that show first: the way to it, our name, and sometimes the unit.
     #[serde(default)]
     first: Vec<Vec<String>>,
+    /// The values that hardly anybody needs: the way to it, our name, and what it does.
+    #[serde(default)]
+    seldom: Vec<[String; 3]>,
+    /// The values below another one that keep their place: the way to it, our name, and sometimes the unit.
+    #[serde(default)]
+    below: Vec<Vec<String>>,
+    /// The ranges that have to go up from 0 to 1.
+    #[serde(default)]
+    shares: Vec<String>,
 }
 
 /// What we say about one value.
@@ -131,6 +144,19 @@ pub(crate) fn wanted(parts: &[&PartName]) -> Vec<Wanted> {
     ];
     let all = all.into_iter().filter(|one| !one.features.is_empty());
     all.collect()
+}
+
+/// Returns what a choice of Bevy begins with, when its smallest values make no sense.
+pub(crate) fn start_of(choice: &str) -> Option<&'static str> {
+    NAMES.begins.get(choice).map(String::as_str)
+}
+
+/// Returns our name for a choice of a type, and what it does.
+pub(crate) fn choice(of: &str, name: &str) -> (String, Option<&'static str>) {
+    match NAMES.choice.get(&format!("{of}::{name}")).map(|it| &it[..]) {
+        Some([ours, says @ ..]) => (ours.clone(), says.first().map(String::as_str)),
+        _ => (in_words(name), None),
+    }
 }
 
 /// Whether a person has nothing to do with a part, or meets it in another place of the window.
@@ -209,16 +235,37 @@ impl PartName {
 
     /// Returns our name for a value and its place in our order.
     pub(crate) fn value(&self, way: &str) -> Option<(usize, ValueName<'_>)> {
-        let all = self.first.iter().enumerate();
-        let found = all.filter_map(|(at, value)| match &value[..] {
+        found(&self.first, way)
+    }
+
+    /// Returns our name for a value that stays below another one.
+    pub(crate) fn below(&self, way: &str) -> Option<ValueName<'_>> {
+        found(&self.below, way).map(|(_, name)| name)
+    }
+
+    /// Whether Bevy stops when this range goes down or leaves 0 to 1.
+    pub(crate) fn is_share(&self, way: &str) -> bool {
+        self.shares.iter().any(|known| known == way)
+    }
+
+    /// Returns our name for a value that hardly anybody needs, and what it does.
+    pub(crate) fn seldom(&self, way: &str) -> Option<(&str, &str)> {
+        let mut all = self.seldom.iter();
+        let [_, name, says] = all.find(|[known, ..]| known == way)?;
+        Some((name, says))
+    }
+}
+
+fn found<'n>(all: &'n [Vec<String>], way: &str) -> Option<(usize, ValueName<'n>)> {
+    all.iter()
+        .enumerate()
+        .find_map(|(at, value)| match &value[..] {
             [known, name, unit @ ..] if known == way => {
                 let unit = unit.first().map(String::as_str);
                 Some((at, ValueName { name, unit }))
             }
             _ => None,
-        });
-        found.take(1).next()
-    }
+        })
 }
 
 /// Makes words of a name in the code, such as `Leg length` of `leg_length`.
@@ -268,6 +315,32 @@ mod tests {
         assert!(rays.is_for_camera() && rays.computer().is_some());
         let picture = part("bevy_light::spot_light::SpotLightTexture").unwrap();
         assert_eq!(picture.to_choose(), ["Picture"]);
+    }
+
+    #[test]
+    fn a_choice_of_bevy_has_our_words() {
+        let fog = "bevy_pbr::fog::FogFalloff";
+        let (name, says) = choice(fog, "Linear");
+        assert!(name == "Evenly" && says.is_some());
+        assert_eq!(
+            choice("village::Gate", "half_open"),
+            ("Half open".into(), None)
+        );
+        let fog = part("bevy_pbr::fog::DistanceFog").unwrap();
+        let start = fog.below("falloff.Linear.start").unwrap();
+        assert_eq!((start.name, start.unit), ("Start", Some("m")));
+    }
+
+    /// The explanations stand below the names, and one list needs rows of one height.
+    #[test]
+    fn all_choices_of_a_type_say_what_they_do_or_none() {
+        let mut all: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
+        for (name, words) in &NAMES.choice {
+            let of = name.rsplit_once("::").unwrap().0;
+            all.entry(of).or_default().insert(words.len());
+        }
+        let mixed: Vec<_> = all.iter().filter(|(_, long)| long.len() > 1).collect();
+        assert!(mixed.is_empty(), "{mixed:?}");
     }
 
     /// The window "Add component" opens without an answer of the 3D view, so the words stand in the list.
