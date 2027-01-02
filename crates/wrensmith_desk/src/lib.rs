@@ -62,6 +62,7 @@
 mod ask;
 mod bell;
 mod closing;
+mod copy;
 mod desk;
 mod disk;
 mod drag;
@@ -77,6 +78,7 @@ mod view;
 
 pub use ask::{Ask, DeskError, Pending};
 pub use closing::{Closing, NotWritten};
+pub use copy::SceneCopy;
 pub use desk::{Desk, News};
 pub use drag::DragView;
 pub use kept::{Kept, kept_scenes};

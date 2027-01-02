@@ -130,9 +130,11 @@ impl Scene {
     pub(crate) fn click(&mut self, id: &'static str) -> Made {
         self.wait_for(id)?;
         let window = self.window().ok_or("no window")?;
-        // A question takes no click before a person can have read it.
-        self.cx
-            .update_window(window, |_, window, cx| window.render_frame(cx))?;
+        // A question takes no click before a person can have read it, and none while its window is behind another one.
+        self.cx.update_window(window, |_, window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+        })?;
         self.cx.run_until_parked();
         self.cx.advance_clock(Duration::from_secs(1));
         self.cx.update_window(window, |_, window, cx| {

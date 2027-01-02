@@ -220,6 +220,7 @@ pub(crate) fn work(to: &Path) -> Made {
     scene.wait_for("add-first")?;
     scene.draw("scene-empty", to)?;
     drop(scene);
+    only_the_game(to)?;
     unsaved(to)
 }
 
@@ -238,9 +239,24 @@ fn keep_work(desk: &Desk, folder: &Path, scene: &str) -> Made {
     Ok(())
 }
 
+/// A game that goes on until somebody stops it.
+const PLAYS: &str = "fn main() { std::thread::sleep(std::time::Duration::from_secs(600)) }\n";
+
+/// The same question when nothing is unsaved.
+fn only_the_game(to: &Path) -> Made {
+    let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", HUT)])?;
+    desk::write(&folder.join("src/main.rs"), PLAYS)?;
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("run-game")?;
+    scene.run("wrensmith::RunGame", None)?;
+    scene.wait_for("bar-stop")?;
+    scene.run("wrensmith::CloseProject", None)?;
+    scene.wait_for("unsaved-question")?;
+    scene.draw("unsaved-game", to)
+}
+
 /// The question before a project, the app and a restart take unsaved work with them.
 fn unsaved(to: &Path) -> Made {
-    const PLAYS: &str = "fn main() { std::thread::sleep(std::time::Duration::from_secs(600)) }\n";
     const SCENES: [&str; 2] = ["creatures/herd.bsn", "island.bsn"];
     let texts = SCENES.map(|name| (name, HUT));
     let (mut desk, folder) = game("wrensmith_stand_in", &texts)?;

@@ -114,6 +114,265 @@ fn a_save_that_fails_closes_nothing_and_says_why(cx: &mut TestAppContext) {
     assert_eq!(huts(&folder), 2);
 }
 
+/// The place of the scene takes nothing now, so the work goes somewhere else. Nothing closes before the person says so.
+#[gpui_kit::test]
+fn work_that_cannot_be_saved_goes_into_a_copy(cx: &mut TestAppContext) {
+    let (desk, folder) = with_work();
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
+    wait_words("Another program changed the file of herd.bsn", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_id("unsaved-question", cx);
+    assert_eq!(
+        look(window, cx, |it| it.find_all("save-copy").len()),
+        Some(0)
+    );
+    click("save-and-close", cx);
+    // The person closes the window of the system again.
+    click("save-copy", cx);
+    wait_so("the window of the system", cx, |cx| {
+        cx.did_prompt_for_new_path()
+    });
+    cx.simulate_new_path_selection(|_| None);
+    wait_words("Another program changed its file.", cx);
+
+    // A file stands where a folder has to be.
+    let copy = desk.path("copy.bsn");
+    write(&copy, "old").unwrap();
+    for (file, says) in [
+        (copy.join("herd.bsn"), "The copy could not be saved."),
+        (copy.clone(), "Everything is safe now."),
+    ] {
+        click("save-copy", cx);
+        wait_so("the window of the system", cx, |cx| {
+            cx.did_prompt_for_new_path()
+        });
+        cx.simulate_new_path_selection(|_| Some(file));
+        wait_words(says, cx);
+    }
+    wait_words("The file in the project is as it was.", cx);
+    assert_eq!(
+        fs::read_to_string(&copy).unwrap().matches("#Hut").count(),
+        2
+    );
+    wait_words("3D view of herd.bsn", cx);
+    click("go-on", cx);
+    wait_without("3D view of herd.bsn", cx);
+    wait_without(NOT_SAVED, cx);
+    assert_eq!(huts(&folder), 0);
+}
+
+/// Another game with one scene.
+fn farm(desk: &Desk, scene: &str) -> PathBuf {
+    let folder = desk.game("farm", MAIN).unwrap();
+    write(&folder.join("assets").join(scene), HUT).unwrap();
+    folder
+}
+
+/// Opens a second project in a window of its own, and waits for its list of scenes.
+fn open_beside(
+    folder: &Path,
+    window: AnyWindowHandle,
+    scene: &str,
+    cx: &mut TestAppContext,
+) -> AnyWindowHandle {
+    act(window, "wrensmith::OpenProject", cx);
+    choose_in_the_dialog(folder, cx);
+    click("trust", cx);
+    let second = wait_for("the second project", cx, |it| {
+        it.try_find("project").is_some() && it.window_handle() != window
+    });
+    wait_so("its scenes", cx, |cx| {
+        words(second, cx).iter().any(|one| one.starts_with(scene))
+    });
+    second
+}
+
+fn copies(text: &Path) -> usize {
+    fs::read_to_string(text).unwrap().matches("#Hut").count()
+}
+
+/// Two scenes with one name come to one file, also through another path. Only the first one is in there.
+#[gpui_kit::test]
+fn a_copy_never_takes_the_place_of_the_copy_of_another_scene(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["herd.bsn"]);
+    let other = farm(&desk, "herd.bsn");
+    for folder in [&folder, &other] {
+        let game = ProjectRoot::open(folder).unwrap();
+        keep_work(&desk, folder, "herd.bsn", identity(&game));
+    }
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    let second = open_beside(&other, window, "herd.bsn", cx);
+    choose(NOT_SAVED, second, cx);
+    wait_so("the work of both", cx, |cx| {
+        [window, second].map(|it| words(it, cx).iter().any(|one| one == "● herd.bsn")) == [true; 2]
+    });
+    for (folder, window) in [(&folder, window), (&other, second)] {
+        fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
+        wait_so("the change", cx, |cx| {
+            let says = words(window, cx).join(" ");
+            says.contains("Another program changed the file of")
+        });
+    }
+    act(window, "wrensmith::Quit", cx);
+    wait_id(("unsaved", 1_usize), cx);
+    click("save-and-close", cx);
+    wait_words("Not everything was saved, so nothing closed.", cx);
+    let places = desk.path("places");
+    fs::create_dir_all(&places).unwrap();
+    let first = places.join("herd.bsn");
+    let again = same_place(&desk, &places).join("herd.bsn");
+    let second = places.join("herd-2.bsn");
+    for (file, says) in [
+        (&first, "Your work is in"),
+        (&again, "This file has the copy of another scene already."),
+        (&second, "Everything is safe now."),
+    ] {
+        click("save-copy", cx);
+        wait_so("the window of the system", cx, |cx| {
+            cx.did_prompt_for_new_path()
+        });
+        let file = file.clone();
+        cx.simulate_new_path_selection(|_| Some(file));
+        wait_words(says, cx);
+    }
+    assert_eq!((copies(&first), copies(&second)), (2, 2));
+}
+
+/// Another path to a folder: a link, or other letters where a link needs a right.
+fn same_place(desk: &Desk, folder: &Path) -> PathBuf {
+    #[cfg(unix)]
+    {
+        let link = desk.path("link");
+        std::os::unix::fs::symlink(folder, &link).unwrap();
+        link
+    }
+    #[cfg(windows)]
+    {
+        drop(desk.path("link"));
+        folder.to_str().unwrap().to_uppercase().into()
+    }
+}
+
+/// The person can choose the file of the scene itself, and then it is not as it was. Meanwhile nothing else works, because
+/// the window of the system stays open.
+#[gpui_kit::test]
+fn a_copy_in_the_own_file_says_so(cx: &mut TestAppContext) {
+    let (desk, folder) = with_work();
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
+    wait_words("Another program changed the file of", cx);
+    act(window, "panel::CloseTab", cx);
+    click("save-and-close", cx);
+    click("save-copy", cx);
+    wait_so("the window of the system", cx, |cx| {
+        cx.did_prompt_for_new_path()
+    });
+    press(window, "escape", cx);
+    click("stay", cx);
+    assert!(is_asked(cx), "the window of the system is still open");
+    // It can be behind this window, and the same button brings it back. There is no second one.
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.deactivate_window();
+    click("save-copy", cx);
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(window));
+    let own = same_place(&desk, &folder.join("assets")).join("herd.bsn");
+    cx.simulate_new_path_selection(|_| Some(own));
+    assert!(!cx.did_prompt_for_new_path(), "there is a second window");
+    wait_words("Everything is safe now.", cx);
+    let says = words(window, cx).join(" ");
+    assert!(!says.contains("is as it was"), "{says}");
+    assert_eq!(huts(&folder), 2);
+    click("go-on", cx);
+    wait_without("3D view of herd.bsn", cx);
+}
+
+/// Without a file in the project there is none that is as it was.
+#[gpui_kit::test]
+fn a_copy_of_a_gone_scene_names_no_file_in_the_project(cx: &mut TestAppContext) {
+    let (desk, folder) = ask_about_a_gone_scene(cx);
+    // A folder in the place of the file, so that it cannot be saved there.
+    fs::create_dir_all(folder.join("assets/island.bsn")).unwrap();
+    click("save-and-close", cx);
+    click("save-copy", cx);
+    fs::remove_dir(folder.join("assets/island.bsn")).unwrap();
+    let copy = desk.path("island.bsn");
+    cx.simulate_new_path_selection(|_| Some(copy.clone()));
+    wait_words("Everything is safe now.", cx);
+    wait_without("is as it was", cx);
+    wait_without("the whole scene is lost", cx);
+}
+
+/// While the question stands in one window, the person opens a scene in another one and works there.
+#[gpui_kit::test]
+fn the_end_asks_about_a_project_that_came_meanwhile(cx: &mut TestAppContext) {
+    let (desk, folder) = with_work();
+    let other = farm(&desk, "barn.bsn");
+    let game = ProjectRoot::open(&other).unwrap();
+    keep_work(&desk, &other, "barn.bsn", identity(&game));
+    start(&desk, cx);
+    let window = open_it(&folder, cx);
+    let second = open_beside(&other, window, "barn.bsn", cx);
+    act(window, "wrensmith::Quit", cx);
+    wait_id("unsaved-question", cx);
+    choose("barn.bsn, Not saved yet", second, cx);
+    wait_words("● barn.bsn", cx);
+    let asks_about = |name: &'static str, cx: &mut TestAppContext| {
+        let windows = cx.windows();
+        windows.into_iter().any(|window| {
+            let is_asked = look(window, cx, |it| it.try_find("unsaved-question").is_some());
+            is_asked == Some(true) && words(window, cx).iter().any(|one| one == name)
+        })
+    };
+    click("close-without-saving", cx);
+    wait_so("the question about both", cx, |cx| {
+        asks_about("barn.bsn", cx) && asks_about("herd.bsn", cx)
+    });
+    click("stay", cx);
+    wait_for_the_end_of_the_question(cx);
+    // Nothing of the first project went before that.
+    wait_so("the work", cx, |cx| {
+        words(window, cx).iter().any(|one| one == "● herd.bsn")
+    });
+    act(window, "wrensmith::Quit", cx);
+    click("save-and-close", cx);
+    wait_so("both files", cx, |cx| {
+        cx.run_until_parked();
+        huts(&folder) == 2 && copies(&other.join("assets/barn.bsn")) == 2
+    });
+}
+
+/// Nothing is unsaved, and the game would end with the app.
+#[gpui_kit::test]
+async fn a_restart_asks_when_only_a_game_runs(cx: &mut TestAppContext) {
+    const PLAYS: &str = "fn main() { std::thread::sleep(std::time::Duration::from_secs(600)) }\n";
+    let mut desk = new_desk();
+    let folder = desk.game("herd", PLAYS).unwrap();
+    let mut updater = StandIn::new(ready());
+    updater.installed = Some("/there/Wrensmith".into());
+    desk.updater = Some(Arc::new(updater).updater());
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_work("The game is built", cx);
+    click("run-game", cx);
+    wait_work("The game runs", cx);
+    let restart = cx.expect_restart();
+    click("update", cx);
+    click("restart", cx);
+    wait_words("Stop the game and restart?", cx);
+    wait_words("It stops when Wrensmith restarts.", cx);
+    click("stay", cx);
+    wait_for_the_end_of_the_question(cx);
+    wait_work("The game runs", cx);
+    click("restart", cx);
+    click("go-on", cx);
+    assert!(restart.await.is_ok());
+}
+
 /// The work stays until the folder takes it again.
 #[cfg(unix)]
 #[gpui_kit::test]

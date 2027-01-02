@@ -228,7 +228,12 @@ count as work too, and a save takes the name along. Before such a tab, its proje
 version closes, one dialog names the scenes and offers to save them, to close without saving, or to cancel. It closes
 only when every scene is saved. When a save fails, the dialog stays and says why below that scene. A scene whose file is
 gone says there that all of it would be lost. "Close without saving" throws away the work that the dialog names, and no
-other. When the system ends the app, such as at a shutdown, nothing asks, and the work comes back at the next start.
+other. Below a scene that could not be saved stands "Save a copy elsewhere…", which opens the window of the system for choosing a
+place. The dialog then says where the work is, and closes only after "Close". Two scenes never go into one file, and the dialog
+waits while the window of the system is open. Before the app ends, it looks once more at every project, because a person can
+go on in another window. When only a game still runs, the dialog asks about
+that alone: "Stop the game and close?" When the system ends the app, such as at a shutdown, nothing asks, and the work comes back
+at the next start.
 
 The list also shows scenes with work from an earlier time that nobody saved, such as after a crash. "Not saved yet" stands
 below a scene whose file has older contents, and "Not on the disk" below one without a file. A click opens the scene with

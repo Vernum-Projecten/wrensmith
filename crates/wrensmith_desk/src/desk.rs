@@ -15,6 +15,7 @@ use wrensmith_link::message::{Event, InputNumber, PathInProject, ProjectFolder};
 use crate::ask::{DeskError, Reply};
 use crate::bell::Bell;
 use crate::closing::{Closing, Writes};
+use crate::copy::SceneCopy;
 use crate::drag::END;
 use crate::project::{Asker, Opening, ProjectNumber, Unsaved, UnsavedScene};
 use crate::questions::{Order, Wish};
@@ -88,6 +89,7 @@ pub(crate) enum Message {
     },
     LetGo(ProjectNumber, InputNumber),
     ListUnsaved(ProjectNumber, Reply<Vec<UnsavedScene>>),
+    Copy(ProjectNumber, PathInProject, Reply<Option<SceneCopy>>),
     /// Something is done on another thread.
     LookRound,
     Close(Writes),
@@ -259,6 +261,7 @@ fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
                 }) => room.drag_begins(project, press, with_copies),
                 Ok(Message::LetGo(project, press)) => room.drag_let_go(project, press),
                 Ok(Message::ListUnsaved(project, reply)) => room.list_unsaved(project, reply),
+                Ok(Message::Copy(project, scene, reply)) => room.copy(project, &scene, reply),
                 Ok(Message::LookRound) | Err(RecvTimeoutError::Timeout) => {}
                 Ok(Message::Close(writes)) => return finish(room, inbox, writes),
                 // Whoever holds the other end sends the message above first.

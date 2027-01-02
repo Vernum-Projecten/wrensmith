@@ -10,6 +10,7 @@ use wrensmith_link::app::Engine;
 use wrensmith_link::message::{InputNumber, PathInProject};
 
 use crate::ask::{Ask, DeskError, Pending, Reply};
+use crate::copy::SceneCopy;
 use crate::desk::{Inner, Message, News};
 use crate::drag::DragView;
 use crate::questions::Wish;
@@ -107,6 +108,14 @@ impl Project {
     pub fn unsaved(&self) -> Pending<Vec<UnsavedScene>> {
         let (reply, pending) = Reply::new();
         self.desk.send(Message::ListUnsaved(self.number, reply));
+        pending
+    }
+
+    /// Takes a scene with its unsaved edits as it is now, to write it somewhere else. Nothing comes when it has none any
+    /// more. The answer comes at once, as with [`Project::unsaved`].
+    pub fn copy(&self, scene: PathInProject) -> Pending<Option<SceneCopy>> {
+        let (reply, pending) = Reply::new();
+        self.desk.send(Message::Copy(self.number, scene, reply));
         pending
     }
 
