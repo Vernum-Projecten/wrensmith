@@ -8,20 +8,19 @@
 //! `Sidebar` of GPUI Kit 1.2.0 folds to 48 pixels at every text size, so these are its buttons in its
 //! `Toolbar`.
 
-use std::collections::HashMap;
-
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt, Toolbar};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::ContextMenuExt;
+use gpui_kit::component::menu::ShowContextMenu;
+use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::separator::Separator;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, Selectable, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, Axis, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Rems, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, actions, deferred, div, rems,
+    AnyElement, App, Axis, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, Point, Rems, Render, Role, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Window, actions, deferred, div, rems,
 };
 
 use crate::language::Text;
@@ -29,6 +28,8 @@ use crate::menus::{self, Menus, Place, State};
 use crate::panels::Side;
 use crate::pieces::{Flat, WithTip};
 use crate::preferences::{self, Edit};
+use crate::projects;
+use crate::scenes::open::OpenScenes;
 use crate::theme::{TextSizes, has_chosen_colours, scaled};
 use crate::workspace::Workspace;
 
@@ -41,17 +42,30 @@ actions!(
 );
 
 /// The width of a bar in pixels at a text size of 100%, without and with names.
-const WIDTHS: [f32; 2] = [42., 68.];
+const WIDTHS: [f32; 2] = [48., 68.];
 /// The width and the height of a button, in root sizes.
-const BUTTON: (Rems, Rems) = (Rems(2.25), Rems(2.));
+const BUTTON: (Rems, Rems) = (Rems(2.5), Rems(2.25));
 /// The same with its name below the icon.
-const BUTTON_WITH_NAME: (Rems, Rems) = (Rems(3.875), Rems(2.625));
+const BUTTON_WITH_NAME: (Rems, Rems) = (Rems(3.875), Rems(2.875));
+const ICON: Rems = Rems(1.25);
 
-pub(crate) fn connect(cx: &mut App) {
-    cx.on_action(|_: &ShowNames, cx| {
-        let shows = preferences::current(cx).shows_bar_names();
-        preferences::change(Edit::BarNames(!shows), cx);
-    });
+/// Shows the names, or hides them.
+pub(crate) fn turn_names(cx: &mut App) {
+    let shows = preferences::current(cx).shows_bar_names();
+    preferences::change(Edit::BarNames(!shows), cx);
+}
+
+/// Opens the menu of a bar: that of the system on macOS and Windows.
+fn open_menu(at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    // The menu gets the focus on Linux, so the press on the bar may not take it back.
+    if cfg!(target_os = "linux") {
+        window.prevent_default();
+    }
+    let shows = preferences::current(cx).shows_bar_names();
+    let text = Text::new("menu.view.show_names");
+    NativeMenu::new()
+        .menu_with_check(text, shows, Box::new(ShowNames))
+        .show(at, window, cx);
 }
 
 pub(crate) fn add_items(menus: &mut Menus, place: Place) {
@@ -93,16 +107,37 @@ struct Item {
 pub(crate) struct SideBar {
     workspace: Entity<Workspace>,
     side: Side,
-    focus: HashMap<SharedString, FocusHandle>,
+    /// The scenes of the window, for the dot of unsaved work.
+    scenes: Option<Entity<OpenScenes>>,
+    _changes: Option<Subscription>,
 }
 
 impl SideBar {
-    pub(crate) fn new(workspace: Entity<Workspace>, side: Side) -> Self {
+    pub(crate) fn new(
+        workspace: Entity<Workspace>,
+        side: Side,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let project = projects::of_window(window, cx).filter(|_| side == Side::Left);
+        let scenes = project.map(|it| it.read(cx).engine().read(cx).scenes().clone());
+        let changes = scenes.as_ref();
+        let changes = changes.map(|scenes| cx.observe(scenes, |_, _, cx| cx.notify()));
         Self {
             workspace,
             side,
-            focus: HashMap::new(),
+            scenes,
+            _changes: changes,
         }
+    }
+
+    /// Whether a scene has something that its file does not have, also one that is not open yet. The list of the
+    /// scenes says the same.
+    fn has_unsaved(&self, cx: &App) -> bool {
+        self.scenes.as_ref().is_some_and(|scenes| {
+            let scenes = scenes.read(cx);
+            scenes.unsaved_now().next().is_some() || scenes.kept().next().is_some()
+        })
     }
 
     /// Returns the panels that this bar opens, in the order of their places.
@@ -136,8 +171,7 @@ impl SideBar {
         let focus = if is_place {
             self.workspace.read(cx).bar().clone()
         } else {
-            let focus = self.focus.entry(item.id.clone());
-            focus.or_insert_with(|| cx.focus_handle()).clone()
+            self.workspace.update(cx, |it, cx| it.icon(&item.id, cx))
         };
         let words = if item.is_unsaved {
             Text::new("places.unsaved").with(&[("name", &item.name)])
@@ -145,10 +179,16 @@ impl SideBar {
             item.name.clone()
         };
         let theme = cx.theme();
-        let (fill, text) = if has_chosen_colours(cx) {
-            (theme.sidebar_accent, theme.sidebar_accent_foreground)
+        let is_chosen_by_windows = has_chosen_colours(cx);
+        let (fill, text) = if is_chosen_by_windows {
+            (theme.primary, theme.primary_foreground)
         } else {
             (theme.list_active, theme.foreground)
+        };
+        let edge = if item.is_open {
+            theme.foreground
+        } else {
+            theme.transparent
         };
         let button = Button::new(SharedString::from(format!("bar-{}", item.id)))
             .flat(cx)
@@ -159,6 +199,8 @@ impl SideBar {
             .accessibility_label(words.clone())
             .selected(item.is_open)
             .when(item.has_work, |it| it.bg(fill).text_color(text))
+            // The fill of an open button is close to the background there.
+            .when(is_chosen_by_windows, |it| it.border_1().border_color(edge))
             .map(|it| {
                 if is_place {
                     it.aria_selected(true)
@@ -171,7 +213,7 @@ impl SideBar {
                     .items_center()
                     .max_w_full()
                     .gap_0p5()
-                    .child(Icon::new(item.icon).small())
+                    .child(Icon::new(item.icon).size(ICON))
                     .when(shows_names, |it| {
                         let name = div().max_w_full().truncate().text_small();
                         it.child(name.child(item.name.clone()))
@@ -209,8 +251,8 @@ impl SideBar {
     fn tip(&self, words: SharedString, window: &mut Window, cx: &mut App) -> AnyElement {
         let tip = div().id("bar-tip").test_support().role(Role::Tooltip);
         let tip = tip.absolute().top(rems(-0.5)).map(|it| match self.side {
-            Side::Right => it.inset_e(rems(2.25), cx),
-            _ => it.inset_s(rems(2.25), cx),
+            Side::Right => it.inset_e(BUTTON.0, cx),
+            _ => it.inset_s(BUTTON.0, cx),
         });
         deferred(tip.child(Tooltip::new(words).build(window, cx)))
             .with_priority(1)
@@ -233,7 +275,7 @@ impl Render for SideBar {
             icon: IconName::Mountain,
             is_open: true,
             has_work: works_in.is_none(),
-            is_unsaved: self.workspace.read(cx).has_unsaved(cx),
+            is_unsaved: self.has_unsaved(cx),
         });
         let places: Vec<_> = place
             .into_iter()
@@ -278,13 +320,20 @@ impl Render for SideBar {
                     .when(line, |it| it.child(Separator::horizontal().w(rems(1.5))))
                     .children(panels),
             )
-            .context_menu(|menu, _, cx| {
-                let shows = preferences::current(cx).shows_bar_names();
-                menu.menu_with_check(
-                    Text::new("menu.view.show_names"),
-                    shows,
-                    Box::new(ShowNames),
-                )
+            .on_mouse_down(MouseButton::Right, |event, window, cx| {
+                open_menu(event.position, window, cx);
+            })
+            .on_action({
+                let (workspace, side) = (self.workspace.clone(), self.side);
+                // The keys open it at the top of the bar, because it is about all of the bar.
+                move |_: &ShowContextMenu, window, cx| {
+                    let panels = workspace.read(cx).bounds(cx);
+                    let at = match side {
+                        Side::Right => panels.top_right(),
+                        _ => panels.origin,
+                    };
+                    open_menu(at, window, cx);
+                }
             })
     }
 }

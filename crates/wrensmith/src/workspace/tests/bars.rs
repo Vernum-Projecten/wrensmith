@@ -7,6 +7,7 @@ use gpui_kit::component::ActiveTheme;
 
 use super::*;
 use crate::bars::sides::{ShowNames, width as bar_width};
+use crate::panels::documents::{self, Document, Then};
 use crate::preferences;
 
 const ALL: [&str; 5] = ["place-scene", "assets", "console", "inspector", "agent"];
@@ -90,10 +91,12 @@ fn one_icon_is_blue_and_it_is_where_the_person_works(cx: &mut TestAppContext) {
         cx.run_until_parked();
         see(name, cx);
     }
-    // The bar is no place to work, so the inspector keeps the blue.
-    cx.simulate_keystrokes(window, "f6");
-    cx.run_until_parked();
-    see("inspector", cx);
+    // The bars are no place to work, so the inspector keeps the blue.
+    for _ in 0..2 {
+        cx.simulate_keystrokes(window, "f6");
+        cx.run_until_parked();
+        see("inspector", cx);
+    }
     click("place-scene", window, cx);
     assert_eq!(focused(window, cx), Some("view"));
     see("place-scene", cx);
@@ -219,4 +222,132 @@ fn the_keyboard_reaches_every_icon_and_shows_its_name(cx: &mut TestAppContext) {
     press("enter", cx);
     assert_eq!(focused(window, cx), Some("console"));
     assert_eq!(texts(cx), 0);
+}
+
+/// A file that is open in a tab.
+struct Sheet(gpui_kit::FocusHandle);
+
+impl Focusable for Sheet {
+    fn focus_handle(&self, _: &App) -> gpui_kit::FocusHandle {
+        self.0.clone()
+    }
+}
+
+impl Render for Sheet {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+impl Document for Sheet {
+    fn set_seen(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) {}
+
+    fn is_unsaved(&self, _: &App) -> bool {
+        false
+    }
+
+    fn before_close(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {
+        then(window, cx);
+    }
+}
+
+/// A scene that a person puts beside the inspector is still the scene, and no icon of a panel takes it away.
+#[gpui_kit::test]
+fn a_file_at_the_right_belongs_to_the_place(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let with_files = |cx: &mut App| {
+        add_all(cx);
+        let build = |_: &str, _: &mut Window, cx: &mut App| {
+            Some(cx.new(|cx: &mut Context<Sheet>| Sheet(cx.focus_handle())))
+        };
+        documents::add("sheet", build, cx);
+    };
+    let window = start_in_front(around.path(), with_files, cx);
+    let tab = documents::name("sheet", "one");
+    act(window, documents::Open { tab: tab.clone() }, cx);
+    act(window, panels::MoveRight, cx);
+    assert_eq!(side(&tab, cx), Some(Side::Right));
+    assert_eq!(looks(window, cx).0, ["place-scene"]);
+    click("inspector", window, cx);
+    assert_eq!(looks(window, cx).0, ["inspector"]);
+    click("inspector", window, cx);
+    let workspace = workspace(cx);
+    assert!(cx.read(|cx| workspace.read(cx).is_on_screen(&tab, cx)));
+    assert_eq!(looks(window, cx).0, ["place-scene"]);
+}
+
+#[gpui_kit::test]
+fn a_panel_that_fills_the_window_hides_as_any_other(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    act(window, toggle("console"), cx);
+    act(window, panels::FillWindow, cx);
+    assert_eq!(on_screen(cx), ["console"]);
+    click("console", window, cx);
+    assert_eq!(on_screen(cx), ["scene", "view", "inspector"]);
+}
+
+/// The next part is the one after the bar, and not the first of all.
+#[gpui_kit::test]
+fn the_keys_go_on_from_any_icon(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    for (icon, key, to) in [
+        ("console", "f6", "scene"),
+        ("console", "shift-f6", "agent"),
+        ("agent", "shift-f6", "inspector"),
+    ] {
+        let workspace = workspace(cx);
+        cx.update_window(window, |_, window, cx| {
+            let icon = workspace.update(cx, |it, cx| it.icon(&icon.into(), cx));
+            icon.focus(window, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.simulate_keystrokes(window, key);
+        cx.run_until_parked();
+        let now = focused(window, cx);
+        if to == "agent" {
+            assert_eq!(
+                now, None,
+                "the bar at the right is before the one at the left"
+            );
+        } else {
+            assert_eq!(now, Some(to));
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_hears_what_is_open(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    gpui_kit::VisualTestContext::from_window(window, cx).simulate_accessibility_activation();
+    cx.run_until_parked();
+    let tree = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.debug_a11y_tree_json().unwrap()
+    });
+    let tree: serde_json::Value = serde_json::from_str(&tree.unwrap()).unwrap();
+    let nodes = tree["nodes"].as_object().unwrap();
+    let heard = |name: &str| {
+        let mut all = nodes.values().map(|node| &node["aria"]);
+        let button = all.find(|aria| aria["role"] == "Button" && aria["label"] == name);
+        button.unwrap().clone()
+    };
+    assert_eq!(heard("Scene")["selected"], true);
+    assert_eq!(heard("File")["toggled"], "True");
+    assert_eq!(heard("Task")["toggled"], "False");
+}
+
+#[gpui_kit::test]
+fn the_names_are_still_there_after_a_restart(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    act(window, ShowNames, cx);
+    wait(cx);
+    cx.quit();
+    let mut cx = cx.new_app();
+    start(around.path(), &mut cx);
+    assert!(cx.read(|cx| preferences::current(cx).shows_bar_names()));
 }

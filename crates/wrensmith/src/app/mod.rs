@@ -23,8 +23,8 @@ use crate::menus::{self, Menus};
 use crate::process::{self, AlreadyOpen, Beginning};
 use crate::updates::ThisStart;
 use crate::{
-    APP_ID, APP_NAME, MainWindow, Outside, about, already_open, bars, computer, editor_settings,
-    home, inspector, language, messages, moments, opening, palette, preferences, project, projects,
+    APP_ID, APP_NAME, MainWindow, Outside, about, already_open, computer, editor_settings, home,
+    inspector, language, messages, moments, opening, palette, preferences, project, projects,
     scene_tree, scenes, tasks, theme, tools, updates, window, work,
 };
 
@@ -202,7 +202,6 @@ pub fn start(cx: &mut App) {
     moments::connect(cx);
     theme::connect(cx);
     window::connect(cx);
-    bars::sides::connect(cx);
     about::connect(cx);
     editor_settings::connect(cx);
     commands::connect(cx);

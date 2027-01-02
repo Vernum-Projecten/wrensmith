@@ -74,6 +74,8 @@ pub(crate) struct Workspace {
     works_in: Option<SharedString>,
     /// The first place in the bar at the left.
     bar: FocusHandle,
+    /// The icons of the panels in both bars, by the names of the panels.
+    icons: HashMap<SharedString, FocusHandle>,
     /// How wide the bars at the sides were.
     bars: Pixels,
     /// A person carries a panel through the window.
@@ -88,7 +90,6 @@ pub(crate) struct Workspace {
 
 impl Workspace {
     /// Returns where the panels are in the window.
-    #[cfg(test)]
     pub(crate) fn bounds(&self, cx: &App) -> gpui_kit::Bounds<Pixels> {
         self.area.read(cx).bounds()
     }
@@ -146,6 +147,7 @@ impl Workspace {
             is_filled: false,
             works_in: None,
             bar: cx.focus_handle(),
+            icons: HashMap::new(),
             bars: bars::sides::width(cx),
             drags: false,
             saved: None,

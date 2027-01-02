@@ -191,7 +191,8 @@ impl MainWindow {
             let start = Start::build(cx);
             let workspace = cx.new(|cx| Workspace::new(kinds, owner, known, start, window, cx));
             let bars = [Side::Left, Side::Right];
-            let bars = bars.map(|side| cx.new(|_| SideBar::new(workspace.clone(), side)));
+            let bars =
+                bars.map(|side| cx.new(|cx| SideBar::new(workspace.clone(), side, window, cx)));
             Body::Panels { workspace, bars }
         } else {
             Body::Start(Home::build(window, cx).view)

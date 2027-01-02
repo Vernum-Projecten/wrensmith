@@ -214,15 +214,18 @@ fn the_keys_go_through_the_panels_and_their_tabs(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
     let mut went = Vec::new();
-    for _ in 0..6 {
+    for _ in 0..7 {
         cx.simulate_keystrokes(window, "f6");
         cx.run_until_parked();
-        // The bar with the places is no panel.
+        // The bars are no panels.
         went.push(focused(window, cx).unwrap_or("bar"));
     }
-    assert_eq!(went, ["bar", "scene", "view", "assets", "inspector", "bar"]);
-    cx.simulate_keystrokes(window, "shift-f6");
-    cx.run_until_parked();
+    let all = ["bar", "scene", "view", "assets", "inspector", "bar", "bar"];
+    assert_eq!(went, all);
+    for _ in 0..2 {
+        cx.simulate_keystrokes(window, "shift-f6");
+        cx.run_until_parked();
+    }
     assert_eq!(focused(window, cx), Some("inspector"));
     act(window, panels::NextTab, cx);
     assert_eq!(focused(window, cx), Some("agent"));
@@ -294,7 +297,8 @@ fn the_smallest_window_and_large_text_keep_room_for_the_middle(cx: &mut TestAppC
     let window = start(around.path(), cx);
     resize_window(window, 800., 500., cx);
     assert_eq!(width(Side::Left, cx), None);
-    assert_eq!(width(Side::Right, cx), Some(px(320.)));
+    // The middle keeps 55% of what the bars leave.
+    assert_eq!(width(Side::Right, cx), Some(px(316.8)));
     act(window, panels::ToggleLeftSide, cx);
     assert_eq!(width(Side::Left, cx), Some(px(280.)));
     assert_eq!(

@@ -15,6 +15,10 @@ use wrensmith_project::settings::{
 use crate::theme::{self, Brightness, InterfaceSize, Look};
 
 /// The values that count, and which of them the person chose.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a switch of its own in the settings"
+)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Values {
     theme: Theme,

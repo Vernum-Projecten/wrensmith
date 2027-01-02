@@ -44,9 +44,9 @@ fn an_edge_that_moved_at_large_text_keeps_its_place(cx: &mut TestAppContext) {
     assert_eq!(width(Side::Left, cx), Some(px(560.)));
     drag(
         window,
-        // The bar with the places is 84 pixels wide here.
-        point(px(643.5), px(600.)),
-        point(px(684.), px(600.)),
+        // The bar with the places is 96 pixels wide here.
+        point(px(655.5), px(600.)),
+        point(px(696.), px(600.)),
         cx,
     );
     assert_eq!(width(Side::Left, cx), Some(px(600.)));
@@ -221,11 +221,11 @@ fn a_command_acts_on_the_panel_of_the_tab_with_the_focus(cx: &mut TestAppContext
     assert!(on_screen(cx).contains(&"agent"));
     act(window, panels::PreviousTab, cx);
     focus_the_tab(cx);
-    cx.simulate_keystrokes(window, "f6 f6");
+    cx.simulate_keystrokes(window, "f6 f6 f6");
     assert_eq!(
         focused(window, cx),
         Some("scene"),
-        "the one after the inspector and the bar"
+        "the one after the inspector and the bars"
     );
     focus_the_tab(cx);
     act(window, panels::FillWindow, cx);
@@ -259,7 +259,7 @@ fn the_empty_middle_has_the_focus_and_takes_a_panel(cx: &mut TestAppContext) {
     drag(window, tab, point(px(700.), px(300.)), cx);
     assert_eq!(side("assets", cx), Some(Side::Middle));
     let place = places(window, cx)["File"];
-    assert_eq!((place.left(), place.right()), (px(322.), px(1078.)));
+    assert_eq!((place.left(), place.right()), (px(328.), px(1072.)));
 }
 
 /// The outer split and the inner one both have a hidden part, which the dock counts.
@@ -576,7 +576,7 @@ fn the_empty_middle_shows_a_ring(cx: &mut TestAppContext) {
         let ring = cx.theme().ring;
         let scale = window.scale_factor();
         // The middle has what the sides and their bars leave.
-        let is_middle = |width: f32| (width / scale - 756.).abs() < 1.;
+        let is_middle = |width: f32| (width / scale - 744.).abs() < 1.;
         let quads = window.painted_quads().into_iter();
         let mut rings = quads.filter(|quad| quad.border_color == ring);
         rings.any(|quad| is_middle(quad.bounds.size.width.as_f32()))

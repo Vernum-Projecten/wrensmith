@@ -435,7 +435,7 @@ says which release brings which place.
 - A dot in the colour of the text says that something in this place is not saved. Yellow stays for the agent. A screen
   reader says "Code, not saved yet".
 - To a screen reader the places are one group of which one is chosen. One press of Tab reaches the group, and the
-  arrow keys go through it. `F6` goes to the bar as to a panel.
+  arrow keys go through it. `F6` goes to each bar as to a panel.
 - A second click on an open panel hides it, and the view gets the room. An open panel has its name and a minus at its
   top. A click on the chosen place changes nothing.
 - **A minus hides, and an x ends or closes.** The inspector, the agent and the panels at the bottom have a minus with the

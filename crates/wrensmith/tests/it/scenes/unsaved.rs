@@ -534,3 +534,20 @@ fn a_question_with_nothing_left_in_it_closes(cx: &mut TestAppContext) {
     wait_without("3D view of island.bsn", cx);
     assert!(folder.join("assets/island.bsn").is_file());
 }
+
+/// The bar counts a scene that nobody opened yet too, as the list of the scenes does.
+#[gpui_kit::test]
+fn the_place_says_when_a_scene_is_not_saved(cx: &mut TestAppContext) {
+    const DOT: &str = "Scene, not saved yet";
+    let (desk, folder) = with_work();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words(DOT, cx);
+    choose(NOT_SAVED, window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    wait_words(DOT, cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    wait_without(DOT, cx);
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_words(DOT, cx);
+}

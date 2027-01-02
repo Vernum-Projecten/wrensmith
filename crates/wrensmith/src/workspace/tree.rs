@@ -66,7 +66,8 @@ impl Workspace {
         if let Some(slot) = slots.find(|slot| slot.has_focus(window, cx)) {
             let name = slot.name();
             let side = self.side_of(&name, cx);
-            let is_panel = matches!(side, Some(Side::Bottom | Side::Right));
+            // A file belongs to the place, also when a person moved its tab to another side.
+            let is_panel = matches!(side, Some(Side::Bottom | Side::Right)) && !slot.is_document();
             self.works_in = is_panel.then_some(name);
         } else if self.start.focus.contains_focused(window, cx) {
             self.works_in = None;
@@ -87,15 +88,24 @@ impl Workspace {
             .collect()
     }
 
-    /// Whether an open file does not have everything that a person did.
-    pub(crate) fn has_unsaved(&self, cx: &App) -> bool {
-        let slots = self.slots.all();
-        slots.iter().any(|slot| slot.read(cx).is_unsaved())
-    }
-
     /// Returns the focus of the first place in the bar at the left.
     pub(crate) fn bar(&self) -> &FocusHandle {
         &self.bar
+    }
+
+    /// Returns the focus of the icon of a panel in a bar.
+    pub(crate) fn icon(&mut self, panel: &SharedString, cx: &App) -> FocusHandle {
+        let icon = self.icons.entry(panel.clone());
+        icon.or_insert_with(|| cx.focus_handle()).clone()
+    }
+
+    /// Whether a side has the tab of a file.
+    pub(super) fn has_document(&self, side: Side, cx: &App) -> bool {
+        let tree = self.area.read(cx).layout(side.placement());
+        tree.is_some_and(|tree| {
+            let mut slots = tree.panels().filter_map(|panel| self.slots.find(panel));
+            slots.any(|slot| slot.read(cx).is_document())
+        })
     }
 
     /// Whether the person wants to see a panel. There can be no room for it.

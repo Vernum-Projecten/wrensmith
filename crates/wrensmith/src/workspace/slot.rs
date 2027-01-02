@@ -187,10 +187,6 @@ impl Slot {
         }
     }
 
-    pub(super) const fn is_unsaved(&self) -> bool {
-        self.is_unsaved
-    }
-
     pub(super) const fn is_document(&self) -> bool {
         matches!(self.what, What::Document(_))
     }

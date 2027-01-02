@@ -15,6 +15,7 @@ use super::arrange::scale;
 use super::slot::Slot;
 use super::slots::id;
 use super::tree::focused;
+use crate::bars::sides::{ShowNames, turn_names};
 use crate::language::Text;
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Delete, Reset, Save, Use};
@@ -89,12 +90,17 @@ impl Workspace {
     }
 
     /// Hides a panel, which keeps its place. At the bottom and the right its side closes with it, so that the view gets
-    /// the room and no other panel comes in its place.
+    /// the room and no other panel comes in its place. A side with a file stays open.
     pub(super) fn hide(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_filling(cx) {
+            self.area
+                .update(cx, |area, cx| area.set_zoomed_out(window, cx));
+            self.changed(window, cx);
+        }
         let side = self.side_of(name, cx);
         if let Some(side @ (Side::Bottom | Side::Right)) = side
             && self.is_on_screen(name, cx)
-            && !self.is_filled
+            && !self.has_document(side, cx)
         {
             let groups = self.groups(cx).into_iter();
             let here = groups.filter(|group| {
@@ -112,6 +118,13 @@ impl Workspace {
                 Self::hand_over(&slot, next, had_focus, window, cx);
                 return;
             }
+        }
+        // The file comes forward, and not one of the other panels.
+        let group = self.group_of(name, cx);
+        let mut beside = group.into_iter().flat_map(|group| group.panels);
+        if let Some(file) = beside.find(|slot| slot.read(cx).is_document()) {
+            self.area
+                .update(cx, |area, cx| area.select_panel(id(&file), window, cx));
         }
         self.leave(name, window, cx, |_, slot, window, cx| {
             slot.update(cx, |slot, cx| slot.show(false, window, cx));
@@ -167,6 +180,11 @@ impl Workspace {
                 .update(cx, |area, cx| area.set_zoomed_out(window, cx));
         }
         self.changed(window, cx);
+        // The person sees the one in front now.
+        let beside = beside.map(|slot| {
+            let group = self.group_of(&slot.read(cx).name(), cx);
+            group.map_or(slot, |group| group.front)
+        });
         let first = || self.groups(cx).into_iter().next().map(|group| group.front);
         let next = beside.or_else(first).map(|next| next.focus_handle(cx));
         let next = next.unwrap_or_else(|| self.start.focus.clone());
@@ -287,13 +305,20 @@ impl Workspace {
             };
             stops.insert(at.min(stops.len()), start);
         }
-        // The bar with the places stands before all of them.
-        now = if self.bar.is_focused(window) {
-            Some(0)
-        } else {
-            now.map(|now| now + 1)
-        };
+        // The bar at the left stands before all of them, and the one at the right after them.
         stops.insert(0, self.bar.clone());
+        now = now.map(|now| now + 1);
+        let here = |panel: &str| self.side_of(panel, cx) == Some(Side::Right);
+        let mut icons = self.icons.iter();
+        let icon = icons.find(|(_, focus)| focus.is_focused(window));
+        if self.bar.is_focused(window) || icon.is_some_and(|(panel, _)| !here(panel)) {
+            now = Some(0);
+        } else if icon.is_some() {
+            now = Some(stops.len());
+        }
+        let mut kinds = self.slots.kinds().iter();
+        let first = kinds.find(|kind| here(kind.name()));
+        stops.extend(first.and_then(|kind| self.icons.get(kind.name()).cloned()));
         if let Some(next) = step(now, stops.len(), forward).and_then(|at| stops.get(at)) {
             next.focus(window, cx);
         }
@@ -540,6 +565,7 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         .on_action(move |_: &FocusNext, window, cx| next(window, cx))
         .on_action(move |_: &FocusPrevious, window, cx| previous(window, cx))
         .on_action(move |_: &Reset, window, cx| reset(window, cx))
+        .on_action(|_: &ShowNames, _, cx| turn_names(cx))
         .on_action({
             let workspace = workspace.clone();
             move |wanted: &Use, window, cx| {
