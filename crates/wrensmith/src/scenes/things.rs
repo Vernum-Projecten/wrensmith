@@ -411,12 +411,13 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
     };
     let has_things = selected.can_have_things(cx);
     let on = |does| selected.hears(Needs::Choice, does);
-    let find = selected.hears(
-        |_| Needs::TheOneBefore,
-        |it, window, cx| {
-            ask_the_tree(Wants::ToFind, it.engine, window, cx);
-        },
-    );
+    // It needs nothing from a click that has no answer yet, and the next key belongs into its field.
+    let finds_in = selected.engine.clone();
+    let find = move |window: &mut Window, cx: &mut App| {
+        if !is_in_text(window) {
+            ask_the_tree(Wants::ToFind, finds_in.clone(), window, cx);
+        }
+    };
     let duplicate = on(|it, window, cx| {
         if it.is_hidden(window, cx) {
             return;

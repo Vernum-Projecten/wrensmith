@@ -449,6 +449,21 @@ fn the_search_finds_things_wherever_they_are(cx: &mut TestAppContext) {
     wait_rows("island.bsn House Sun PointLight", cx);
 }
 
+/// The engine never says what the click chose, and the first letter still goes into the field.
+#[gpui_kit::test]
+fn a_search_right_behind_a_click_has_every_letter(cx: &mut TestAppContext) {
+    let (_desk, _file, window) = open_with_its_file("numb.bsn", TEXT, cx);
+    click("view", cx);
+    press(window, keys("cmd-f", "ctrl-f"), cx);
+    type_text("win", window, cx);
+    wait_for("the window", cx, |window| rows(window).contains("Window"));
+    let search = look(window, cx, |window| {
+        let field = window.find_by_label("Search in this scene");
+        field.value().map(ToOwned::to_owned)
+    });
+    assert_eq!(search.flatten().as_deref(), Some("win"));
+}
+
 /// The row of the scene is the first one, and a search does not find it.
 #[gpui_kit::test]
 fn a_search_begins_while_the_scene_itself_is_chosen(cx: &mut TestAppContext) {
