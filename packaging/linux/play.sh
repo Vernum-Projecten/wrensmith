@@ -26,7 +26,8 @@ press() { # <window> <key>...
 }
 
 [[ -f "$project/Cargo.toml" ]] || { echo "error: there is no project in $project" >&2; exit 1; }
-before="$(cd "$project" && find . -type f | sort)"
+files() { (cd "$project" && find . -path ./target -prune -o -type f -print | sort); }
+before="$(files)"
 openbox &
 manager=$!
 "$@" "$project" &
@@ -83,7 +84,7 @@ echo "the game ended in second $second"
 sleep 5
 kill -0 "$app" 2> /dev/null || fail "the app ended with the game"
 picture after
-after="$(cd "$project" && find . -path ./target -prune -o -type f -print | sort)"
+after="$(files)"
 echo "new files in the project:" "$(comm -13 <(echo "$before") <(echo "$after") | tr '\n' ' ')"
 [[ -z "$(comm -23 <(echo "$before") <(echo "$after"))" ]] || fail "a file of the project is gone"
 echo "the installed app opened, trusted and played a project"

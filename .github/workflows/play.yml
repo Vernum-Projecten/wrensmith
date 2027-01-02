@@ -69,7 +69,8 @@ jobs:
           new_project="$(echo game/new_project*)"
           chmod +x "$new_project"
           "$new_project" "$RUNNER_TEMP/projects"
-          zstd -dc game/built.tar.zst | tar -xf - -C "$RUNNER_TEMP/projects/played"
+          # The tar of Git reads a path such as D:\a behind -C in another way.
+          zstd -dc game/built.tar.zst | (cd "$RUNNER_TEMP/projects/played" && tar -xf -)
           rm -r game
           touch "$RUNNER_TEMP/begin"
       - name: Tools that look at a window, and a driver
