@@ -230,8 +230,12 @@ struct Prop {
 const PICTURE: &[u8] =
     b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\
     \0\0\0\rIDATx\xdac\xf8\xdf\xc0\xf0\x1f\0\x06\x80\x02\x7f\xcf\x12\x09\xf1\0\0\0\0IEND\xaeB`\x82";
-const MODEL: &str =
-    r#"{ "asset": { "version": "2.0" }, "scenes": [{ "name": "Tree" }], "scene": 0 }"#;
+const MODEL: &str = r#"{
+    "asset": { "version": "2.0" },
+    "nodes": [{ "name": "Trunk" }],
+    "scenes": [{ "name": "Tree", "nodes": [0] }],
+    "scene": 0
+}"#;
 
 /// The inspector writes a file like this, and it knows the kind of file by the name of its type. So one of each comes
 /// from a real scene, and Bevy reads it.

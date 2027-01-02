@@ -373,7 +373,8 @@ fn a_value_that_no_file_can_hold_says_why() {
     assert_eq!(why(teller.tell(&made)).0, WhyLocked::MadeByGame);
     assert_eq!(
         why(teller.tell(&Hidden)),
-        (WhyLocked::NoText, "Hidden".to_owned())
+        (WhyLocked::NoText, String::new()),
+        "its name in the code says nothing to a person"
     );
     assert_eq!(teller.tell(&door), ValueNow::Thing(Some(ThingNumber(7))));
     assert_eq!(teller.tell(&Entity::PLACEHOLDER), ValueNow::Thing(None));

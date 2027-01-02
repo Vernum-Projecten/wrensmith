@@ -63,7 +63,7 @@ impl Rows<'_> {
                 let chosen = choices.iter().find(|choice| choice.name == *name);
                 self.add_choice(place, what, now, start);
                 if let Some(chosen) = chosen {
-                    self.add_chosen(place, chosen, values, start);
+                    self.add_chosen(place, what.kind, chosen, (values, start));
                 }
                 return;
             }
@@ -247,9 +247,9 @@ impl Rows<'_> {
     fn add_chosen(
         &mut self,
         place: &Place,
+        kind: &str,
         chosen: &ChoiceInfo,
-        values: &[ValueNow],
-        start: Option<&ValueNow>,
+        (values, start): (&[ValueNow], Option<&ValueNow>),
     ) {
         let name = chosen.name.as_str();
         let starts = match start {
@@ -266,7 +266,7 @@ impl Rows<'_> {
                 Some(name) => names::in_words(name.as_str()),
                 // The name of the choice says it already.
                 None if is_alone && self.opens(field, value) => String::new(),
-                None if is_alone => names::in_words(name),
+                None if is_alone => names::choice(kind, name).0,
                 None => value_at(at),
             };
             let below = Place {

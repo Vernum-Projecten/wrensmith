@@ -19,8 +19,8 @@ use gpui_kit::component::searchable_list::{
 use gpui_kit::component::select::{SelectEvent, SelectState};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex};
 use gpui_kit::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement,
-    ParentElement, SharedString, Styled, Task, Window, div,
+    AnyElement, App, AppContext, Context, Entity, Focusable, IntoElement, ParentElement,
+    SharedString, Styled, Task, Window, div,
 };
 use wrensmith_link::message::SceneEdit;
 use wrensmith_project::scenes::{self, AssetFile, FileKind, IsThere};
