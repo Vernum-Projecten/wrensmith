@@ -234,7 +234,8 @@ count as work too, and a save takes the name along. Before such a tab, its proje
 version closes, one dialog names the scenes and offers to save them, to close without saving, or to cancel. It closes
 only when every scene is saved. When a save fails, the dialog stays and says why below that scene. A scene whose file is
 gone says there that all of it would be lost. "Close without saving" throws away the work that the dialog names, and no
-other. Below a scene that could not be saved stands "Save a copy elsewhere…", which opens the window of the system for choosing a
+other. What happens stands above the scenes, and the buttons below them. The arrow and page keys show the rest when it does not
+fit. Below a scene that could not be saved stands "Save a copy elsewhere…", which opens the window of the system for choosing a
 place. The dialog then says where the work is, and closes only after "Close". Two scenes never go into one file, and the dialog
 waits while the window of the system is open. Before the app ends, it looks once more at every project, because a person can
 go on in another window. When only a game still runs, the dialog asks about
@@ -787,7 +788,7 @@ agrees to nothing. "Look at the new folder" leads to the question about trust, a
 window with nothing running. Its page then says why.
 
 When another folder is in the place, the question also names each scene of the old one that is not saved, with "Save a
-copy elsewhere…" below it. The focus starts there. A text that you still typed in a field is in the copy. What you do not
+copy elsewhere…" below it. The focus starts there, and the question scrolls so far that the button is in sight, also with large text in a small window. A text that you still typed in a field is in the copy. What you do not
 save stays in the recovery data, and comes back when you open your own folder. It also does after the folder moved, on a disk that tells one folder from
 another for good. Where it does not, as on many USB sticks, the question asks for a copy instead. When that
 data could not be written, or nobody knows whether it was, no key and no other way out closes the question. Then only a

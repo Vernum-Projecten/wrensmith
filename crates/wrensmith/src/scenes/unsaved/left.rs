@@ -4,14 +4,17 @@
 //! The unsaved work of a project whose place another folder has now. It stands in the question about that folder, and can
 //! be saved anywhere else. Nothing here reads or writes the new folder by itself.
 
+use std::cell::Cell;
 use std::path::PathBuf;
 
 use async_channel::Sender;
-use gpui_kit::component::StyledExt;
-use gpui_kit::component::v_flex;
+use gpui_kit::base::ElementExt;
+use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::{StyledExt, v_flex};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, FocusHandle, IntoElement, ParentElement, Point, Render, ScrollHandle, Styled, Task,
-    Window,
+    Context, FocusHandle, IntoElement, ParentElement, Render, ScrollHandle, SharedString, Styled,
+    Task, Window, div,
 };
 use wrensmith_desk::SceneCopy;
 use wrensmith_link::message::PathInProject;
@@ -22,6 +25,7 @@ use super::rows::{About, draw, folder_of, list};
 use crate::language::Text;
 use crate::pieces::{WithTip, at_start, button, text};
 use crate::scenes::open::LeftWork;
+use crate::window::reading;
 
 /// One scene that no file has as it is.
 struct Row {
@@ -50,8 +54,10 @@ pub(crate) struct Left {
     writes: Vec<Task<()>>,
     /// The person tried to leave, and some work would be gone.
     was_held: bool,
-    /// Where the words of the question are. The news stands above all of them.
+    /// Where the words of the question are.
     scroll: ScrollHandle,
+    /// The scene that the next picture of the question scrolls to. What the person hears stands right above the first one.
+    shows: Cell<Option<usize>>,
     _comes: Task<()>,
 }
 
@@ -99,6 +105,7 @@ impl Left {
             writes: Vec::new(),
             was_held: false,
             scroll: ScrollHandle::new(),
+            shows: Cell::new(None),
             _comes: comes,
         }
     }
@@ -134,7 +141,7 @@ impl Left {
     /// Says that the question stays, because some work would be gone.
     pub(crate) fn holds(&mut self, cx: &mut Context<Self>) {
         self.was_held = true;
-        self.scroll.set_offset(Point::default());
+        self.shows_next();
         cx.notify();
     }
 
@@ -142,11 +149,9 @@ impl Left {
         &self.scroll
     }
 
-    /// Returns what the question says above everything else.
-    pub(crate) fn news(&self) -> Option<Text> {
-        if self.rows.is_empty() {
-            None
-        } else if self.has_work() {
+    /// Returns what the person hears about what they did.
+    fn news(&self) -> Option<Text> {
+        if self.has_work() {
             let is_held = self.was_held && self.can_be_lost();
             is_held.then(|| Text::new("trust.ended.save_first"))
         } else {
@@ -163,10 +168,21 @@ impl Left {
         cx.notify();
     }
 
-    /// Returns what the person most likely needs next: the first scene without a copy, or the way on.
-    pub(crate) fn next(&self) -> &FocusHandle {
-        let row = self.rows.iter().find(|row| row.copy.is_none());
-        row.map_or(&self.goes_on, |row| &row.save)
+    /// Gives the focus to what the person most likely needs next: the first scene without a copy, or the way on.
+    pub(crate) fn focus_next(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let row = self.next().and_then(|place| self.rows.get(place));
+        let next = row.map_or(&self.goes_on, |row| &row.save);
+        next.focus(window, cx);
+        self.shows_next();
+        cx.notify();
+    }
+
+    fn next(&self) -> Option<usize> {
+        self.rows.iter().position(|row| row.copy.is_none())
+    }
+
+    fn shows_next(&self) {
+        self.shows.set(Some(self.next().unwrap_or_default()));
     }
 
     fn save(&mut self, place: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -212,10 +228,7 @@ impl Left {
                         row.copy = Some(copy);
                         this.work.is_settled(row.work.of().scene().clone());
                         this.stands(place, How::Waits, cx);
-                        this.next().focus(window, cx);
-                        if !this.has_work() {
-                            this.scroll.set_offset(Point::default());
-                        }
+                        this.focus_next(window, cx);
                     }
                     // Another place has it already.
                     Err(_) if row.copy.is_some() => {}
@@ -299,13 +312,29 @@ impl Render for Left {
             let unknown = unknown.map(|words| text("later", words));
             return v_flex().children(unknown).into_any_element();
         }
+        let shows = self.shows.take();
         let rows = self.rows.iter().enumerate();
-        let rows: Vec<_> = rows.map(|(place, row)| self.row(place, row, cx)).collect();
+        let rows: Vec<_> = rows
+            .map(|(place, row)| {
+                let row = div().child(self.row(place, row, cx));
+                let scroll = self.scroll.clone();
+                row.when(shows == Some(place), |row| {
+                    row.on_prepaint(move |at, window, cx| reading::shows(at, &scroll, window, cx))
+                })
+            })
+            .collect();
+        let news = self.news();
         v_flex()
             .w_full()
             .gap_3()
             .child(text("your-work", Text::new("trust.ended.your_work")).font_semibold())
             .children(self.later().map(|words| text("later", words)))
+            // It is there without words too, so that a screen reader hears them when they come.
+            .child(
+                LiveRegion::new("news", news.map_or_default(SharedString::from))
+                    .assertive()
+                    .when(news.is_none(), Styled::absolute),
+            )
             .child(list(rows, cx))
             .into_any_element()
     }

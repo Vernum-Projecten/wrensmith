@@ -14,7 +14,6 @@ use async_channel::Receiver;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::dialog::DialogFooter;
-use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::{ActiveTheme, WindowExt, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -156,8 +155,10 @@ pub(super) fn show(
         .map_or_else(ScrollHandle::new, |left| left.read(cx).scroll().clone());
     window.open_dialog(cx, move |dialog, window, cx| {
         if is_new.replace(false) {
-            let first = left.as_ref().map(|left| left.read(cx).next().clone());
-            first.unwrap_or_else(|| focus.clone()).focus(window, cx);
+            match &left {
+                Some(left) => left.update(cx, |left, cx| left.focus_next(window, cx)),
+                None => focus.focus(window, cx),
+            }
         }
         let work = left.as_ref().map(|left| left.read(cx));
         let has_work = work.is_some_and(Left::has_work);
@@ -198,7 +199,6 @@ pub(super) fn show(
                 close(window, cx);
             });
         let stays = left.clone();
-        let news = left.as_ref().map(|left| left.read(cx).news());
         let (work, place) = (left.clone(), scroll.clone());
         let words = move |cx: &App| {
             let what = what.iter().enumerate();
@@ -206,12 +206,6 @@ pub(super) fn show(
                 .flex_shrink_0()
                 .w_full()
                 .gap_3()
-                // It is there without words too, so that a screen reader hears them when they come.
-                .children(news.map(|news| {
-                    LiveRegion::new("news", news.map_or_default(SharedString::from))
-                        .assertive()
-                        .when(news.is_none(), Styled::absolute)
-                }))
                 .children(what.map(|(place, words)| text(("what", place), *words)))
                 .child(
                     text("folder", folder.clone()).font_family(cx.theme().mono_font_family.clone()),

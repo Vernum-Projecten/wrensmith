@@ -8,8 +8,7 @@ use std::path::Path;
 
 use gpui_kit::test::TestWindowExt;
 
-use super::desk;
-use super::projects::{Made, Scene};
+use super::projects::Made;
 use super::scenes::{HUT, game, keep_work, open, show, wait_for_the_picture};
 
 /// A project whose folder goes, and then another one in its place.
@@ -60,6 +59,8 @@ pub(crate) fn folders(to: &Path) -> Made {
 /// A project on a stick that says too little about itself. Only macOS makes one without an administrator.
 #[cfg(target_os = "macos")]
 pub(crate) fn disks(to: &Path) -> Made {
+    use super::desk;
+    use super::projects::Scene;
     use wrensmith_test_disks::{Disk, Kind};
 
     let (desk, usual) = game("wrensmith_stand_in", &[])?;

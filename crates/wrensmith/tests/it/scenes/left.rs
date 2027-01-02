@@ -3,6 +3,7 @@
 
 //! Unsaved work when another folder takes the place of an open project.
 
+use gpui_kit::test::ElementSnapshot;
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
 use wrensmith_scene::file::Recovery;
@@ -15,8 +16,8 @@ use crate::another_folder::{has, rename, replace, wait_question};
 
 const NOT_SAVED: &str = "herd.bsn, Not saved yet";
 
-/// Opens a project with two scenes that have work, and puts another folder in its place.
-fn replaced(cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+/// Opens a project with two scenes that have work.
+fn open_two(cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
     let (desk, folder) = prepare(&["herd.bsn", "other.bsn"]);
     let game = ProjectRoot::open(&folder).unwrap();
     for scene in ["herd.bsn", "other.bsn"] {
@@ -31,11 +32,26 @@ fn replaced(cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
         choose(&row, window, cx);
         wait_for("the picture", cx, draws(scene));
     }
-    replace(&desk, &folder);
+    (desk, folder, window)
+}
+
+fn put_another_in_its_place(
+    desk: &Desk,
+    folder: &Path,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) {
+    replace(desk, folder);
     write(&folder.join("assets/herd.bsn"), "#Theirs\n").unwrap();
     activate(window, cx);
     wait_question(cx);
     wait_words("Your work is still here", cx);
+}
+
+/// Does both.
+fn replaced(cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+    let (desk, folder, window) = open_two(cx);
+    put_another_in_its_place(&desk, &folder, window, cx);
     (desk, folder, window)
 }
 
@@ -96,22 +112,27 @@ fn work_of_a_folder_that_was_replaced_can_be_saved_elsewhere(cx: &mut TestAppCon
     wait_words("Another project is in this folder now", cx);
 }
 
-/// As in the question before something closes.
+/// With the largest text in the smallest window. Enter never presses a button that nobody sees.
 #[gpui_kit::test]
-fn the_keyboard_reaches_every_scene_of_a_folder_that_was_replaced(cx: &mut TestAppContext) {
-    let (desk, _folder, window) = replaced(cx);
-    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+fn the_button_for_enter_is_in_sight_when_a_folder_was_replaced(cx: &mut TestAppContext) {
+    let (desk, folder, window) = open_two(cx);
     size_text(200, &desk, window, cx);
-    for _ in 0..4 {
-        press(window, "pageup", cx);
-    }
-    assert!(!is_above("close-project", ("unsaved", 1_usize), window, cx));
-    wait_so("the last scene", cx, |cx| {
-        press(window, "pagedown", cx);
-        is_above("close-project", ("unsaved", 1_usize), window, cx)
-    });
-    // What the question says at the end stands above everything.
-    for name in ["a.bsn", "b.bsn"] {
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    put_another_in_its_place(&desk, &folder, window, cx);
+    for (place, name) in ["a.bsn", "b.bsn"].into_iter().enumerate() {
+        wait_so("the scene with the button", cx, |cx| {
+            is_above("close-project", ("unsaved", place), window, cx)
+        });
+        let has_focus = look(window, cx, |window| {
+            let all = window.find_all("save-copy");
+            all.first().and_then(ElementSnapshot::focused)
+        });
+        assert_eq!(has_focus, Some(Some(true)));
+        // The keyboard reaches the beginning too, and Enter still saves from there.
+        for _ in 0..4 {
+            press(window, "pageup", cx);
+        }
+        assert!(is_above("close-project", ("what", 0_usize), window, cx));
         press(window, "enter", cx);
         wait_so("the window of the system", cx, |cx| {
             cx.did_prompt_for_new_path()
@@ -121,8 +142,10 @@ fn the_keyboard_reaches_every_scene_of_a_folder_that_was_replaced(cx: &mut TestA
         wait_words(&format!("{name}."), cx);
     }
     wait_words("Everything is safe now.", cx);
+    // Those words stand between these two.
     wait_so("the words", cx, |cx| {
-        is_above("close-project", ("what", 0_usize), window, cx)
+        is_above("close-project", "your-work", window, cx)
+            && is_above("close-project", ("unsaved", 0_usize), window, cx)
     });
 }
 

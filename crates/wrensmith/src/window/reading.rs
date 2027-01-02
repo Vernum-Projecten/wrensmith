@@ -8,8 +8,8 @@ use gpui_kit::base::LayoutDirection;
 use gpui_kit::component::scroll::{ScrollableElement, Scrollbar, ScrollbarMode};
 use gpui_kit::component::v_flex;
 use gpui_kit::{
-    AnyElement, App, Div, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels,
-    ScrollHandle, StatefulInteractiveElement, Styled, TestSupportExt, Window, div, point,
+    AnyElement, App, Bounds, Div, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    Pixels, ScrollHandle, StatefulInteractiveElement, Styled, TestSupportExt, Window, div, point,
 };
 
 /// The part of the visible text that one press of an arrow key moves.
@@ -112,4 +112,19 @@ pub(crate) fn scrolls_with_keys<E: InteractiveElement>(element: E, scroll: &Scro
         window.refresh();
         cx.stop_propagation();
     })
+}
+
+/// Scrolls so far down that a part of the text stands above the lower edge, and never further.
+///
+/// GPUI Kit brings into view what a key moved the focus to. This is for a focus that the app gives itself. Call it with
+/// where the part is drawn.
+pub(crate) fn shows(part: Bounds<Pixels>, scroll: &ScrollHandle, window: &Window, cx: &mut App) {
+    let scroll = scroll.clone();
+    window.defer(cx, move |window, _| {
+        let offset = scroll.offset();
+        let next = offset.y + scroll.bounds().bottom() - part.bottom();
+        let most = scroll.max_offset().y;
+        scroll.set_offset(point(offset.x, next.clamp(-most, Pixels::ZERO)));
+        window.refresh();
+    });
 }

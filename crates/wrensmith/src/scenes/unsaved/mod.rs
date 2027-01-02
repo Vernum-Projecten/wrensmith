@@ -887,6 +887,8 @@ impl Render for Question {
                     .assertive()
                     .when(self.news.is_none(), Styled::absolute),
             )
+            // What Enter does stands above the scenes, where it is in sight at once.
+            .children(trash)
             .children(
                 (self.is_on_its_way && self.coming.is_empty())
                     .then(|| text("on-its-way", Text::new("unsaved.on_its_way"))),
@@ -908,7 +910,6 @@ impl Render for Question {
                     .child(text("words", words.clone()).flex_1().min_w_0())
             }))
             .children((!rows.is_empty()).then(|| list(rows, cx)))
-            .children(trash)
             .children(about_games.map(|words: SharedString| text("game", words)))
             .into_any_element();
         words_of_a_question("unsaved-question", &self.scroll, words, cx)

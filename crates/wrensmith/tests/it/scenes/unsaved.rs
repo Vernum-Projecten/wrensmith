@@ -181,7 +181,8 @@ fn work_that_cannot_be_saved_goes_into_a_copy(cx: &mut TestAppContext) {
     assert_eq!(huts(&folder), 0);
 }
 
-/// With its work in a copy, only the file of the scene goes to the trash.
+/// With its work in a copy, only the file of the scene goes to the trash. What goes is in sight before Enter does it, also
+/// with the largest text in the smallest window.
 #[gpui_kit::test]
 fn a_deleted_scene_with_a_copy_says_what_goes(cx: &mut TestAppContext) {
     let (desk, folder) = with_work();
@@ -191,11 +192,21 @@ fn a_deleted_scene_with_a_copy_says_what_goes(cx: &mut TestAppContext) {
     fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
     wait_words("Another program changed the file of herd.bsn", cx);
     manage::focus_the_list(window, cx);
+    size_text(200, &desk, window, cx);
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
     act(window, "scene::Delete", cx);
     wait_for_the_question("unsaved-question", window, cx);
     wait_words("“Save and delete” puts the scene into", cx);
-    click("save-and-close", cx);
-    click("save-copy", cx);
+    assert!(is_above("save-and-close", "trash", window, cx));
+    press(window, "enter", cx);
+    wait_id("save-copy", cx);
+    for _ in 0..4 {
+        if look(window, cx, |it| it.find("save-copy").focused()) == Some(Some(true)) {
+            break;
+        }
+        press(window, "tab", cx);
+    }
+    press(window, "enter", cx);
     wait_so("the window of the system", cx, |cx| {
         cx.did_prompt_for_new_path()
     });
@@ -204,7 +215,8 @@ fn a_deleted_scene_with_a_copy_says_what_goes(cx: &mut TestAppContext) {
     cx.simulate_new_path_selection(|_| Some(to));
     wait_words("Your work is in the copy.", cx);
     wait_without("“Save and delete” puts the scene into", cx);
-    click("go-on", cx);
+    wait_so("what goes", cx, |cx| is_above("go-on", "trash", window, cx));
+    press(window, "enter", cx);
     wait_so("the file in the trash", cx, |_| {
         desk.path("trash/herd.bsn").exists()
     });
