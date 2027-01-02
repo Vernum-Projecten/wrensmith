@@ -513,7 +513,7 @@ What stays when the window is 800 by 500 pixels. The last places go behind the t
 
 ### Large text
 
-The editor in the smallest window with its text at 200%. One button at the top has every place with its name. The tools take two lines, and the button "View" has the rest of the view. Requirements: DSK-7, DSK-15.
+The editor in the smallest window with its text at 200%. One button at the top has every place with its name. The tools take two lines, and the button "View" has the rest of the view. The mark of the axes has no room there. Requirements: DSK-7, DSK-15.
 
 ![Large text screen: the smallest window with text at 200%, and the open menu with the places](large-text.jpg)
 

@@ -270,9 +270,6 @@ Two buttons in the bar have the steps: one for moving, with those for scaling in
 lists switch Snap on and off and say how large a step is, and choosing a size switches it on. The handles and the keys
 take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line.
 
-The second bar says how you look: Perspective, Lit, Show and the speed of the camera. When both do not
-fit beside each other, it becomes one button, "View", and each of the four opens its own menu from there.
-
 The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
 thing that was selected last. The Edit menu has both choices too.
 
