@@ -114,7 +114,8 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  # The checks of a pull request use a saved build of this compiler. This one tests the very file that people get.
+  # This tries the very file that people get. All tests of the engine run with a build of the same source, in
+  # windows-compiler.yml before `main` saves it and then in the checks of each pull request.
   engine:
     name: engine with that compiler
     needs: compiler
@@ -142,10 +143,10 @@ jobs:
           path: target/debug
       - name: The first picture
         run: cargo test --locked -p wrensmith_engine --test it -- --ignored --nocapture --exact measure::the_first_whole_picture
-      - name: All tests
+      - name: The engine takes it, and shows every kind of scene with it
         env:
           WRENSMITH_ENGINE_LOG: all
-        run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
+        run: cargo nextest run --locked -p wrensmith_engine --test it --no-fail-fast -E 'test(/^(joining|looks|pictures|scenes|sprites)::/)'
       # A repair by Windows Installer can leave a damaged file there.
       - name: With a damaged compiler it takes the one of Windows
         shell: bash
