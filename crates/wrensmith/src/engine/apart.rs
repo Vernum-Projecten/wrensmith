@@ -501,6 +501,43 @@ impl Engine {
         }
     }
 
+    /// Lets what is hidden, locked and selected go along with a scene that got another name. Its things keep their
+    /// numbers.
+    pub(crate) fn is_renamed(
+        &mut self,
+        from: &PathInProject,
+        to: &PathInProject,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(of_scene) = self.apart.remove(from) {
+            self.apart.insert(to.clone(), of_scene);
+        }
+        if let Some(things) = self.selected.remove(from) {
+            self.selected.insert(to.clone(), things);
+        }
+        let things = self.kept_apart.remove(from);
+        // A scene that had this name before can have left something.
+        let of_another = self.kept_apart.remove(to);
+        if things.is_none() && of_another.is_none() {
+            return;
+        }
+        if let Some(things) = &things {
+            self.kept_apart.insert(to.clone(), things.clone());
+        }
+        let Some(game) = self.game.as_ref().map(|game| game.place.clone()) else {
+            return;
+        };
+        let moves = [(from, None), (to, things)];
+        for (scene, things) in moves {
+            let change = Change {
+                game: game.clone(),
+                scene: scene.clone(),
+                things: things.unwrap_or_default(),
+            };
+            self.unsaved_apart.save(change, cx);
+        }
+    }
+
     /// Gives an engine what is hidden and locked in every scene.
     pub(super) fn give_all_apart(&self, link: &Link) {
         for scene in self.apart.keys() {

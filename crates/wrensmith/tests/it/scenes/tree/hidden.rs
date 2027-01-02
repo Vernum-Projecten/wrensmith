@@ -111,6 +111,41 @@ fn what_is_hidden_or_locked_is_so_again_after_a_restart(cx: &mut TestAppContext)
     assert_eq!(hears(), [true, true]);
 }
 
+#[gpui_kit::test]
+fn what_is_hidden_stays_so_when_the_scene_gets_another_name(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&[]);
+    write(&folder.join("assets/island.bsn"), TEXT).unwrap();
+    start(&desk, cx);
+    let window = open_with_the_tree(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the tree", cx, |window| !rows(window).is_empty());
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "h", cx);
+    wait_for("one that is hidden", cx, |window| marks(window) == [1, 0]);
+    wait_so("the list", cx, |_| closed_scenes(&desk).contains("House"));
+    let list = serde_json::json!({ "tab": "scenes" });
+    act_with(window, "panel::Open", list, cx);
+    wait_id("scenes", cx);
+    manage::focus_the_list(window, cx);
+    press(window, "f2", cx);
+    wait_id("rename", cx);
+    manage::type_text(window, "beach", cx);
+    press(window, "enter", cx);
+    wait_words("3D view of beach.bsn", cx);
+    act_with(
+        window,
+        "panel::Open",
+        serde_json::json!({ "tab": "scene" }),
+        cx,
+    );
+    wait_for("the mark", cx, |window| marks(window) == [1, 0]);
+    wait_so("the list", cx, |_| {
+        let kept = closed_scenes(&desk);
+        kept.contains("beach.bsn") && !kept.contains("island.bsn")
+    });
+}
+
 /// Nobody changes in the 3D view what they do not see there.
 #[gpui_kit::test]
 fn the_view_leaves_alone_what_is_hidden(cx: &mut TestAppContext) {

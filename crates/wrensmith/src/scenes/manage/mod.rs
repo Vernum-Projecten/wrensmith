@@ -218,8 +218,12 @@ fn is_renamed(
     window: &Window,
     cx: &mut App,
 ) {
-    let scenes = project.read(cx).engine().read(cx).scenes().clone();
-    scenes.update(cx, |scenes, cx| scenes.is_renamed(from, to, cx));
+    let engine = project.read(cx).engine().clone();
+    engine.update(cx, |engine, cx| {
+        engine.is_renamed(from, to, cx);
+        let scenes = engine.scenes().clone();
+        scenes.update(cx, |scenes, cx| scenes.is_renamed(from, to, cx));
+    });
     let [tab, by] = [from, to].map(|scene| documents::name(SCENE, scene.as_str()));
     window.defer(cx, move |window, cx| {
         window.dispatch_action(Box::new(Replace { tab, by: Some(by) }), cx);
