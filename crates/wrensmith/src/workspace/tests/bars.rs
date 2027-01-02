@@ -160,14 +160,14 @@ fn the_names_come_and_go_and_the_choice_stays(cx: &mut TestAppContext) {
     assert!(!cx.read(|cx| preferences::current(cx).shows_bar_names()));
 }
 
-/// Two icons at a time at 200%, and each of them is whole.
+/// The largest text at which the smallest window has the bars.
 #[gpui_kit::test]
 fn every_icon_fits_in_the_smallest_window(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
     resize_window(window, 800., 500., cx);
     let look = Look {
-        size: InterfaceSize::new(200),
+        size: InterfaceSize::new(150),
         ..Look::default()
     };
     cx.update(|cx| set_look(look, cx));
@@ -189,6 +189,60 @@ fn every_icon_fits_in_the_smallest_window(cx: &mut TestAppContext) {
         .unwrap();
         act(window, ShowNames, cx);
     }
+}
+
+/// A button at the top has all of it while there is no room for the bars.
+#[gpui_kit::test]
+fn one_button_takes_the_place_of_both_bars(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let size_text = |percent, cx: &mut TestAppContext| {
+        let size = InterfaceSize::new(percent);
+        let look = Look {
+            size,
+            ..Look::default()
+        };
+        cx.update(|cx| set_look(look, cx));
+        cx.run_until_parked();
+    };
+    // The left bar, the right bar and the button.
+    let shown = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            ["left-bar", "right-bar", "place"].map(|id| window.try_find(id).is_some())
+        })
+        .unwrap()
+    };
+    resize_window(window, 800., 500., cx);
+    assert_eq!(shown(cx), [true, true, false]);
+    // The keyboard is in the bar when it goes.
+    cx.simulate_keystrokes(window, "f6");
+    cx.run_until_parked();
+    size_text(200, cx);
+    assert_eq!(shown(cx), [false, false, true]);
+    let room = cx.read(workspace_bounds);
+    assert_eq!((room.left(), room.size.width), (px(0.), px(800.)));
+
+    cx.simulate_keystrokes(window, "enter");
+    cx.run_until_parked();
+    let names = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let items = window.find_all_by_role(Role::MenuItem);
+        let names = items.iter().filter_map(|item| item.label());
+        names.map(str::to_owned).collect::<Vec<_>>()
+    });
+    let all = ["Scene", "Add", "File", "Tools", "Edit", "Task"];
+    assert_eq!(names.unwrap(), all);
+    click_label("Tools", window, cx);
+    assert!(on_screen(cx).contains(&"console"));
+    assert_eq!(focused(window, cx), Some("console"));
+    click_label("Scene", window, cx);
+    cx.simulate_keystrokes(window, "enter");
+    cx.run_until_parked();
+    assert_eq!(focused(window, cx), Some("view"));
+
+    size_text(100, cx);
+    assert_eq!(shown(cx), [true, true, false]);
 }
 
 /// Somebody without a mouse reads the name too, and hears whether a panel is open.

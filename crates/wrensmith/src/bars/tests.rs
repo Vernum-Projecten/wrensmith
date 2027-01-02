@@ -7,18 +7,24 @@
 )]
 
 use gpui_kit::component::label::Label;
-use gpui_kit::test::{TestQueryExt, TestWindowExt};
+use gpui_kit::component::menu::PopupMenuItem;
+use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    App, AppContext, Context, IntoElement, Pixels, Render, Role, TestAppContext, Window, px, size,
+    App, AppContext, Bounds, Context, IntoElement, MouseButton, Pixels, Render, Role,
+    TestAppContext, Window, px, size,
 };
 
+use super::cog::item;
 use super::{Spot, StatusWords, add, height};
+use crate::language::Text;
 use crate::layouts;
 use crate::panels::tests::add_all;
 use crate::process::tests::start_app_with;
 use crate::theme::{
-    InterfaceSize, Look, bottom_bar_height, set_look, title_bar_height, top_bar_height,
+    Brightness, Dark, InterfaceSize, Look, NormalSize, bottom_bar_height, look, set_look,
+    title_bar_height, top_bar_height,
 };
+use crate::window::questions::tests::read;
 
 struct Words(&'static str);
 
@@ -107,6 +113,76 @@ fn the_buttons_say_their_names(cx: &mut TestAppContext) {
         window.click("cog", cx);
         window.render_frame(cx);
         assert!(!window.find_all_by_role(Role::MenuItem).is_empty());
+    })
+    .unwrap();
+}
+
+/// The cog shows the same marks as the menus of the app, and its choices do the same.
+#[gpui_kit::test]
+fn the_cog_shows_what_is_chosen_and_changes_it(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_app_with(around.path(), add_all, cx);
+    // Whether the items "Dark" and "Normal size" have a mark, and whether they are grey.
+    let marks = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        let of = |item: PopupMenuItem| match item {
+            PopupMenuItem::Item {
+                checked, disabled, ..
+            } => (checked, disabled),
+            _ => panic!("another kind of item"),
+        };
+        cx.update(|cx| {
+            let dark = item(Text::new("menu.view.dark"), Dark, cx);
+            let size = item(Text::new("menu.view.normal_size"), NormalSize, cx);
+            [of(dark), of(size)]
+        })
+    };
+    let choose = |names: [&str; 3], cx: &mut TestAppContext| {
+        for name in names {
+            read(window, cx);
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                let at = window.find_by_label(name).bounds().center();
+                window.pointer_move(at, None, cx);
+                window.pointer_down(at, MouseButton::Left, cx);
+                window.pointer_up(at, MouseButton::Left, cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+    };
+    assert_eq!(marks(cx), [(false, false), (false, true)]);
+    choose(["Settings", "Theme", "Dark"], cx);
+    assert_eq!(cx.update(|cx| look(cx).brightness), Brightness::Dark);
+    assert_eq!(marks(cx), [(true, false), (false, true)]);
+    choose(["Settings", "Text size", "Larger"], cx);
+    assert_eq!(cx.update(|cx| look(cx).size.percent()), 110);
+    assert_eq!(marks(cx), [(true, false), (false, false)]);
+}
+
+/// The button for the place pushes the middle aside, and no part lies over another one.
+#[gpui_kit::test]
+fn the_parts_at_the_top_stand_beside_each_other_in_the_smallest_window(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let fill = |cx: &mut App| {
+        add_all(cx);
+        add(Spot::Game, |_, _| Words("play"), cx);
+    };
+    let window = start_app_with(around.path(), fill, cx);
+    let look = Look {
+        size: InterfaceSize::new(200),
+        ..Look::default()
+    };
+    cx.update(|cx| set_look(look, cx));
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let names = ["project-menu", "place", "play", "find-command", "cog"];
+        let places = names.map(|name| window.find(name).bounds());
+        let is_beside = |one: &Bounds<Pixels>, next: &Bounds<Pixels>| one.right() <= next.left();
+        assert!(places.is_sorted_by(is_beside), "{places:?}");
+        assert!(places[4].right() <= window.viewport_size().width);
     })
     .unwrap();
 }

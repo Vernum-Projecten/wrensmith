@@ -369,10 +369,11 @@ impl Render for MainWindow {
         let (window, body) = match &self.body {
             Body::Panels { workspace, bars } => {
                 let window = workspace::handle(workspace, window, cx);
-                let [left, right] = bars.clone();
+                let has_bars = workspace.read(cx).has_bars();
+                let [left, right] = bars.clone().map(|bar| has_bars.then_some(bar));
                 let panels = div().flex_1().min_w_0().h_full().child(workspace.clone());
                 let row = h_flex().flex_row_dir(cx).size_full();
-                (window, row.child(left).child(panels).child(right))
+                (window, row.children(left).child(panels).children(right))
             }
             Body::Start(page) => (window, div().size_full().child(page.clone())),
         };

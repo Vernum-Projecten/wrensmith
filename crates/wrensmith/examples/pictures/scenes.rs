@@ -789,6 +789,7 @@ pub(crate) fn places(to: &Path) -> Made {
     for key in ["escape", "escape"] {
         pointer(&mut scene, |window, cx| window.press(key, cx))?;
     }
+    scene.draw_smallest("places-button", to, |scene| scene.click("place"))?;
     scene.click("bar-inspector")?;
     scene.click("bar-inspector")?;
     scene.draw("places-right", to)?;

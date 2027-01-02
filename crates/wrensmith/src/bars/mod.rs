@@ -9,6 +9,7 @@
 
 mod all_projects;
 mod cog;
+mod place;
 mod search;
 pub(crate) mod sides;
 #[cfg(test)]
@@ -39,6 +40,8 @@ pub enum Spot {
     Home,
     /// Behind it: the project of the window, with the menu of all projects.
     Projects,
+    /// Behind it, in a window without room for the bars at the sides: the place where the person works.
+    Place,
     /// Behind it: saving, undo and redo.
     Edit,
     /// At the top, in the middle: playing the game.
@@ -201,6 +204,8 @@ impl Bars {
         if let Some(workspace) = workspace {
             let cog = cx.new(|_| cog::Cog::new(workspace.clone()));
             items.insert(Spot::Cog, cog.into());
+            let place = cx.new(|cx| place::PlaceButton::new(workspace.clone(), window, cx));
+            items.insert(Spot::Place, place.into());
         }
         Self { items }
     }
@@ -223,10 +228,10 @@ impl Bars {
             .gap_2()
             .text_normal()
             .child(
+                // Without a least width of zero, so it pushes the middle aside and never lies under it.
                 div()
                     .flex_1()
-                    .min_w_0()
-                    .child(self.row(&[Spot::Home, Spot::Projects, Spot::Edit], cx)),
+                    .child(self.row(&[Spot::Home, Spot::Projects, Spot::Place, Spot::Edit], cx)),
             )
             .child(self.row(&[Spot::Game], cx))
             .child(

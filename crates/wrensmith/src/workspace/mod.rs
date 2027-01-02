@@ -74,6 +74,8 @@ pub(crate) struct Workspace {
     bar: FocusHandle,
     /// The icons of the panels in both bars, by the names of the panels.
     icons: HashMap<SharedString, FocusHandle>,
+    /// Whether the window has room for the bars at the sides. A button at the top has all of it when not.
+    has_bars: bool,
     /// How wide the bars at the sides were.
     bars: Pixels,
     /// A person carries a panel through the window.
@@ -90,6 +92,10 @@ impl Workspace {
     /// Returns where the panels are in the window.
     pub(crate) fn bounds(&self, cx: &App) -> gpui_kit::Bounds<Pixels> {
         self.area.read(cx).bounds()
+    }
+
+    pub(crate) const fn has_bars(&self) -> bool {
+        self.has_bars
     }
 
     /// Builds the panels where they were the last time.
@@ -120,7 +126,7 @@ impl Workspace {
             DockArea::new("panels", Some(shape::VERSION), window, cx).with_renderer(Rc::new(skin))
         });
         if let Some(kit) = look {
-            // The menu, the palette and the layout button open and close a side, and the
+            // The menu, the palette and the bars open and close a side, and the
             // keyboard reaches them. It does not reach the buttons of GPUI Kit for this.
             kit.set_panel_style(PanelStyle::TabBar, cx);
             kit.set_toggle_button_visible(false, cx);
@@ -142,6 +148,7 @@ impl Workspace {
             works_in: None,
             bar: cx.focus_handle(),
             icons: HashMap::new(),
+            has_bars: true,
             bars: bars::sides::width(cx),
             drags: false,
             saved: None,

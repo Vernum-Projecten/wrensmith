@@ -19,8 +19,8 @@ use gpui_kit::component::{ActiveTheme, Icon, Selectable, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Axis, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, actions, deferred, div, rems,
+    ParentElement, Pixels, Point, Render, Role, SharedString, Size, StatefulInteractiveElement,
+    Styled, Subscription, Window, actions, deferred, div, rems,
 };
 
 use crate::language::Text;
@@ -92,6 +92,49 @@ pub(crate) fn width(cx: &App) -> Pixels {
     scaled(if shows_names { names } else { icons }, cx)
 }
 
+/// A window with less than this has no room for the bars, in pixels at a text size of 100%.
+const LEAST_WIDTH: f32 = 480.;
+/// What a bar has above and below its buttons, with the line between two groups.
+const AROUND: f32 = 24.;
+/// Between two buttons.
+const GAP: f32 = 4.;
+
+/// Whether both bars fit beside the panels. `count` is how many buttons the longer one has.
+pub(crate) fn fit(room: Size<Pixels>, count: usize, cx: &App) -> bool {
+    let shows_names = preferences::current(cx).shows_bar_names();
+    let [_, button] = if shows_names {
+        BUTTON_WITH_NAME
+    } else {
+        BUTTON
+    };
+    let column = (0..count).fold(AROUND, |height, _| height + button + GAP);
+    room.width >= scaled(LEAST_WIDTH, cx) && room.height >= scaled(column, cx)
+}
+
+/// Returns what a screen reader says about a place.
+pub(super) fn words(name: &SharedString, is_unsaved: bool) -> SharedString {
+    if is_unsaved {
+        Text::new("places.unsaved").with(&[("name", name)])
+    } else {
+        name.clone()
+    }
+}
+
+/// Draws the dot of unsaved work, so many pixels from the top and the end of what it stands on.
+pub(super) fn dot(from: [f32; 2], cx: &App) -> Div {
+    let [size, ring] = DOT.map(|length| scaled(length, cx));
+    let [top, end] = from.map(|length| scaled(length, cx) - ring);
+    div()
+        .absolute()
+        .top(top)
+        .inset_e(end, cx)
+        .size(size)
+        .rounded_full()
+        .border(ring)
+        .border_color(cx.theme().sidebar)
+        .bg(cx.theme().foreground)
+}
+
 /// One button of a bar.
 struct Item {
     /// Never changes, and is the permanent name of a panel.
@@ -135,7 +178,7 @@ impl SideBar {
 
     /// Whether a scene has something that its file does not have, also one that is not open yet. The list of the
     /// scenes says the same.
-    fn has_unsaved(&self, cx: &App) -> bool {
+    pub(super) fn has_unsaved(&self, cx: &App) -> bool {
         self.scenes.as_ref().is_some_and(|scenes| {
             let scenes = scenes.read(cx);
             scenes.unsaved_now().next().is_some() || scenes.kept().next().is_some()
@@ -176,11 +219,7 @@ impl SideBar {
         } else {
             self.workspace.update(cx, |it, cx| it.icon(&item.id, cx))
         };
-        let words = if item.is_unsaved {
-            Text::new("places.unsaved").with(&[("name", &item.name)])
-        } else {
-            item.name.clone()
-        };
+        let words = words(&item.name, item.is_unsaved);
         let theme = cx.theme();
         let is_chosen_by_windows = has_chosen_colours(cx);
         let (fill, text) = if is_chosen_by_windows {
@@ -238,18 +277,7 @@ impl SideBar {
                     });
                 }
             });
-        let dot = item.is_unsaved.then(|| {
-            let [size, ring] = DOT.map(|length| scaled(length, cx));
-            div()
-                .absolute()
-                .top(scaled(4., cx) - ring)
-                .inset_e(scaled(5., cx) - ring, cx)
-                .size(size)
-                .rounded_full()
-                .border(ring)
-                .border_color(cx.theme().sidebar)
-                .bg(cx.theme().foreground)
-        });
+        let dot = item.is_unsaved.then(|| dot([4., 5.], cx));
         // GPUI shows a tip for the pointer only.
         let has_keyboard = focus.is_focused(window) && window.last_input_was_keyboard();
         let tip = (has_keyboard && !shows_names).then(|| self.tip(words, window, cx));

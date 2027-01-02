@@ -89,7 +89,7 @@ fn fill(
 }
 
 /// Returns an item as the menus of the app show it now.
-fn item(text: Text, action: impl Action, cx: &App) -> PopupMenuItem {
+pub(super) fn item(text: Text, action: impl Action, cx: &App) -> PopupMenuItem {
     let state = cx.try_global::<Menus>().and_then(|it| it.state(&action));
     let state = state.unwrap_or_default();
     PopupMenuItem::new(text)

@@ -14,7 +14,7 @@ use std::path::Path;
 use gpui_kit::component::{ActiveTheme, Theme};
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, MouseButton, Pixels, Point, TestAppContext,
+    AnyWindowHandle, App, AppContext, MouseButton, Pixels, Point, Role, TestAppContext,
     VisualTestContext, Window, px,
 };
 use wrensmith_desktop::look::{ChosenColours, Contrast as SystemContrast, SystemLook};
@@ -103,11 +103,22 @@ fn the_shortcuts_open_at_their_page(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let window = cx.windows()[1];
     assert!(says(&page, window, cx), "it opens there");
-    click_name("General", window, cx);
-    assert!(!says(&page, window, cx));
-    cx.update(|cx| cx.dispatch_action(&KeyboardShortcuts));
-    cx.run_until_parked();
-    assert!(says(&page, window, cx), "it goes there");
+    // A search that leaves the page out goes too.
+    for search in ["", "contrast"] {
+        click_name("General", window, cx);
+        if !search.is_empty() {
+            see(window, cx, |window, cx| {
+                let fields = window.find_all_by_role(Role::TextInput);
+                // The search stands over the list of pages.
+                click_at(fields[0].bounds().center(), window, cx);
+                window.input(search, cx);
+            });
+        }
+        assert!(!says(&page, window, cx));
+        cx.update(|cx| cx.dispatch_action(&KeyboardShortcuts));
+        cx.run_until_parked();
+        assert!(says(&page, window, cx), "it goes there from \"{search}\"");
+    }
     assert_eq!(cx.windows().len(), 2);
 }
 

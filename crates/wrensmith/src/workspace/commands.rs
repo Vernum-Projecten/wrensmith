@@ -324,7 +324,7 @@ impl Workspace {
             now = Some(stops.len());
         }
         let mut kinds = self.slots.kinds().iter();
-        let first = kinds.find(|kind| here(kind.name()));
+        let first = kinds.find(|kind| self.has_bars && here(kind.name()));
         stops.extend(first.and_then(|kind| self.icons.get(kind.name()).cloned()));
         if let Some(next) = step(now, stops.len(), forward).and_then(|at| stops.get(at)) {
             next.focus(window, cx);

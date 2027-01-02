@@ -696,6 +696,32 @@ fn the_button_for_hidden_tabs_is_there_only_when_some_are_hidden(cx: &mut TestAp
     }
 }
 
+/// The tab in front stays in sight when the window gets smaller.
+#[gpui_kit::test]
+fn the_tab_in_front_is_in_sight_in_a_smaller_window(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    for tab in ["Tools", "File", "Edit", "Task"] {
+        let tab = tab_at(tab, window, cx);
+        drag(window, tab, point(px(600.), px(400.)), cx);
+    }
+    assert_eq!(focused(window, cx), Some("agent"));
+    for wide in [1000., 500., 400.] {
+        resize_window(window, wide, 900., cx);
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.render_frame(cx);
+            let tabs = window.find_all_by_role(Role::Tab);
+            let front = tabs.iter().find(|tab| tab.label() == Some("Task")).unwrap();
+            let (front, room) = (front.bounds(), workspace_bounds(cx));
+            assert!(front.left() >= room.left(), "{wide}: {front:?}");
+            assert!(front.right() <= room.right(), "{wide}: {front:?}");
+        })
+        .unwrap();
+    }
+}
+
 /// A person can put two panels of the bottom beside each other.
 #[gpui_kit::test]
 fn the_minus_leaves_the_part_beside_it(cx: &mut TestAppContext) {
