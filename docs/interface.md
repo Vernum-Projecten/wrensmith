@@ -166,8 +166,9 @@ bars at the sides, and the project and the branch at the top left, are planned.
 - **Inspector**, at the right, has the thing that was selected last: its name, its transform and all its parts, also those
   that the game adds by itself. Enter, or leaving a field, makes one step for undo. Escape brings the old value back. A comma counts as the
   point, and the unit can stand behind the number. Saving and closing take a text or a colour along that is still in a field, and closing
-  says which text is no value. When the 3D view is too busy to take a change, closing waits two seconds and then says that
-  it is still on its way. A change that the scene refuses meanwhile keeps the question open, with its name.
+  says which text is no value. When the 3D view or the disk is too busy to take a change, closing waits two seconds and then
+  names what is still on its way. Saving waits for it once more, and nothing closes without it. A change that does not work meanwhile keeps the
+  question open, with the reason.
   A value that differs from its start has a brighter name, and beside it a button that brings the start back.
   The room for that button is always there, so a change moves nothing.
   A drag to the side on the letter or the name of a number changes it, and the 3D view follows. `Shift` goes ten times as

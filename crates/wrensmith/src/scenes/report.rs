@@ -5,10 +5,12 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{App, Context, Entity, SharedString};
+use async_channel::Sender;
+use gpui_kit::{App, Context, Entity, SharedString, WeakEntity};
 use wrensmith_link::message::PathInProject;
 
 use super::open::{OpenScenes, Opened, Saves};
+use super::reasons::in_the_question;
 use super::{gone, name, tab, words};
 use crate::language::Text;
 use crate::messages::{self, Act, Words};
@@ -98,12 +100,36 @@ pub(crate) struct Change {
     report: Running,
     scene: PathInProject,
     shows: Way,
+    scenes: WeakEntity<OpenScenes>,
+    /// What closes the scene waits for this.
+    _until: Sender<()>,
+}
+
+/// What a person changes, for the words about it.
+#[derive(Clone, Copy)]
+pub(crate) enum Changes {
+    Colour,
+    Thing,
+    Component,
 }
 
 impl Change {
-    /// Puts it in the list when it takes long.
-    pub(crate) fn begin(project: &Entity<Project>, scene: &PathInProject, cx: &mut App) -> Self {
+    /// Puts it in the list when it takes long, and lets nothing close without it.
+    pub(crate) fn begin(
+        project: &Entity<Project>,
+        scene: &PathInProject,
+        what: Changes,
+        cx: &mut App,
+    ) -> Self {
         project.update(cx, |project, cx| {
+            let scenes = project.engine().read(cx).scenes().clone();
+            let sentence = match what {
+                Changes::Colour => Text::new("unsaved.coming.colour"),
+                Changes::Thing => Text::new("unsaved.coming.thing"),
+                Changes::Component => Text::new("unsaved.coming.component"),
+            };
+            let sentence = about(sentence, scene)();
+            let until = scenes.update(cx, |scenes, _| scenes.comes_later(sentence));
             let not_changed = about(Text::new("work.scene.not_changed"), scene);
             let begin = Begin {
                 title: about(Text::new("work.scene.changing"), scene),
@@ -118,12 +144,20 @@ impl Change {
                 report: Running::begin_unseen(begin, goes_on(false), cx),
                 scene: scene.clone(),
                 shows: shows(scene, project, cx),
+                scenes: scenes.downgrade(),
+                _until: until,
             }
         })
     }
 
     /// Says how it went, with the reason when it did not work.
     pub(crate) fn end(self, went: Result<(), SharedString>, cx: &mut App) {
+        if let Err(why) = &went {
+            let why = in_the_question(why);
+            let told = self.scenes.update(cx, |scenes, _| scenes.did_not_take(why));
+            // Fails when the window closed in the meantime.
+            drop(told);
+        }
         let end = match went {
             Ok(()) => End::Done {
                 title: about(Text::new("work.scene.changed"), &self.scene),

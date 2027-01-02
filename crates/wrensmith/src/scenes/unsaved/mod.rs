@@ -218,9 +218,7 @@ fn open(
         let sent = send_typed(&scenes, is_here.then_some(&mut *window), cx);
         waits.extend(sent.wait);
         no_value.extend(sent.no_value);
-        // What the person did right behind a click belongs to their work too.
-        let engine = project.read(cx).engine().clone();
-        waits.extend(until_done(vec![when_all_went(&engine, cx)], cx));
+        waits.extend(still_coming(&project, &scenes, cx));
         let Some(deciding) = scenes.read(cx).deciding() else {
             no_desk.push(project);
             return None;
@@ -260,6 +258,7 @@ fn open(
             no_value,
             not_taken: Vec::new(),
             is_on_its_way: false,
+            coming: Vec::new(),
             stage: Stage::Asks,
             news: None,
             then: Some(then),
@@ -277,13 +276,27 @@ fn open(
                 question.update(cx, |question, cx| {
                     question.note_refusals(cx);
                     question.rows = rows;
-                    question.is_on_its_way = is_on_its_way;
+                    question.note_what_comes(is_on_its_way, cx);
                     question.only_game = !question.has_work();
                 });
                 show(&question, window, cx);
             }));
         })
         .detach();
+}
+
+/// Waits for what the desk of a project does not have yet: a change whose file comes first, and what the person did right
+/// behind a click. Nothing when it has everything.
+fn still_coming(
+    project: &Entity<Project>,
+    scenes: &Entity<OpenScenes>,
+    cx: &mut App,
+) -> Option<Task<()>> {
+    let engine = project.read(cx).engine().clone();
+    let mut all = vec![when_all_went(&engine, cx)];
+    all.extend(scenes.read(cx).coming().map(|it| it.ends.clone()));
+    all.retain(|it| !it.is_closed());
+    until_done(all, cx)
 }
 
 /// Lets the agents go on. The last one of a desk waits for the disk, so this happens in the background.
@@ -406,6 +419,8 @@ struct Question {
     not_taken: Vec<SharedString>,
     /// An edit has not reached its scene, because the 3D view or a disk is busy.
     is_on_its_way: bool,
+    /// A sentence for each of these that has a name.
+    coming: Vec<SharedString>,
     stage: Stage,
     /// What a person has to know about the last try.
     news: Option<Text>,
@@ -420,20 +435,24 @@ impl Question {
     fn save_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.stage, self.news) = (Stage::Saves, None);
         cx.notify();
-        if !self.is_on_its_way {
+        let asked = self.asked.iter();
+        let waits = asked.filter_map(|asked| still_coming(&asked.project, &asked.scenes, cx));
+        let waits: Vec<_> = waits.collect();
+        if !self.is_on_its_way && waits.is_empty() {
             self.save_rows(window, cx);
             return;
         }
         self.work = Some(cx.spawn_in(window, async move |this, cx| {
-            if !finish_edits(&this, Vec::new(), cx).await {
+            if !finish_edits(&this, waits, cx).await {
                 drop(this.update_in(cx, |this, window, cx| {
+                    this.note_what_comes(true, cx);
                     this.asks_again(Text::new("unsaved.still_busy"), window, cx);
                 }));
                 return;
             }
             let rows = look(&this, cx).await;
             drop(this.update_in(cx, |this, window, cx| {
-                this.is_on_its_way = false;
+                this.note_what_comes(false, cx);
                 this.take_rows(rows);
                 if this.note_refusals(cx) {
                     this.asks_again(Text::new("unsaved.not_taken"), window, cx);
@@ -444,17 +463,23 @@ impl Question {
         }));
     }
 
+    /// Notes whether something has not reached its scene, and what.
+    fn note_what_comes(&mut self, is_on_its_way: bool, cx: &App) {
+        self.is_on_its_way = is_on_its_way;
+        let asked = self.asked.iter().filter(|_| is_on_its_way);
+        let coming = asked.flat_map(|asked| asked.scenes.read(cx).coming());
+        self.coming = coming.map(|it| it.sentence.clone()).collect();
+    }
+
     /// Notes the edits that no scene took since the last look. Returns whether there is one.
     fn note_refusals(&mut self, cx: &mut Context<Self>) -> bool {
         let before = self.not_taken.len();
         for asked in &mut self.asked {
             let refused = asked.deciding.refused_edits();
-            if refused == asked.refused {
-                continue;
-            }
-            asked.refused = refused;
             let sentences = asked.scenes.update(cx, |it, _| it.take_not_taken());
-            if sentences.is_empty() {
+            let is_named = refused == asked.refused || !sentences.is_empty();
+            asked.refused = refused;
+            if !is_named {
                 self.not_taken
                     .push(Text::new("unsaved.change_not_taken").into());
             }
@@ -754,10 +779,15 @@ impl Render for Question {
                     .assertive()
                     .when(self.news.is_none(), Styled::absolute),
             )
-            .children((!self.rows.is_empty()).then_some(list))
             .children(
-                self.is_on_its_way
+                (self.is_on_its_way && self.coming.is_empty())
                     .then(|| text("on-its-way", Text::new("unsaved.on_its_way"))),
+            )
+            .children(
+                self.coming
+                    .iter()
+                    .enumerate()
+                    .map(|(place, words)| text(("coming", place), words.clone())),
             )
             .children(sentences.enumerate().map(|(place, words)| {
                 h_flex()
@@ -769,6 +799,7 @@ impl Render for Question {
                     .child(mark(IconName::TriangleAlert).text_color(cx.theme().warning))
                     .child(text("words", words.clone()).flex_1().min_w_0())
             }))
+            .children((!self.rows.is_empty()).then_some(list))
             .children(about_games.map(|words: SharedString| text("game", words)))
     }
 }

@@ -536,7 +536,7 @@ fn looking_at_colours_and_escape_change_nothing(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_colour_in_an_open_picker_is_asked_about(cx: &mut TestAppContext) {
-    let (_desk, file, window) = open("valued.bsn", cx);
+    let (desk, file, window) = open("valued.bsn", cx);
     open_picker(window, cx);
     let slider = look(window, cx, |window| {
         let all = window.find_all_by_role(Role::Slider);
@@ -546,9 +546,13 @@ fn a_colour_in_an_open_picker_is_asked_about(cx: &mut TestAppContext) {
     });
     click_at(window, slider.flatten().unwrap(), cx);
     wait_words("● valued.bsn", cx);
+    write(&desk.path("silent"), "").unwrap();
     act(window, "wrensmith::CloseProject", cx);
-    wait_id("unsaved-question", cx);
+    wait_words(COMING, cx);
     click("save-and-close", cx);
+    wait_words(STILL_OPEN, cx);
+    fs::remove_file(desk.path("silent")).unwrap();
+    save_and_close(cx);
     wait_id("projects", cx);
     assert!(fs::read_to_string(&file).unwrap().contains("materials/"));
 }
@@ -566,14 +570,113 @@ fn closing_and_saving_wait_for_a_colour(cx: &mut TestAppContext) {
         })
         .unwrap();
         if how == "scene::Save" {
-            wait_in_file(ORANGE, &file, cx);
+            wait_for_the_disk(ORANGE, cx, |_| {
+                fs::read_to_string(&file).unwrap().contains(ORANGE)
+            });
             return;
         }
-        wait_id("unsaved-question", cx);
-        click("save-and-close", cx);
+        wait_for_the_disk("the question", cx, |cx| {
+            all_words(cx).iter().any(|it| it == "Save and close")
+        });
+        save_and_close(cx);
         wait_id("projects", cx);
         assert!(fs::read_to_string(&file).unwrap().contains(ORANGE));
         act(wait_id("projects", cx), "wrensmith::CloseWindow", cx);
+    }
+}
+
+const COMING: &str = "Without saving, the new colour in valued.bsn is lost.";
+const STILL_OPEN: &str = "Nothing closed, because the change is still on its way.";
+
+/// Chooses a colour while the disk gives no answer, and then closes something.
+fn close_before_the_colour(how: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+    let (desk, file, window) = open("valued.bsn", cx);
+    write(&desk.path("silent"), "").unwrap();
+    type_code("#FF8800", window, cx);
+    press(window, "enter", cx);
+    act(window, how, cx);
+    wait_words(COMING, cx);
+    (desk, file, window)
+}
+
+/// The file comes later than the question waits. Each way out asks the same question.
+#[gpui_kit::test]
+fn no_way_out_forgets_a_colour_on_a_slow_disk(cx: &mut TestAppContext) {
+    for how in [
+        "panel::CloseTab",
+        "wrensmith::CloseProject",
+        "wrensmith::CloseWindow",
+        "wrensmith::Quit",
+    ] {
+        let mut cx = cx.new_app();
+        let (desk, file, _) = close_before_the_colour(how, &mut cx);
+        click("save-and-close", &mut cx);
+        wait_words(STILL_OPEN, &mut cx);
+        assert!(!fs::read_to_string(&file).unwrap().contains(ORANGE));
+        fs::remove_file(desk.path("silent")).unwrap();
+        save_and_close(&mut cx);
+        assert!(fs::read_to_string(&file).unwrap().contains(ORANGE));
+    }
+}
+
+/// A save does not wait for ever, and then the colour comes into the scene as work that is not saved yet.
+#[gpui_kit::test]
+fn a_save_that_is_done_before_the_colour_leaves_it_unsaved(cx: &mut TestAppContext) {
+    let (desk, file, window) = open("valued.bsn", cx);
+    write(&desk.path("silent"), "").unwrap();
+    type_code("#FF8800", window, cx);
+    press(window, "enter", cx);
+    act(window, "scene::Save", cx);
+    wait_words("valued.bsn is saved", cx);
+    assert_eq!(fs::read_to_string(&file).unwrap(), INN);
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_words(NOT_SAVED, cx);
+    act(window, "scene::Save", cx);
+    wait_in_file(ORANGE, &file, cx);
+}
+
+/// The disk never answers, and the person can leave all the same.
+#[gpui_kit::test]
+fn a_colour_that_never_comes_holds_nobody(cx: &mut TestAppContext) {
+    let (desk, file, _) = close_before_the_colour("wrensmith::CloseProject", cx);
+    click("close-without-saving", cx);
+    wait_id("projects", cx);
+    assert_eq!(fs::read_to_string(&file).unwrap(), INN);
+    fs::remove_file(desk.path("silent")).unwrap();
+}
+
+/// The reason stands in the question, before and after the person wants to save.
+#[gpui_kit::test]
+fn a_colour_that_fails_while_something_closes_is_said(cx: &mut TestAppContext) {
+    const WHY: &str = "Somebody changed the file assets/materials/ff8800.gltf";
+    for is_slow in [false, true] {
+        let mut cx = cx.new_app();
+        let (desk, file, window) = open("valued.bsn", &mut cx);
+        write(&file.with_file_name("materials/ff8800.gltf"), "{}").unwrap();
+        if is_slow {
+            write(&desk.path("silent"), "").unwrap();
+        }
+        type_code("#FF8800", window, &mut cx);
+        cx.update_window(window, |_, window, cx| {
+            window.press("enter", cx);
+            let close = cx.build_action("wrensmith::CloseProject", None).unwrap();
+            window.dispatch_action(close, cx);
+        })
+        .unwrap();
+        if is_slow {
+            wait_words(COMING, &mut cx);
+            fs::remove_file(desk.path("silent")).unwrap();
+            click("save-and-close", &mut cx);
+            wait_words("Nothing closed, because a change did not work.", &mut cx);
+        }
+        wait_id("unsaved-question", &mut cx);
+        wait_words(WHY, &mut cx);
+        wait_words(
+            "Choose Cancel to try it again. It is lost when this closes.",
+            &mut cx,
+        );
+        click("stay", &mut cx);
+        wait_words("3D view of valued.bsn", &mut cx);
     }
 }
 
@@ -678,9 +781,9 @@ fn an_edit_on_its_way_is_not_lost_by_closing(cx: &mut TestAppContext) {
             click_field("● valued.bsn", window, cx);
         }
         act(window, closes, cx);
-        wait_words("A change is still on its way", cx);
+        wait_words("Without saving, your last change is lost.", cx);
         click("save-and-close", cx);
-        wait_words("The change is still on its way, so nothing closed", cx);
+        wait_words(STILL_OPEN, cx);
         fs::write(desk.path("programs/goes-on"), "").unwrap();
         if closes != "panel::CloseTab" {
             wait_words("The 3D view has to run for this", cx);

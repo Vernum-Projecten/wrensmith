@@ -225,6 +225,7 @@ pub(crate) fn work(to: &Path) -> Made {
     scene.draw("scene-empty", to)?;
     drop(scene);
     only_the_game(to)?;
+    coming(to)?;
     unsaved(to)
 }
 
@@ -245,6 +246,48 @@ fn keep_work(desk: &Desk, folder: &Path, scene: &str) -> Made {
 
 /// A game that goes on until somebody stops it.
 const PLAYS: &str = "fn main() { std::thread::sleep(std::time::Duration::from_secs(600)) }\n";
+
+/// The same question while a first cube waits for its file, after a try to save it, and when its file cannot be written.
+pub(crate) fn coming(to: &Path) -> Made {
+    const SCENES: [&str; 2] = ["creatures/herd.bsn", "island.bsn"];
+    let texts = SCENES.map(|name| (name, HUT));
+    let (desk, folder) = game("wrensmith_stand_in", &texts)?;
+    for name in SCENES {
+        keep_work(&desk, &folder, name)?;
+    }
+    let silent = desk.path("silent");
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("run-game")?;
+    for name in SCENES {
+        show(&mut scene, name)?;
+        wait_for_the_picture(&mut scene)?;
+    }
+    fs::write(&silent, "")?;
+    scene.run("scene::Add", None)?;
+    scene.wait_for("add")?;
+    scene.settle()?;
+    let window = scene.window().ok_or("no window")?;
+    super::frame::type_keys(&mut scene.cx, window, "c u b enter");
+    scene.run("wrensmith::CloseProject", None)?;
+    let waits = |window: &Window| {
+        let save = window.try_find("save-and-close");
+        window.try_find(("coming", 0_usize)).is_some()
+            && save.is_some_and(|it| it.disabled() != Some(true))
+    };
+    scene.wait("what comes", &waits)?;
+    scene.draw("unsaved-coming", to)?;
+    scene.click("save-and-close")?;
+    scene.wait("the answer", &waits)?;
+    scene.draw("unsaved-still-coming", to)?;
+    // A file stands where a folder has to be.
+    fs::write(folder.join("assets/models"), "")?;
+    fs::remove_file(&silent)?;
+    scene.click("save-and-close")?;
+    scene.wait("the reason", &|window| {
+        window.try_find(("no-value", 0_usize)).is_some()
+    })?;
+    scene.draw("unsaved-did-not-work", to)
+}
 
 /// The same question when nothing is unsaved.
 fn only_the_game(to: &Path) -> Made {

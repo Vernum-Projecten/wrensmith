@@ -29,7 +29,8 @@ use wrensmith_project::used::UsedFile;
 
 use self::manifest::Needs;
 use super::commands::has_scene;
-use super::reasons::tell_not_changed;
+use super::reasons::{not_changed, tell_not_changed};
+use super::report::{Change, Changes};
 use crate::bevy_names::{self, PartName};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
@@ -375,10 +376,15 @@ async fn cameras(kind: &str, target: &Target, cx: &AsyncApp) -> Cameras {
 
 /// Gives the game what it needs for a part, and then the part to things, as one step of undo.
 async fn add(adding: Adding, target: &Target, things: Vec<ThingNumber>, cx: &mut AsyncApp) {
-    if let Needs::Change(change) = adding.needs {
-        let written = cx.update(|cx| manifest::write(change, &target.project, cx));
+    let Target { project, scene, .. } = target;
+    let change = cx.update(|cx| Change::begin(project, scene, Changes::Component, cx));
+    if let Needs::Change(needed) = adding.needs {
+        let written = cx.update(|cx| manifest::write(needed, project, cx));
         if let Err(problem) = written.await {
-            cx.update(|cx| manifest::tell(&problem, cx));
+            cx.update(|cx| {
+                change.end(Err(manifest::why(&problem)), cx);
+                manifest::tell(&problem, cx);
+            });
             return;
         }
     }
@@ -401,6 +407,8 @@ async fn add(adding: Adding, target: &Target, things: Vec<ThingNumber>, cx: &mut
         Some(asked) => asked.answer().await,
         None => Err(DeskError::Closed),
     };
+    let went = answer.as_ref().map(|_| ()).map_err(not_changed);
+    cx.update(|cx| change.end(went, cx));
     match answer {
         Ok(edited) if edited.step.is_some() => cx.update(|cx| remember(adding.kind, cx)),
         Ok(_) => {}

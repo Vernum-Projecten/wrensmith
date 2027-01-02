@@ -33,7 +33,7 @@ use wrensmith_project::{scenes, shapes};
 use super::commands::has_scene;
 use super::look::Missing;
 use super::reasons;
-use super::report::Change;
+use super::report::{Change, Changes};
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::menus::{self, MenuName, Menus, Place};
@@ -369,7 +369,7 @@ fn look_again(files: Entity<Shelf>, field: &WeakEntity<CommandState>, cx: &App) 
 fn add(chosen: Chosen, target: &Arc<Target>, cx: &mut App) {
     let target = Arc::clone(target);
     let change = target.project.upgrade();
-    let change = change.map(|project| Change::begin(&project, &target.scene, cx));
+    let change = change.map(|project| Change::begin(&project, &target.scene, Changes::Thing, cx));
     cx.spawn(async move |cx| {
         let went = bring_and_edit(&chosen, &target, cx).await;
         if let Some(change) = change {
@@ -420,6 +420,7 @@ fn tell(why: SharedString, cx: &mut App) {
 
 /// Puts a camera where the person looks, for a part that belongs on one.
 pub(super) async fn add_camera(project: Entity<Project>, scene: PathInProject, cx: &mut AsyncApp) {
+    let change = cx.update(|cx| Change::begin(&project, &scene, Changes::Thing, cx));
     let link = project.read_with(cx, |project, cx| project.engine().read(cx).link());
     let view = match &link {
         Some(link) => link.ask(ReadView {}, ANSWERS).await.ok(),
@@ -437,7 +438,9 @@ pub(super) async fn add_camera(project: Entity<Project>, scene: PathInProject, c
     } else {
         Chosen::Thing(Thing::Camera)
     };
-    if let Err(why) = bring_and_edit(&camera, &target, cx).await {
+    let went = bring_and_edit(&camera, &target, cx).await;
+    cx.update(|cx| change.end(went.clone(), cx));
+    if let Err(why) = went {
         cx.update(|cx| tell(why, cx));
     }
 }

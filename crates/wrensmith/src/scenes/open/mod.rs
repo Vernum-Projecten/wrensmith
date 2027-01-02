@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use async_channel::Receiver;
+use async_channel::{Receiver, Sender};
 use gpui_kit::{
     App, Context, EventEmitter, FutureExt as _, Global, SharedString, Task, WeakEntity,
 };
@@ -123,12 +123,21 @@ pub(crate) struct OpenScenes {
     told: BTreeSet<PathInProject>,
     looks: Option<Task<()>>,
     typed: typed::Typed,
-    /// A sentence for each text from a field that the scene did not take.
+    /// A sentence for each change that the scene did not take.
     not_taken: Vec<SharedString>,
+    /// The changes that wait for a file, which the desk knows nothing of.
+    coming: Vec<Coming>,
     /// The scene that the desk has in front.
     front: Option<PathInProject>,
     /// The scene that is asked for as soon as the project is open.
     wanted: Option<PathInProject>,
+}
+
+/// A change that waits for its file.
+pub(crate) struct Coming {
+    pub(crate) sentence: SharedString,
+    /// Closes when the desk has it, or when it did not work.
+    pub(crate) ends: Receiver<()>,
 }
 
 /// The project while a person decides about unsaved work. No agent changes a scene or saves one until this is gone.
@@ -750,7 +759,21 @@ impl OpenScenes {
         project.map_or(0, Project::refused_edits)
     }
 
-    /// Notes which text of a field the scene did not take, for the question before something closes.
+    /// Notes a change that comes to the desk only after its file. It is there or refused when the sender is dropped. The
+    /// sentence names it in the question before something closes.
+    pub(crate) fn comes_later(&mut self, sentence: SharedString) -> Sender<()> {
+        let (until, ends) = async_channel::bounded(1);
+        self.coming.retain(|it| !it.ends.is_closed());
+        self.coming.push(Coming { sentence, ends });
+        until
+    }
+
+    /// Returns what waits for its file now.
+    pub(crate) fn coming(&self) -> impl Iterator<Item = &Coming> {
+        self.coming.iter().filter(|it| !it.ends.is_closed())
+    }
+
+    /// Notes which change the scene did not take, for the question before something closes.
     pub(crate) fn did_not_take(&mut self, sentence: SharedString) {
         self.not_taken.push(sentence);
     }

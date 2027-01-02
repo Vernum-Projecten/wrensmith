@@ -10,11 +10,12 @@ use std::collections::{BTreeSet, VecDeque};
 use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
-use gpui_kit::{App, AsyncApp, Context, Entity, FutureExt, WeakEntity, Window};
+use gpui_kit::{App, AsyncApp, Context, Entity, FutureExt, SharedString, WeakEntity, Window};
 use wrensmith_link::message::{PathInProject, ReadSelection, ThingNumber};
 
 use super::Engine;
 use crate::language::Text;
+use crate::scenes::open::OpenScenes;
 use crate::scenes::reasons::{self, CLICK_UNCLEAR, TOO_SLOW};
 
 /// How long the engine has for a click. After that nobody knows what it chose.
@@ -153,9 +154,8 @@ impl Engine {
             Needs::Choice(_) => {
                 if self.row.is_unclear_for(&needs) {
                     self.row.is_refused = true;
-                    return Some(Box::new(|cx| {
-                        reasons::say_not_changed(CLICK_UNCLEAR.into(), cx);
-                    }));
+                    let scenes = self.scenes().clone();
+                    return Some(Box::new(move |cx| say_lost(&scenes, CLICK_UNCLEAR, cx)));
                 }
                 true
             }
@@ -170,7 +170,8 @@ impl Engine {
         let is_for_it = |it: &Waiting| matches!(it, Waiting::Command { needs, .. } if !matches!(needs, Needs::Nothing));
         if self.row.waits.iter().any(is_for_it) && !self.row.is_refused {
             self.row.is_refused = true;
-            cx.defer(|cx| reasons::say_not_changed(TOO_SLOW.into(), cx));
+            let scenes = self.scenes().clone();
+            cx.defer(move |cx| say_lost(&scenes, TOO_SLOW, cx));
         }
     }
 }
@@ -229,7 +230,17 @@ async fn go_on(engine: &WeakEntity<Engine>, cx: &mut AsyncApp) {
 /// Says why a command did nothing, and takes along what stands behind it.
 pub(crate) fn refuse(engine: &Entity<Engine>, why: Text, cx: &mut App) {
     engine.update(cx, |engine, _| engine.row.is_refused = engine.row.is_going);
-    reasons::say_not_changed(why.into(), cx);
+    let scenes = engine.read(cx).scenes().clone();
+    say_lost(&scenes, why, cx);
+}
+
+/// Says it in the corner, and in the question when something closes meanwhile.
+fn say_lost(scenes: &Entity<OpenScenes>, why: Text, cx: &mut App) {
+    let why = SharedString::from(why);
+    scenes.update(cx, |scenes, _| {
+        scenes.did_not_take(reasons::in_the_question(&why));
+    });
+    reasons::say_not_changed(why, cx);
 }
 
 /// Does something behind the clicks that have no answer yet, which is mostly at once.

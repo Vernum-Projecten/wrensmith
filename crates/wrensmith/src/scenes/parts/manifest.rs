@@ -9,7 +9,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::notification::NotificationType;
-use gpui_kit::{App, Entity, Task};
+use gpui_kit::{App, Entity, SharedString, Task};
 use semver::Version;
 use wrensmith_project::features::{self, ByHand, Features, Wanted};
 use wrensmith_project::loader::{LoaderSource, TextChange, WriteProblem};
@@ -87,18 +87,22 @@ pub(super) fn write(
     tasks::on_own_thread("a change of Cargo.toml", work, cx)
 }
 
+pub(super) fn why(problem: &WriteProblem) -> SharedString {
+    match problem {
+        WriteProblem::Changed => Text::new("add_component.manifest.changed").into(),
+        _ => Text::new("add_component.manifest.not_written").into(),
+    }
+}
+
 /// Says that the file stayed as it was, and so did the scene.
 pub(super) fn tell(problem: &WriteProblem, cx: &mut App) {
     tracing::warn!(%problem, "a game did not get a feature");
-    let why = match problem {
-        WriteProblem::Changed => Text::new("add_component.manifest.changed"),
-        _ => Text::new("add_component.manifest.not_written"),
-    };
+    let why = why(problem);
     let message = Message {
         topic: Topic::NotChanged,
         kind: NotificationType::Error,
         title: messages::words(Text::new("add_component.manifest.title")),
-        lines: vec![Rc::new(move || why.into())],
+        lines: vec![Rc::new(move || why.clone())],
         offers: Vec::new(),
         on_close: None,
     };

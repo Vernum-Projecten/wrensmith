@@ -18,7 +18,7 @@ use super::live::Moves;
 use super::{Inspector, Shows, texts};
 use crate::language::Text;
 use crate::scenes::reasons::not_changed;
-use crate::scenes::report::Change;
+use crate::scenes::report::{Change, Changes};
 use crate::{tasks, tools};
 
 /// The colour of a shape that is on its way into its file and its scene.
@@ -206,7 +206,7 @@ impl Inspector {
             return;
         };
         let scenes = project.engine().read(cx).scenes().clone();
-        let change = Change::begin(&self.project.clone(), &scene, cx);
+        let change = Change::begin(&self.project.clone(), &scene, Changes::Colour, cx);
         let disk = tools::disk(cx);
         let bring = move || {
             disk.begins();

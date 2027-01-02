@@ -1633,9 +1633,16 @@ unsaved:
   goes: "The work is being thrown away."
   not_all: "Not everything was saved, so nothing closed."
   # An edit has not reached its scene yet.
-  on_its_way: "A change is still on its way into its scene, because the 3D view or the disk is busy. Choose Cancel and try again in a moment. Without saving, this change is lost."
-  still_busy: "The change is still on its way, so nothing closed."
-  not_taken: "The scene did not take the change, so nothing closed."
+  on_its_way: "Without saving, your last change is lost. It is still on its way into its scene, because the 3D view or the disk is busy. Saving waits a moment for it."
+  # The same for a change that needs a file in the game first. %{name} is the file of its scene.
+  coming:
+    colour: "Without saving, the new colour in %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
+    thing: "Without saving, what you added to %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
+    component: "Without saving, the component that you added in %{name} is lost. It still waits for Cargo.toml, because the disk is busy. Saving waits a moment for it."
+  still_busy: "Nothing closed, because the change is still on its way. Try again in a moment."
+  not_taken: "Nothing closed, because a change did not work."
+  # %{reason} is one or more whole sentences, which can name something that only works after Cancel.
+  did_not_work: "%{reason} Choose Cancel to try it again. It is lost when this closes."
   # A change that is not one of a field with a name.
   change_not_taken: "The scene did not take the last change. Choose Cancel and try it again. It is lost when this closes."
   newer: "There is newer work now. Decide about it too."

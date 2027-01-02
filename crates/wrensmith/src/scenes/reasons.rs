@@ -58,6 +58,16 @@ pub(crate) const CLICK_UNCLEAR: Text = Text::new("scene.not_changed.click_unclea
 /// What came before a key took too long.
 pub(crate) const TOO_SLOW: Text = Text::new("scene.not_changed.try_again");
 
+/// Returns why something did not change, for the question before something closes. What the corner advises only works after
+/// Cancel.
+pub(crate) fn in_the_question(why: &SharedString) -> SharedString {
+    if *why == SharedString::from(TOO_SLOW) {
+        Text::new("unsaved.change_not_taken").into()
+    } else {
+        Text::new("unsaved.did_not_work").with(&[("reason", why)])
+    }
+}
+
 /// Says in the corner why nothing was changed.
 pub(crate) fn say_not_changed(why: SharedString, cx: &mut App) {
     let message = Message {
