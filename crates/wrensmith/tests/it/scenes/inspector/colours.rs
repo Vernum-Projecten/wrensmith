@@ -205,6 +205,29 @@ fn a_rename_waits_for_a_colour(cx: &mut TestAppContext) {
     });
 }
 
+/// The change is part of what goes to the trash.
+#[gpui_kit::test]
+fn a_delete_waits_for_a_colour(cx: &mut TestAppContext) {
+    let (desk, file, window) = open("valued.bsn", cx);
+    fs::create_dir_all(desk.path("trash")).unwrap();
+    write(&desk.path("silent"), "").unwrap();
+    type_code("#FF8800", window, cx);
+    press(window, "enter", cx);
+    let list = serde_json::json!({ "tab": "scenes" });
+    act_with(window, "panel::Open", list, cx);
+    wait_id("scenes", cx);
+    manage::focus_the_list(window, cx);
+    act(window, "scene::Delete", cx);
+    step(cx);
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_for_the_question("unsaved-question", window, cx);
+    save_and_close(cx);
+    let trashed = desk.path("trash/valued.bsn");
+    wait_for_the_disk("the file in the trash", cx, |_| trashed.exists());
+    assert!(!file.exists());
+    assert!(fs::read_to_string(&trashed).unwrap().contains(ORANGE));
+}
+
 /// The file comes later than the question waits. Each way out asks the same question.
 #[gpui_kit::test]
 fn no_way_out_forgets_a_colour_on_a_slow_disk(cx: &mut TestAppContext) {
