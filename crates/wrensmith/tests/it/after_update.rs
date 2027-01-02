@@ -145,6 +145,26 @@ fn another_folder_in_the_place_asks_and_one_that_is_gone_says_so(cx: &mut TestAp
     cx.quit();
 }
 
+/// The project of before had no trust, and the new one in its place gets none either.
+#[gpui_kit::test]
+fn another_folder_in_the_place_of_one_without_trust_has_none(cx: &mut TestAppContext) {
+    let (mut desk, folder) = prepare(&[]);
+    begin(&mut desk, cx);
+    let home = wait_id("home", cx);
+    open_only(&folder, home, cx);
+    let mut next = restart(&desk, cx);
+    let cx = &mut next;
+    fs::rename(&folder, folder.with_file_name("moved")).unwrap();
+    let other = desk.game("herd", MAIN).unwrap();
+    write(&other.join("build.rs"), TRAP).unwrap();
+    begin(&mut desk, cx);
+    wait_id("ask-about-trust", cx);
+    let_it_go_on(cx);
+    assert_eq!(open_projects(&desk, cx), [Some(shown(&desk, &other))]);
+    assert!(!other.join("ran").exists() && !other.join("target").exists());
+    cx.quit();
+}
+
 /// The one that is gone comes first here, and the other one opens all the same.
 #[gpui_kit::test]
 fn a_project_that_is_gone_keeps_no_other_one_closed(cx: &mut TestAppContext) {
