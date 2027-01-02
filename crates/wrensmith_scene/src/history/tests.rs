@@ -9,7 +9,7 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 use wrensmith_bsn::trivia::{Piece, next_piece};
 use wrensmith_bsn::{Fields, PartKind, ValueKind};
-use wrensmith_project::Foreign;
+use wrensmith_place::Foreign;
 
 use super::*;
 use crate::command::{Author, Edit, Gesture, Holder, Place};
@@ -21,7 +21,7 @@ use crate::file::{Recovery, SceneName};
     dead_code,
     reason = "the texts that are no scenes are for the reader alone"
 )]
-mod soup;
+pub(crate) mod soup;
 
 /// What a view of the scene knows. It only follows the changes that it hears of.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -130,7 +130,7 @@ impl Mirror {
 }
 
 /// Checks what is always true of an open scene.
-fn is_sound(scene: &OpenScene) {
+pub(crate) fn is_sound(scene: &OpenScene) {
     let tree = &scene.document.tree;
     let text = scene.document.write();
     let read = Document::read(&text).unwrap_or_else(|mistake| panic!("{mistake}\n{text}"));
@@ -175,7 +175,7 @@ enum Action {
 }
 
 #[derive(Clone, Debug)]
-struct Random {
+pub(crate) struct Random {
     kind: u8,
     things: Vec<Index>,
     place: Index,
@@ -184,7 +184,7 @@ struct Random {
     pick: Index,
 }
 
-fn random() -> impl Strategy<Value = Random> {
+pub(crate) fn random() -> impl Strategy<Value = Random> {
     let things = prop::collection::vec(any::<Index>(), 1..4);
     (
         0_u8..13,
@@ -262,7 +262,7 @@ fn some_field(part: &wrensmith_bsn::Part<'_>, pick: Index) -> Option<(String, bo
 }
 
 /// Turns random numbers into an edit that fits the scene, most of the time.
-fn make_edit(document: &Document, random: &Random) -> Option<Edit> {
+pub(crate) fn make_edit(document: &Document, random: &Random) -> Option<Edit> {
     let all = document.all_things();
     let thing = |index: &Index| (!all.is_empty()).then(|| all[index.index(all.len())]);
     let first = random.things.first().and_then(thing);

@@ -156,7 +156,7 @@ pub struct CloseProject {}
 /// Opens a scene in the desk of the app and puts it in front, also when it is open already. No engine hears it.
 ///
 /// Each file is open once. For another name of an open one, such as a link,
-/// [`Refusal::OpenAs`](super::Refusal::OpenAs) is the answer.
+/// [`Refusal::OpenAs`] is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct LoadScene {
     /// The file of the scene.

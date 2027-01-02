@@ -124,10 +124,12 @@ pub enum CommandName {
     Several,
     /// The file changed outside the app and was read again.
     ReadAgain,
+    /// The file changed outside the app, and its changes came beside those of the scene.
+    KeepBoth,
 }
 
 impl CommandName {
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 17] = [
         Self::Add,
         Self::Remove,
         Self::Cut,
@@ -144,6 +146,7 @@ impl CommandName {
         Self::ReplacePart,
         Self::Several,
         Self::ReadAgain,
+        Self::KeepBoth,
     ];
 
     /// Returns its permanent id, for texts in each language and for files.
@@ -166,6 +169,7 @@ impl CommandName {
             Self::ReplacePart => "replace-part",
             Self::Several => "several",
             Self::ReadAgain => "read-again",
+            Self::KeepBoth => "keep-both",
         }
     }
 

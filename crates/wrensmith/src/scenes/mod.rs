@@ -14,6 +14,7 @@
 //! - `add`: the window with what a person can put into a scene
 //! - `parts`: the window with every component that a thing can get
 //! - `commands`: saving, undo and redo
+//! - `compare`: what a scene and its file have that differs, and the choice to keep both
 //! - `gone`: what the tab, and the bar at the bottom, say when the file of a scene is gone
 //! - `unsaved`: the question before unsaved work goes, and the work of a project that another folder took the place of
 //! - `reasons`: what the engine has to say about a scene and its files, in the words of the app
@@ -24,6 +25,7 @@ mod cameras;
 mod card;
 mod circle;
 pub(crate) mod commands;
+mod compare;
 mod gone;
 pub(crate) mod hidden;
 mod inputs;

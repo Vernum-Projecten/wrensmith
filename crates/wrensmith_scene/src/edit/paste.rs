@@ -32,7 +32,7 @@ impl Work<'_> {
             .iter()
             .rev()
             .filter_map(|part| Some((part.list()?, part)));
-        if let Some((list, _)) = lists.find(|(_, part)| is_same(&part.key(), &key)) {
+        if let Some((list, _)) = lists.find(|(_, part)| is_same_list(&part.key(), &key)) {
             return Ok(list);
         }
         let list = ListId(self.tree.new_number());
@@ -51,6 +51,16 @@ impl Work<'_> {
     ) -> Result<Vec<ThingId>, EditError> {
         let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         let text = self.with_free_names(text)?;
+        self.paste_as_it_is(list, before, &text)
+    }
+
+    /// Puts things into a list with the names that they have.
+    pub(crate) fn paste_as_it_is(
+        &mut self,
+        list: ListId,
+        before: Option<ThingId>,
+        text: &str,
+    ) -> Result<Vec<ThingId>, EditError> {
         let newline = self.tree.newline;
         let start = text.trim_start_matches(SPACE);
         // A copy often starts in the middle of its first line.
@@ -127,7 +137,7 @@ fn trimmed_comment(text: &Text) -> String {
 }
 
 /// Whether two names stand for the same relationship. That of Bevy for children has several.
-fn is_same(one: &str, other: &str) -> bool {
+pub(crate) fn is_same_list(one: &str, other: &str) -> bool {
     let is_children =
         |name: &str| name == "Children" || name.starts_with("bevy") && name.ends_with("::Children");
     one == other || is_children(one) && is_children(other)

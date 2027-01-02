@@ -9,7 +9,7 @@ use wrensmith_project::trust::identity;
 use wrensmith_scene::file::{InProject, Recovery, SceneName};
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
-use gpui_kit::OperatingSystem;
+use gpui_kit::{ElementId, OperatingSystem};
 use wrensmith::menus::Menus;
 
 use super::*;
@@ -99,11 +99,12 @@ fn a_scene_whose_file_is_gone_says_so_and_can_be_saved_again(cx: &mut TestAppCon
     assert_eq!(fs::read_to_string(&file).unwrap(), HUT);
 }
 
-fn bounds(
-    id: &'static str,
+pub(super) fn bounds(
+    id: impl Into<ElementId>,
     window: AnyWindowHandle,
     cx: &mut TestAppContext,
 ) -> gpui_kit::Bounds<gpui_kit::Pixels> {
+    let id = id.into();
     look(window, cx, |window| window.find(id).bounds()).unwrap()
 }
 
@@ -181,9 +182,8 @@ fn see_the_whole_line(cx: &mut TestAppContext) {
     assert!(is_whole, "{words:?} {shown:?} {line:?} {view:?}");
 }
 
-/// The view is narrow between its panels, so a button of the line goes below its words.
 #[gpui_kit::test]
-fn a_line_with_two_buttons_covers_no_button_of_the_card(cx: &mut TestAppContext) {
+fn a_line_about_a_changed_file_covers_no_button_of_the_card(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["island.bsn"]);
     start(&desk, cx);
     let window = open_with_the_tree(&folder, cx);
@@ -203,17 +203,12 @@ fn a_line_with_two_buttons_covers_no_button_of_the_card(cx: &mut TestAppContext)
     wait_id("file-changed", cx);
     let button = bounds("add-first", window, cx);
     let line = bounds("file-changed", window, cx);
-    let save = bounds("save-again", window, cx);
-    assert!(save.top() > line.center().y, "{save:?} {line:?}");
+
     assert!(button.bottom() <= line.top(), "{button:?} {line:?}");
 
     // With large text both scroll in a half of their own, and the keyboard brings each button into sight.
     size_text(200, &desk, window, cx);
-    for (id, is_below) in [
-        ("take-file", true),
-        ("save-again", true),
-        ("add-first", false),
-    ] {
+    for (id, is_below) in [("compare-file", true), ("add-first", false)] {
         focus_with_keys(id, "shift-tab", window, cx);
         let (view, button) = (bounds("view", window, cx), bounds(id, window, cx));
         let middle = view.center().y;

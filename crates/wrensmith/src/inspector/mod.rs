@@ -173,3 +173,8 @@ impl Focusable for Inspector {
         self.focus.clone()
     }
 }
+
+/// Returns a rotation with this x, y, z and w in degrees around X, Y and Z, as the inspector shows it.
+pub(crate) fn degrees_for_person(turn: [f64; 4]) -> [String; 3] {
+    texts::degrees_for_person(texts::degrees_of(turn))
+}

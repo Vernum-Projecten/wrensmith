@@ -1951,10 +1951,98 @@ scene:
     saved: "%{name} is saved."
   # Another program changed the file of a scene with work that nobody saved.
   file_changed:
-    text: "Another program changed the file of %{name}, and you have work in it that is not saved."
+    # The dot at the tab shows that there is unsaved work.
+    text: "Another program changed %{name} too."
     # Undo brings the work of the person back.
     take: "Use the file"
     save: "Save over the file"
+    # The dots say that a window opens first.
+    compare: "Compare…"
+    keep: "Keep both"
+    
+  # The window that shows what the scene and its file have that differs.
+  compare:
+    title: "What changed in %{name}"
+    # Why "Keep both" is off for a moment.
+    looks: "Wrensmith compares the scene with its file."
+    cannot: "Wrensmith cannot compare the scene with its file. You can still use the file, or save over it."
+    nothing_written: "Nothing is written to the file until you choose here, or save."
+    choose: "Both changed the same things. Choose for each one which counts."
+    # The same where there is little room, beside "2 left to choose".
+    choose_short: "Both changed the same things."
+    fits: "These changes do not touch each other, so both can stay. Undo takes it back."
+    brings_back: "The file still has changes that you undid. Keep both brings them back."
+    again: "Something changed again while you looked. Look once more, and then choose."
+    yours: "Yours"
+    file: "In the file"
+    # The same with the time when the file changed.
+    file_at:
+      now: "In the file, just now"
+      minutes:
+        one: "In the file, %{count} minute ago"
+        other: "In the file, %{count} minutes ago"
+      today: "In the file, today at %{time}"
+      yesterday: "In the file, yesterday at %{time}"
+      on: "In the file, %{day}"
+    nothing: "Only space or comments changed"
+    # Names of things. %{more} is a number.
+    names:
+      two: "%{one} and %{two}"
+      three: "%{one}, %{two} and %{three}"
+      more: "%{one}, %{two}, %{three} and %{more} more"
+    # What happened to one thing or to several. %{names} is such a list.
+    moved:
+      one: "%{names} moved"
+      other: "%{names} moved"
+    renamed:
+      one: "%{names} renamed"
+      other: "%{names} renamed"
+    changed:
+      one: "%{names} changed"
+      other: "%{names} changed"
+    added:
+      one: "%{names} added"
+      other: "%{names} added"
+    deleted:
+      one: "%{names} deleted"
+      other: "%{names} deleted"
+    # The same with what is different, such as "Rock 12: Scale changed".
+    changed_about:
+      one: "%{names}: %{what} changed"
+      other: "%{names}: %{what} changed"
+    no_name: "Something without a name"
+    # A thing and what both changed about it, such as "Kestrel 41, Position".
+    about: "%{name}, %{topic}"
+    name: "Name"
+    place: "Place in the scene"
+    order: "Order in its list"
+    was: "It was %{value}"
+    # A screen reader says this for one of the two, such as "Yours, 1.1, 2.3, 5.4".
+    side: "%{whose}, %{value}"
+    is_deleted: "Deleted"
+    is_changed: "Changed"
+    # What is different about a thing that the other one deleted, such as "Scale is 1.5 now".
+    is_now: "%{what} is %{value} now"
+    left_out: "Not set"
+    at_the_top: "in nothing else"
+    inside: "in %{name}"
+    first: "the first one"
+    behind: "behind %{name}"
+    renamed_to: "In the file it may be %{name} now. When yours counts, both are there."
+    chosen: "Chosen"
+    choose_one: "Choose one"
+    left:
+      one: "%{count} left to choose"
+      other: "%{count} left to choose"
+    # Why "Keep both" is off.
+    choose_first:
+      one: "Choose for %{count} more thing first"
+      other: "Choose for %{count} more things first"
+    others:
+      one: "%{count} other change fits"
+      other: "%{count} other changes fit together"
+    line_of_yours: "Yours: %{what}"
+    line_of_file: "In the file: %{what}"
   # Another program wrote something into the file that is no scene, while the scene is open.
   file_broken:
     line: "Another program changed the file of %{name}, and it has a mistake in line %{line} now. Wrensmith still has the scene from before."

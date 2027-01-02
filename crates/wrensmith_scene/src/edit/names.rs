@@ -15,7 +15,7 @@ use crate::document::{Kind, Numbers, Part, ThingId, is_name_part, name_in, point
 const NAME: &str = "bevy_ecs::name::Name";
 
 /// Puts other names at some places of a text.
-fn replace_all(text: &str, mut places: Vec<(Range<usize>, String)>) -> String {
+pub(crate) fn replace_all(text: &str, mut places: Vec<(Range<usize>, String)>) -> String {
     places.sort_by_key(|(place, _)| place.start);
     let mut new = String::with_capacity(text.len());
     let mut done = 0;
@@ -153,7 +153,7 @@ impl Work<'_> {
 
     /// Returns where a name can come in a thing that has none. The macro of Bevy only takes a cached
     /// scene at the start.
-    fn first_place(&self, thing: ThingId) -> Result<usize, EditError> {
+    pub(crate) fn first_place(&self, thing: ThingId) -> Result<usize, EditError> {
         let first = self.thing(thing)?.parts.first().map(|part| &part.kind);
         let is_cached = matches!(first, Some(Kind::Scene { cached: true }));
         Ok(usize::from(is_cached))

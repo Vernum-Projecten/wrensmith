@@ -61,6 +61,7 @@ Six things to know for every component:
 | Settings and project settings | `Settings` | One column. It can open at one setting. It writes at every letter, so a project needs our own fields |
 | Dialogs with fields | `Form`, `Field` | |
 | Cards of which you choose one | `Radio` and `RadioGroup` of Base with our look | Arrow keys come with it |
+| Two versions of one value | `Radio` and `RadioGroup` of the component library, in `scenes/compare` | The words of a `Radio` are also its name for a screen reader, so the value goes into `accessibility_label` |
 | Command palette, and the matches in the add window | `Command` | Groups and no submenus. It finds exact text only, so the palette searches by itself and gives the list what fits. The selected row goes below the scroll bar and has no edge in a contrast theme, so the palette draws its own over it. The arrow keys skip a disabled row, so ours is only drawn in grey. A dialog around it has a name only with a title |
 | Code editor | `Editor` | Completion, errors and hover are ready to fill. Lines of our own inside the code are not possible |
 | Changed code, and merging it | `Diff`, `DiffFile::parse_conflicts` | It scrolls itself, so it never stands in another scrolling area |

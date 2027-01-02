@@ -73,7 +73,8 @@ read its code and ran it. It is made for a game that loads its own files:
    step of the other program out of the scene and the file still has it, the file counts as changed, and the
    person chooses again before a save. When the person had made the same change, the file brings no step.
    Undo of that change and a save then put the older value into the file without a question, because it is
-   the edit of the person, and redo has it.
+   the edit of the person, and redo has it. Both changes can also stay
+   ([ADR 0059](0059-joining-a-scene-and-its-file.md)).
 10. **Recovery data** holds the document with its numbers, the whole list and what the file had. It lies in
     the data folder of the user ([ADR 0032](0032-fixed-from-the-first-release.md)), with a version and
     a checksum. Every step is tried when it opens. Steps that do not fit are dropped, the scene stays,

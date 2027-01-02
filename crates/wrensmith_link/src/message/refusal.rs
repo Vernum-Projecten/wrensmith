@@ -91,6 +91,9 @@ pub enum Refusal {
     /// Another program changed the file of the scene, so it was not saved.
     #[error("another program changed the file")]
     FileChanged,
+    /// The scene, its file or the choices are not those of the comparison, so nothing changed. Compare again.
+    #[error("the scene or its file changed since the comparison, or a choice is missing")]
+    CompareAgain,
     /// The scene could not be saved. The old file is whole.
     #[error("the scene cannot be saved")]
     NotSaved {

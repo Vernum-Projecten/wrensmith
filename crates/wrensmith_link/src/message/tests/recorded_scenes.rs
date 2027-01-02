@@ -183,6 +183,7 @@ fn from_the_engine() -> Vec<Sample> {
         sample("no_such_thing", Kind::Refusal, &Refusal::NoSuchThing),
         sample("edit_refused", Kind::Refusal, &refused),
         sample("file_changed", Kind::Refusal, &Refusal::FileChanged),
+        sample("compare_again", Kind::Refusal, &Refusal::CompareAgain),
         sample("not_saved", Kind::Refusal, &not_saved),
         sample("nothing_asked", Kind::Refusal, &Refusal::NothingAsked),
         sample("other_version", Kind::Refusal, &Refusal::OtherVersion),

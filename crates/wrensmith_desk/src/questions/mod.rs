@@ -4,6 +4,7 @@
 //! What the app and agents ask, answered once and in the order of asking.
 
 mod circles;
+mod compare;
 mod edits;
 mod files;
 mod inside;
@@ -23,8 +24,8 @@ use std::time::Instant;
 
 use wrensmith_link::Trouble;
 use wrensmith_link::message::{
-    AnswerFileChange, Done, LoadScene, Loaded, PathInProject, ProjectFolder, Refusal, SceneChanges,
-    SceneEdited, SceneFile, UnixMillis,
+    AnswerFileChange, CompareWithFile, ComparedScene, Done, KeepBoth, LoadScene, Loaded,
+    PathInProject, ProjectFolder, Refusal, SceneChanges, SceneEdited, SceneFile, UnixMillis,
 };
 use wrensmith_project::{ProjectPath, ProjectRoot};
 use wrensmith_scene::file::{Look, SceneName, look};
@@ -183,6 +184,8 @@ enum Answering {
     OpenProject(Reading<(), Opened, ProjectRoot>),
     LoadScene(Reading<LoadScene, Loaded, ReadScene>),
     AnswerFileChange(Reading<AnswerFileChange, SceneEdited, Look>),
+    Compare(Reading<CompareWithFile, ComparedScene, Look>),
+    KeepBoth(Reading<KeepBoth, SceneEdited, Look>),
     EditScene(Box<Asking>),
     /// An edit that brings other scenes or a picture of the sky, until it is known what is in those.
     BringScenes(Box<Reading<(PathInProject, Command), SceneEdited, ()>>),
@@ -370,7 +373,18 @@ impl Room {
                     self.disk.save(&mut self.scenes, &question, reply);
                 }
             }
-            Asked::AnswerFileChange(question, reply) => self.look_at_file(question, reply),
+            Asked::AnswerFileChange(question, reply) => {
+                let scene = question.scene.clone();
+                self.look_at_file(&scene, question, reply, Answering::AnswerFileChange);
+            }
+            Asked::CompareWithFile(question, reply) => {
+                let scene = question.scene.clone();
+                self.look_at_file(&scene, question, reply, Answering::Compare);
+            }
+            Asked::KeepBoth(question, reply) => {
+                let scene = question.scene.clone();
+                self.look_at_file(&scene, question, reply, Answering::KeepBoth);
+            }
             Asked::EditScene(question, reply) => {
                 let Some(reply) = wanted(reply) else { return };
                 let reply = self.counts_for(&question.command.author, reply);
@@ -486,6 +500,22 @@ impl Room {
                     None
                 }
                 Read::Open(reading) => Some(Answering::RenameScene(reading)),
+                Read::Answered => None,
+            },
+            Answering::Compare(reading) => match reading.look() {
+                Read::Done(question, reply, now) => {
+                    answer(reply, || self.compare(&question, now));
+                    None
+                }
+                Read::Open(reading) => Some(Answering::Compare(reading)),
+                Read::Answered => None,
+            },
+            Answering::KeepBoth(reading) => match reading.look() {
+                Read::Done(question, reply, now) => {
+                    answer(reply, || self.keep_both(&question, now));
+                    None
+                }
+                Read::Open(reading) => Some(Answering::KeepBoth(reading)),
                 Read::Answered => None,
             },
             Answering::EditScene(asking) => {
@@ -654,10 +684,16 @@ impl Room {
         Loaded::new(opened.is_some_and(|it| it.scene.document().things().next().is_none()))
     }
 
-    /// Looks at the file of a scene, for the answer of the person about it.
-    fn look_at_file(&mut self, question: AnswerFileChange, reply: Reply<SceneEdited>) {
+    /// Looks at the file of a scene that another program changed, for a question about it.
+    fn look_at_file<Q: Send + 'static, A: Send + 'static>(
+        &mut self,
+        scene: &PathInProject,
+        question: Q,
+        reply: Reply<A>,
+        then: fn(Reading<Q, A, Look>) -> Answering,
+    ) {
         let Some(reply) = wanted(reply) else { return };
-        let Some(opened) = self.scenes.get(&question.scene) else {
+        let Some(opened) = self.scenes.get(scene) else {
             return reply.refuse(Refusal::SceneNotOpen);
         };
         if !matches!(
@@ -672,7 +708,7 @@ impl Room {
             now.map_err(|error| read::refuse_file(&error))
         };
         let reading = Reading::start(question, reply, &self.bell, read);
-        self.questions.open = reading.map(Answering::AnswerFileChange);
+        self.questions.open = reading.map(then);
     }
 }
 
@@ -683,6 +719,7 @@ const fn only_looks(wish: &Wish) -> bool {
         Wish::WhoUses(..)
             | Wish::Ask(
                 Asked::LookAtScene(..)
+                    | Asked::CompareWithFile(..)
                     | Asked::ListThings(..)
                     | Asked::ReadThing(..)
                     | Asked::ReadTree(..)
@@ -713,6 +750,7 @@ fn ends_a_drag(wish: &Wish, dragged: &PathInProject) -> bool {
         Wish::Ask(Asked::GoToStep(question, _)) => &question.scene,
         Wish::Ask(Asked::SaveScene(question, _)) => &question.scene,
         Wish::Ask(Asked::AnswerFileChange(question, _)) => &question.scene,
+        Wish::Ask(Asked::KeepBoth(question, _)) => &question.scene,
         // An agent has no gesture of the person to call off.
         Wish::WhoUses(..) | Wish::CallOff { .. } | Wish::Ask(_) => return false,
     };

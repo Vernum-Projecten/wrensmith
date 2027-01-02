@@ -12,13 +12,14 @@ use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::component::{ActiveTheme, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable, HitboxBehavior,
-    InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, RenderImage, Role,
-    ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement, Styled, Subscription, Window,
-    canvas, div, point, relative, rems,
+    App, AppContext, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable,
+    HitboxBehavior, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render,
+    RenderImage, Role, ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement, Styled,
+    Subscription, Window, canvas, div, point, relative, rems,
 };
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
+use super::compare::{self, Comparing, LookAgain};
 use super::inputs::{self, Held};
 use super::open::{Opened, has_work, send_typed};
 use super::unsaved::{self, Closes};
@@ -49,12 +50,16 @@ pub(super) struct SceneView {
     pub(super) held: Held,
     /// Where the words about the file are, when they need more room than there is.
     pub(super) words: ScrollHandle,
+    /// What the scene and its file have that differs, while another program has the file changed.
+    pub(super) comparing: Entity<Comparing>,
     /// The same for the words about what is hidden.
     pub(super) about_hidden: ScrollHandle,
     /// Where the line itself is, when it scrolls with its buttons.
     line_place: ScrollHandle,
     /// Where the keyboard opens the menu.
     pub(super) middle: Rc<Cell<Point<Pixels>>>,
+    /// The room for the buttons of a line.
+    pub(super) width: Rc<Cell<Pixels>>,
     _changes: Vec<Subscription>,
 }
 
@@ -70,6 +75,7 @@ impl SceneView {
         let camera = engine.read(cx).camera().clone();
         let scenes = engine.read(cx).scenes().clone();
         let focus = cx.focus_handle();
+        let comparing = cx.new(|cx| Comparing::new(scenes.clone(), scene.clone(), cx));
         let closes = (engine.clone(), scene.clone());
         let keys = (engine.clone(), focus.clone());
         Self {
@@ -84,6 +90,14 @@ impl SceneView {
                     this.take_picture(window, cx);
                 }),
                 cx.observe(&scenes, |_, _, cx| cx.notify()),
+                cx.observe(&comparing, |_, _, cx| cx.notify()),
+                cx.subscribe_in(
+                    &comparing,
+                    window,
+                    |this, comparing, _: &LookAgain, window, cx| {
+                        compare::show(comparing, &this.focus, window, cx);
+                    },
+                ),
                 // The mark of the axes turns with it.
                 cx.observe(&camera, |_, _, cx| cx.notify()),
                 // The project can be trusted while this tab is open.
@@ -124,9 +138,11 @@ impl SceneView {
             picture: None,
             held: Held::default(),
             words: ScrollHandle::default(),
+            comparing,
             about_hidden: ScrollHandle::default(),
             line_place: ScrollHandle::default(),
             middle: Rc::default(),
+            width: Rc::default(),
         }
     }
 
@@ -214,10 +230,16 @@ impl Render for SceneView {
         let picture = self.picture.clone();
         let own = cx.entity();
         let (engine, scene) = (self.engine.clone(), self.scene.clone());
-        let middle = Rc::clone(&self.middle);
+        let (middle, width) = (Rc::clone(&self.middle), Rc::clone(&self.width));
+        let drawn = cx.weak_entity();
         let measured = canvas(
             move |bounds, window, cx| {
                 middle.set(bounds.center());
+                if width.replace(bounds.size.width) != bounds.size.width {
+                    let drawn = drawn.clone();
+                    // Fails when the tab closed in the meantime.
+                    cx.defer(move |cx| drop(drawn.update(cx, |_, cx| cx.notify())));
+                }
                 if let Some(size) = view_size(bounds, window.scale_factor())
                     && engine.read(cx).needs_size(&scene, size)
                 {

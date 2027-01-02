@@ -18,6 +18,7 @@ mod edit;
 pub mod file;
 mod handover;
 mod history;
+mod join;
 mod pieces;
 mod reload;
 mod text;
@@ -31,5 +32,9 @@ pub use edit::{EditError, FieldPath, FieldPathError, MissingValue, Step, Types};
 pub use handover::Handover;
 pub use history::{
     CommandError, Done, FoundValues, InTheWay, OpenScene, ReadAgainError, StepId, StepView,
+};
+pub use join::{
+    Change, Choice, Choices, Clash, Comparison, Difference, DifferenceKind, JoinError, Side,
+    ToldApart, Topic,
 };
 pub use wrensmith_bsn::{Mistake, MistakeKind, NotYet, NotYetFound, is_name};
