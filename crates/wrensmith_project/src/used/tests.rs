@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use super::{MOST, UsedFile};
-use crate::folders::{Build, Folders};
+use crate::{Build, Folders};
 
 #[test]
 fn the_last_ones_come_first_and_each_one_once() {

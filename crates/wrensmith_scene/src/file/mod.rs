@@ -3,8 +3,12 @@
 
 //! Reading, saving and recovering scenes. All of it waits for the disk.
 
-pub(crate) mod kept;
+#[cfg(feature = "saving")]
+mod kept;
+#[cfg(feature = "saving")]
 mod recovery;
+#[cfg(feature = "saving")]
+mod save;
 
 use std::fs::File;
 use std::io::{self, Read as _};
@@ -12,12 +16,14 @@ use std::path::{Path, PathBuf};
 use std::string::FromUtf8Error;
 
 use sha2::{Digest as _, Sha256};
-use wrensmith_bsn::{Limits, Mistake};
-use wrensmith_project::{Access, ProjectPath, SaveError, Saving, save_in_project};
+use wrensmith_bsn::Limits;
+use wrensmith_place::ProjectPath;
 
-use crate::document::Document;
 use crate::history::{OpenScene, StepId};
+#[cfg(feature = "saving")]
 pub use recovery::{Belongs, InProject, RecoverError, Recovered, Recovery, SceneName};
+#[cfg(feature = "saving")]
+pub use save::{SaveSceneError, ToSave};
 
 /// What tells one content of a file from another.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -208,34 +214,6 @@ fn fingerprint(place: &ProjectPath) -> Result<Option<Fingerprint>, ReadError> {
     }
 }
 
-/// A reason why a scene was not saved. The old file is still whole.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum SaveSceneError {
-    /// Another program changed the file after it was read, or removed or made it.
-    #[error("another program changed the file")]
-    ChangedOutside,
-    /// The file that is there cannot be read, so nobody knows what a save would replace.
-    #[error("the old file cannot be read")]
-    Unknown(#[from] ReadError),
-    /// The new text is no scene, which is a mistake of ours. Nobody could open it again.
-    #[error("the scene could not be read again after saving, because of {0}")]
-    NotReadable(#[from] Mistake),
-    /// The file could not be written.
-    #[error("the scene cannot be saved")]
-    Save(#[from] SaveError),
-}
-
-/// The text of a scene at one moment, to save it while the person works on.
-#[derive(Clone, Debug)]
-pub struct ToSave {
-    text: String,
-    /// What the file has, as far as the scene knows.
-    replaces: Known,
-    /// What the scene hears when it worked.
-    pub(crate) saved: Saved,
-}
-
 /// A save that worked, for [`OpenScene::was_saved`].
 #[derive(Clone, Copy, Debug)]
 pub struct Saved {
@@ -246,37 +224,6 @@ pub struct Saved {
     /// Which save of the scene it is.
     pub(crate) number: u64,
     pub(crate) fingerprint: Fingerprint,
-}
-
-impl ToSave {
-    /// Returns the text that will be in the file.
-    #[must_use]
-    pub fn text(&self) -> &str {
-        &self.text
-    }
-
-    /// Saves the scene, unless another program changed its file.
-    ///
-    /// The new text is read first, as when the scene is opened. So a mistake of ours costs a save and
-    /// never the scene.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the file changed, cannot be read or cannot be written, and when the new
-    /// text is no scene. The old file stays then.
-    pub fn save(&self, place: &ProjectPath) -> Result<Saved, SaveSceneError> {
-        let is_known = || Ok::<_, SaveSceneError>(self.replaces.has(fingerprint(place)?));
-        // The first look spares the work, and the last one is just before the file goes.
-        if !is_known()? {
-            return Err(SaveSceneError::ChangedOutside);
-        }
-        Document::read(&self.text)?;
-        let text = self.text.as_bytes();
-        match save_in_project(place, text, Access::LikeOtherFiles, is_known)? {
-            Saving::Saved => Ok(self.saved),
-            Saving::Stopped => Err(SaveSceneError::ChangedOutside),
-        }
-    }
 }
 
 impl OpenScene {
@@ -291,36 +238,6 @@ impl OpenScene {
         let saving = self.saving.iter().filter(|save| !self.lacks(save.others));
         let saving = saving.map(|save| Some(save.fingerprint));
         Known(std::iter::once(self.disk).chain(saving).collect())
-    }
-
-    /// Takes the text at this moment, to save it on another thread.
-    ///
-    /// A gesture that goes on becomes another step, because this moment is a place to come back to.
-    /// Several can be on their way. Save them in the order in which they were taken.
-    pub fn to_save(&mut self) -> ToSave {
-        self.end_gesture();
-        let replaces = self.known();
-        let text = self.document.write();
-        let fingerprint = Fingerprint::of(text.as_bytes());
-        let number = self.next_save;
-        self.next_save = number.saturating_add(1);
-        // The same text twice is one content of the file.
-        self.saving.retain(|save| save.fingerprint != fingerprint);
-        let saved = Saved {
-            moment: self.moment(),
-            others: self.newest_of_others(),
-            number,
-            fingerprint,
-        };
-        // One that may replace nothing is refused, so the file never has it from us.
-        if !replaces.0.is_empty() {
-            self.saving.push(saved);
-        }
-        ToSave {
-            text,
-            replaces,
-            saved,
-        }
     }
 
     /// Notes that a save worked. Edits that came in the meantime stay unsaved.

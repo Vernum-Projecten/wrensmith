@@ -37,7 +37,7 @@ wrensmith_loader = { workspace = true, features = [
   "pan_orbit_camera",
   "pan_orbit_gizmo",
 ] }
-wrensmith_project.workspace = true
+wrensmith_place.workspace = true
 wrensmith_scene.workspace = true
 
 # Only what the view of a scene needs. Left out are windows, sound, gamepads, the clipboard, the
@@ -84,6 +84,7 @@ proptest.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 wrensmith_desk.workspace = true
+wrensmith_project.workspace = true
 
 [lints]
 workspace = true

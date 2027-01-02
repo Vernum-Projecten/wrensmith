@@ -3,7 +3,7 @@
 
 [package]
 name = "wrensmith_place"
-description = "The folder of a project, safe paths in it, and files that are opened only in the folder that a person trusted"
+description = "The folder of a project, safe paths in it, files that are opened only in the folder that a person trusted, and the folders of the app"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,6 +16,7 @@ publish.workspace = true
 [dependencies]
 # Opens a file from an open folder, on all three systems, and lets no link lead out of it.
 cap-std.workspace = true
+icu_properties = { workspace = true, features = ["compiled_data"] }
 serde.workspace = true
 thiserror.workspace = true
 

@@ -19,7 +19,7 @@ tracing.workspace = true
 wrensmith_bsn.workspace = true
 wrensmith_link.workspace = true
 wrensmith_project.workspace = true
-wrensmith_scene.workspace = true
+wrensmith_scene = { workspace = true, features = ["saving"] }
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use toml_edit::{ArrayOfTables, DocumentMut, InlineTable, Item, Table, TableLike, value};
 
 use super::{Rect, WindowMode, WindowPlace};
+use crate::Folders;
 use crate::document::{self, BrokenReason, ChangeError, Changed, Found, formats};
-use crate::folders::Folders;
 use crate::save::{Access, ChangeLock, StillHeld};
 use wrensmith_place::ProjectRoot;
 

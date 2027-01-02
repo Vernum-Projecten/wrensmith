@@ -18,8 +18,6 @@ pub mod colours;
 pub mod create;
 mod document;
 pub mod features;
-mod folders;
-mod foreign;
 mod kept;
 pub mod layout;
 pub mod loader;
@@ -36,8 +34,6 @@ pub mod used;
 pub mod window_place;
 
 pub use document::{BrokenReason, ChangeError, Changed};
-pub use folders::{Build, FolderError, Folders, Surroundings, System};
-pub use foreign::Foreign;
 pub use kept::ListError;
 pub use save::{
     Access, Links, SaveError, Saving, Swapped, copy_to_new_file, create_private_folder, flush_file,
@@ -46,5 +42,6 @@ pub use save::{
 };
 pub use stamp::{Stamp, has_numbers_of_files};
 pub use wrensmith_place::{
-    About, Kind, PathError, ProjectPath, ProjectRoot, WrongFolder, readable,
+    About, Build, FolderError, Folders, Foreign, Kind, PathError, ProjectPath, ProjectRoot,
+    Surroundings, System, WrongFolder, readable,
 };

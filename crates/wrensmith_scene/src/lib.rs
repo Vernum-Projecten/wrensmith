@@ -18,6 +18,7 @@ mod edit;
 pub mod file;
 mod handover;
 mod history;
+mod pieces;
 mod reload;
 mod text;
 

@@ -12919,6 +12919,7 @@ dependencies = [
  "wrensmith_desk",
  "wrensmith_link",
  "wrensmith_loader",
+ "wrensmith_place",
  "wrensmith_project",
  "wrensmith_scene",
 ]
@@ -12957,6 +12958,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.27",
  "widestring",
+ "wrensmith_place",
  "wrensmith_project",
 ]
 
@@ -12997,6 +12999,7 @@ name = "wrensmith_place"
 version = "0.2.0-alpha.1"
 dependencies = [
  "cap-std",
+ "icu_properties",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "rustix",
@@ -13077,6 +13080,7 @@ dependencies = [
  "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
  "wrensmith_bsn",
+ "wrensmith_place",
  "wrensmith_project",
 ]
 

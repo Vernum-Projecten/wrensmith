@@ -8,9 +8,9 @@ use semver::Version;
 use toml_edit::{ArrayOfTables, Datetime, Item, Table, value};
 
 use super::place::{self, ProjectPlace};
+use crate::Folders;
 use crate::Foreign;
 use crate::document::{self, ChangeError, Changed};
-use crate::folders::Folders;
 use crate::kept::{self, FIRST, ListError};
 use crate::save::{Access, ChangeLock, StillHeld};
 use wrensmith_place::ProjectRoot;

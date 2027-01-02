@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{Array, ArrayOfTables, InlineTable, Item, Table, Value, value};
 
+use crate::Folders;
 use crate::document::{self, ChangeError, Changed};
-use crate::folders::Folders;
 use crate::kept::{self, FIRST, ListError};
 use crate::readable;
 use crate::save::{Access, ChangeLock, StillHeld};

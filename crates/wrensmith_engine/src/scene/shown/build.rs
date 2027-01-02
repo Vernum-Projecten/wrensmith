@@ -30,7 +30,7 @@ use wrensmith_loader::host::{self, LoadedScene, Nowhere};
 use wrensmith_loader::parts::camera::{free::FreeCamera, pan::PanCamera};
 use wrensmith_loader::parts::light::AtmosphereEnvironmentMapLight;
 use wrensmith_loader::values::{Files, Maker, find_type, is_part_of_a_thing};
-use wrensmith_project::Foreign;
+use wrensmith_place::Foreign;
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;

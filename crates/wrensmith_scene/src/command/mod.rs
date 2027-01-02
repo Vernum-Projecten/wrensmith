@@ -8,7 +8,7 @@ mod run;
 
 use std::collections::BTreeSet;
 
-use wrensmith_project::Foreign;
+use wrensmith_place::Foreign;
 
 use crate::document::{Document, ThingId};
 use crate::edit::FieldPath;

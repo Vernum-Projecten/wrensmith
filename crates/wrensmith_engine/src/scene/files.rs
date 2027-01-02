@@ -13,7 +13,7 @@ use bevy::asset::io::{AssetReader, AssetReaderError, PathStream, Reader, VecRead
 use bevy::ecs::resource::Resource;
 use bevy::tasks::futures_lite::stream;
 use wrensmith_link::engine::Handle;
-use wrensmith_project::{Kind, PathError, ProjectPath, ProjectRoot};
+use wrensmith_place::{Kind, PathError, ProjectPath, ProjectRoot};
 
 use super::changed::Read;
 use super::limits::{Beyond, LARGEST_FILE, LARGEST_SCENE, read_at_most};

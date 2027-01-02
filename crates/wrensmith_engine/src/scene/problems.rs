@@ -20,7 +20,7 @@ use wrensmith_link::Trouble;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{Event, FolderFound, PathInProject, ReasonCode};
 use wrensmith_loader::BsnLoaderError;
-use wrensmith_project::{PathError, ProjectRoot, WrongFolder};
+use wrensmith_place::{PathError, ProjectRoot, WrongFolder};
 
 use super::explain::describe;
 use super::files::{Files, name_of};

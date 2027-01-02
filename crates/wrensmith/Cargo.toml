@@ -51,7 +51,7 @@ wrensmith_desk.workspace = true
 wrensmith_desktop.workspace = true
 wrensmith_link.workspace = true
 wrensmith_process.workspace = true
-wrensmith_scene.workspace = true
+wrensmith_scene = { workspace = true, features = ["saving"] }
 wrensmith_ui_open.workspace = true
 wrensmith_project.workspace = true
 wrensmith_moment.workspace = true

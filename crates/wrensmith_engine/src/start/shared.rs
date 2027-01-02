@@ -16,7 +16,7 @@ use bevy::reflect::enums::VariantInfo;
 use bevy::reflect::{NamedField, Reflect, TypeInfo, TypeRegistry, UnnamedField};
 use bevy::shader::Shader;
 use bevy::world_serialization::DynamicWorld;
-use wrensmith_project::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 use crate::desk::{LONG, Outcome};
 use crate::scene::{Files, Loader};

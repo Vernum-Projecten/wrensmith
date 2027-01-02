@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use wrensmith_project::Foreign;
+use wrensmith_place::Foreign;
 
 use crate::command::{Author, Command, CommandName, Edit, Gesture};
 use crate::document::{Change, Held, ThingId, ThingView, Tree};
@@ -114,6 +114,7 @@ impl Step {
     }
 
     /// Makes a step from recovery data. What it holds is found when it is tried.
+    #[cfg(feature = "saving")]
     pub(crate) fn kept(
         id: StepId,
         name: CommandName,

@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::document::{
     Broken, Change, Changes, Document, List, ListId, Part, Seen, ThingId, Touched, Tree,
 };
-use crate::file::kept::{KeptFrame, KeptPart, text, trivia};
 use crate::history::Done;
+use crate::pieces::{KeptFrame, KeptPart, text, trivia};
 
 /// About how many bytes of text one piece of a whole scene has. A single thing can be larger.
 const PIECE: usize = 1 << 20;
