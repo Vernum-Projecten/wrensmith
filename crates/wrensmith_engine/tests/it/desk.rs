@@ -236,11 +236,11 @@ pub(crate) const fn button(down: bool) -> Input {
     Input::Button { button, down }
 }
 
-fn is_blue([red, _, blue]: [u8; 3]) -> bool {
+pub(crate) fn is_blue([red, _, blue]: [u8; 3]) -> bool {
     blue > red.saturating_add(20)
 }
 
-fn is_not_blue(colour: [u8; 3]) -> bool {
+pub(crate) fn is_not_blue(colour: [u8; 3]) -> bool {
     !is_blue(colour)
 }
 

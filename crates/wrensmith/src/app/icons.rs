@@ -17,6 +17,7 @@ icon_assets!(
         Circle,
         CircleQuestionMark,
         Clock,
+        CloudSun,
         CodeXml,
         Cone,
         Cylinder,

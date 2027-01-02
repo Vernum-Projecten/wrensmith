@@ -20,6 +20,7 @@ use crate::language::Text;
 
 const COLOUR: &str = "bevy_color::color::Color";
 const TURN: &str = "glam::Quat";
+const AIR: &str = "bevy_asset::handle::Handle<bevy_light::atmosphere::ScatteringMedium>";
 
 /// Deeper values show as one that cannot be changed.
 const DEEPEST: usize = 6;
@@ -126,6 +127,8 @@ pub(super) enum Shown {
 pub(super) enum Why {
     /// The inspector has no field for this kind.
     NoField,
+    /// What the air of a sky is made of. Bevy loads no file with another one.
+    Air,
     List,
     /// Brighter than white, or of a kind that the picker does not have.
     Colour,
@@ -493,6 +496,13 @@ impl Rows<'_> {
         if what.kind == COLOUR {
             return colour(now).map_or_else(|| locked(now, Why::Colour), Field::Colour);
         }
+        // Without a file, the loader of scenes gives a sky the air of the earth.
+        if what.kind == AIR && matches!(now, ValueNow::One(text) if text.as_str() == "\"\"") {
+            return Field::Locked {
+                shown: Shown::Words(SharedString::from(Text::new("inspector.air_of_earth")).into()),
+                why: Why::Air,
+            };
+        }
         let known = match (&info.kind, now) {
             (ValueKind::YesNo, ValueNow::One(text)) => match text.as_str() {
                 "true" => Some(Field::Switch(true)),
@@ -681,7 +691,7 @@ fn written_part<'t>(thing: &'t ThingContent, kind: &str) -> Option<Fields<'t>> {
 }
 
 /// Returns the text of a value in the file, when it is there.
-pub(super) fn written_value(thing: &ThingContent, kind: &str, way: &str) -> Option<String> {
+pub(crate) fn written_value(thing: &ThingContent, kind: &str, way: &str) -> Option<String> {
     written(&written_part(thing, kind)?, way).map(|value| value.text.to_owned())
 }
 

@@ -8,12 +8,14 @@
 //! - `manifest`: the features that the game gets with it
 //! - `missing`: what the thing needs for it as well
 //! - `question`: what a part needs beside itself, before it comes
+//! - `sky`: the whole sky in one step
 
 mod chosen;
 mod list;
 mod manifest;
 mod missing;
 mod question;
+pub(super) mod sky;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -27,7 +29,7 @@ use gpui_kit::{
 use wrensmith_desk::DeskError;
 use wrensmith_link::message::{
     DescribeTypes, EditScene, PathInProject, ReadTree, SceneAuthor, SceneCommand, SceneEdit,
-    SceneText, ThingNumber, TypeInfo,
+    SceneText, ThingInfo, ThingNumber, TypeInfo,
 };
 use wrensmith_project::Foreign;
 use wrensmith_project::used::UsedFile;
@@ -113,12 +115,34 @@ struct Target {
     known: Option<BTreeMap<String, TypeInfo>>,
 }
 
-/// A part that a person chose.
+/// What a person chose.
 #[derive(Clone)]
 struct Adding {
-    kind: &'static str,
-    part: &'static PartName,
+    what: What,
     needs: Needs,
+}
+
+#[derive(Clone)]
+enum What {
+    Part(&'static str, &'static PartName),
+    /// The edits that make the whole sky.
+    Sky(Vec<SceneEdit>),
+}
+
+impl Adding {
+    fn name(&self) -> SharedString {
+        match &self.what {
+            What::Part(_, part) => part.name.clone().into(),
+            What::Sky(_) => Text::new("add.sky").into(),
+        }
+    }
+
+    const fn kind(&self) -> &'static str {
+        match self.what {
+            What::Part(kind, _) => kind,
+            What::Sky(_) => sky::SKY,
+        }
+    }
 }
 
 /// The cameras of a scene that can get a part.
@@ -138,6 +162,16 @@ struct Camera {
 }
 
 impl Target {
+    /// What the scene gets as a thing of its own needs no other thing.
+    fn of_scene(project: Entity<Project>, scene: PathInProject) -> Self {
+        Self {
+            project,
+            scene,
+            chosen: Rc::default(),
+            known: None,
+        }
+    }
+
     /// Whether Bevy in the 3D view can read a part, or nothing while there is no 3D view.
     fn can_read(&self, kind: &str) -> Option<bool> {
         let known = self.known.as_ref()?;
@@ -270,14 +304,16 @@ fn choose(
     window: &Window,
     cx: &mut App,
 ) {
+    if kind == sky::SKY {
+        return sky::add_to(target, window, cx);
+    }
     let needs_camera = part.is_for_camera() && target.chosen.has_no_camera(kind);
     let change = begins(&target, cx);
-    let needs = manifest::look(part, &target.project, cx);
+    let needs = manifest::look(bevy_names::wanted(&[part]), &target.project, cx);
     window
         .spawn(cx, async move |cx| {
             let adding = Adding {
-                kind,
-                part,
+                what: What::Part(kind, part),
                 needs: needs.await,
             };
             let asks = needs_camera
@@ -304,8 +340,8 @@ fn choose(
         .detach();
 }
 
-/// Finds the cameras of the scene that do not have a part, in the order of the tree.
-async fn cameras(kind: &str, target: &Target, cx: &AsyncApp) -> Cameras {
+/// Returns every thing of the scene, in the order of the tree.
+async fn things(target: &Target, cx: &AsyncApp) -> Vec<ThingInfo> {
     let asked = target.project.read_with(cx, |project, cx| {
         project.engine().read(cx).scenes().read(cx).ask(ReadTree {
             scene: target.scene.clone(),
@@ -315,7 +351,12 @@ async fn cameras(kind: &str, target: &Target, cx: &AsyncApp) -> Cameras {
         Some(asked) => asked.answer().await.unwrap_or_default(),
         None => Vec::new(),
     };
-    let all = tree.into_iter().map(|one| one.info);
+    tree.into_iter().map(|one| one.info).collect()
+}
+
+/// Finds the cameras of the scene that do not have a part.
+async fn cameras(kind: &str, target: &Target, cx: &AsyncApp) -> Cameras {
+    let all = things(target, cx).await.into_iter();
     let all = all.filter(|one| is_camera(&one.parts));
     let (have, free): (Vec<_>, Vec<_>) = all.partition(|one| has(&one.parts, kind));
     let free = free.into_iter().map(|one| Camera {
@@ -359,11 +400,25 @@ async fn add(
             return;
         }
     }
-    let mut edits = missing.map_or_else(Vec::new, |it| it.edits(adding.kind, &target.chosen));
-    edits.push(SceneEdit::AddPart {
-        things,
-        part: adding.kind.into(),
-    });
+    let edits = match &adding.what {
+        What::Part(kind, _) => {
+            let missing = missing.map(|it| it.edits(kind, &target.chosen));
+            let mut edits = missing.unwrap_or_default();
+            edits.push(SceneEdit::AddPart {
+                things: things.clone(),
+                part: (*kind).into(),
+            });
+            if sky::is_for(kind) {
+                edits.extend(sky::for_new_cameras(target, &things, cx).await);
+            }
+            edits
+        }
+        What::Sky(edits) => edits.clone(),
+    };
+    if edits.is_empty() {
+        cx.update(|cx| change.end(Ok(()), cx));
+        return;
+    }
     let edit = EditScene {
         scene: target.scene.clone(),
         command: SceneCommand {
@@ -383,7 +438,10 @@ async fn add(
     let went = answer.as_ref().map(|_| ()).map_err(not_changed);
     cx.update(|cx| change.end(went, cx));
     match answer {
-        Ok(edited) if edited.step.is_some() => cx.update(|cx| remember(adding.kind, cx)),
+        Ok(edited) if edited.step.is_some() => match &adding.what {
+            What::Part(kind, _) => cx.update(|cx| remember(kind, cx)),
+            What::Sky(_) => sky::is_added(target, cx).await,
+        },
         Ok(_) => {}
         Err(error) => cx.update(|cx| tell_not_changed(&error, cx)),
     }

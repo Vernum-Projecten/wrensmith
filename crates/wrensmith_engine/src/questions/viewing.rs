@@ -39,6 +39,7 @@ pub(super) fn state(world: &mut World) -> ViewState {
     state.lights = shown.lights;
     state.cameras = shown.cameras;
     state.empty = shown.empty;
+    state.sky = shown.sky;
     state.up_is_down = world.resource::<UpIsDown>().0;
     state.speed = Amount::new(world.resource::<Speed>().0).unwrap_or_default();
     let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
@@ -109,6 +110,7 @@ pub(crate) fn change(world: &mut World, changes: &[ViewChange]) -> Result<ViewSt
                 HelperKind::Lights => shown.lights = is,
                 HelperKind::Cameras => shown.cameras = is,
                 HelperKind::Empty => shown.empty = is,
+                HelperKind::Sky => shown.sky = is,
                 _ => return Err(Refusal::NotUnderstood),
             },
             ViewChange::UpIsDown(is) => up_is_down = UpIsDown(is),

@@ -15,8 +15,8 @@ use super::shown;
 use crate::bevy_names::PartName;
 use crate::language::Text;
 
-const CAMERA: &str = "bevy_camera::components::Camera3d";
-const FLAT_CAMERA: &str = "bevy_camera::components::Camera2d";
+pub(super) const CAMERA: &str = "bevy_camera::components::Camera3d";
+pub(super) const FLAT_CAMERA: &str = "bevy_camera::components::Camera2d";
 
 /// The selected things.
 #[derive(Debug, Default)]

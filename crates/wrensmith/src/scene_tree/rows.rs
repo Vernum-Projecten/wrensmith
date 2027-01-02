@@ -236,6 +236,7 @@ fn name(row: &ThingInTree) -> SharedString {
 pub(super) enum Look {
     Camera,
     Light,
+    Sky,
     Sound,
     Picture,
     /// It does nothing but hold others, as a group does.
@@ -248,6 +249,7 @@ impl Look {
         match self {
             Self::Camera => IconName::Video,
             Self::Light => IconName::Sun,
+            Self::Sky => IconName::CloudSun,
             Self::Sound => IconName::Volume2,
             Self::Picture => IconName::Image,
             Self::Folder => IconName::Folder,
@@ -260,6 +262,7 @@ fn look(row: &ThingInTree) -> Look {
     let looks = kinds(row).find_map(|kind| match kind {
         "Camera" | "Camera2d" | "Camera3d" => Some(Look::Camera),
         "PointLight" | "SpotLight" | "DirectionalLight" | "RectLight" => Some(Look::Light),
+        "Atmosphere" => Some(Look::Sky),
         "AudioPlayer" => Some(Look::Sound),
         "Sprite" => Some(Look::Picture),
         _ => None,

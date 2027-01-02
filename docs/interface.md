@@ -318,9 +318,10 @@ anything below, it comes to stand at the height 0. A thing that stands partly in
 wholly below everything goes up to the height 0.
 
 At the other end of the view two buttons say how it shows the scene. "Lit" shows it with its lights, "Unlit" in the own
-colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those. "Show" has
-the grid and the marks of lights, cameras and empty things. What you hide there stays hidden at the next start of the app,
-and the look begins with "Lit". Nothing of it is in the scene. A flat scene has only "Show". The View menu has all of it.
+colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those. "Show"
+has the grid, the marks of lights, cameras and empty things, and the sky. What you hide there stays hidden at the next
+start of the app, and the look begins with "Lit". Nothing of it changes the scene. A flat scene has only "Show". The
+View menu has all of it.
 
 The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
 thing that was selected last. The Edit menu has both choices too.
@@ -875,6 +876,16 @@ These rules hold for every component:
 - **Brought along:** a component can bring others with it. A camera brings 17 or more. Those
   with values for you stand in groups below it. Those that Bevy keeps for itself share one
   closed line at the end.
+- **The sky:** "Sky" in "Add something" is one step for the whole sky. It adds the sky as a thing of its own, a sun
+  when the scene has none, and what each 3D camera needs to show it. A camera that comes later gets that too. Two kinds
+  of cameras keep what they have: one that draws on top of another gets no sky, because that would hide the picture
+  below, and one with a light from pictures keeps that light. A scene has one sky: adding another one selects the
+  first, and gives the cameras what they miss. A sky in another scene that stands in this one counts too, and the app
+  says so. It also says when no camera shows the sky. The component "Sky of real air" does the same as "Sky", because
+  each thing that stands in the scene would put the middle of the planet there. The 3D view shows the sky as the game
+  does. "Sky" in its menu "Show" hides it there, and so does the eye of the sky in the tree.
+- **Large lengths** of a planet are in kilometres, and the file keeps metres. The ground of the sky is a colour that Bevy
+  keeps as three numbers from 0 to 1, so its fields are R, G and B, and a screen reader says the words.
 - **Whole scene:** values that belong to the whole scene, such as the background colour, show
   when you select the scene in the tree. Bevy calls them resources.
 - **Not listed by Bevy:** Bevy leaves 219 of its components out of its own list. The useful ones
@@ -883,13 +894,13 @@ These rules hold for every component:
   name with the line of code that would change that. In Bevy itself this holds for the sky of
   real air (`Atmosphere`) and typed text (`EditableText`). `Exposure` and a few others are
   readable as a whole, without their parts. We write fields for the ones people need.
-- **Needs more of Bevy:** some parts are in Bevy and not in a new game, such as the ready cameras, light with
-  rays (Solari) and the endless grid. The window "Add component" shows them like the others. The 3D view is built
-  without some of them, and then the window says that the part shows in the game alone. A part that needs a shape
-  first cannot be added there yet: the shape for light with rays, and the one with very many triangles. DLSS of NVIDIA
-  cannot either, because a game with it builds only with their SDK (#439). A group without a box comes with the menus
-  of a game. Before a part is added, a question shows the line that `Cargo.toml` gets, with the feature such as
-  `bevy_solari`. When the `wrensmith_loader` of the game is from an older Wrensmith, the question leads to the newer one first and writes
+- **Needs more of Bevy:** some parts are in Bevy and not in a new game, such as the ready cameras, light with rays
+  (Solari) and the endless grid. The window "Add component" shows them like the others. The 3D view is built without
+  some of them, and then the window says that the part shows in the game alone. A part that needs a shape first cannot
+  be added there yet: the shape for light with rays, and the one with very many triangles. DLSS of NVIDIA cannot either,
+  because a game with it builds only with their SDK (#439). A group without a box comes with the menus of a game. Before
+  a part is added, a question shows the line that `Cargo.toml` gets, with the feature such as `bevy_solari`. When the
+  `wrensmith_loader` of the game is from an older Wrensmith, the question leads to the newer one first and writes
   nothing itself. When its line is a fork, a branch or another choice of the person, the app shows what to do.
   Undo takes back the component only, and the question says that the lines stay. One too many breaks nothing, and a
   scene on the disk or the code of the game can need it. When the game needs lines in its code too,

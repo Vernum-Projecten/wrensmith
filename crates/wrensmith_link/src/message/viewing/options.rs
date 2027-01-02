@@ -34,7 +34,7 @@ pub enum ViewChange {
     Steps(SnapSteps),
     /// How the surfaces look.
     Shading(Shading),
-    /// Shows or hides what helps to edit.
+    /// Shows or hides what helps to edit, or the sky.
     Helper {
         /// What.
         kind: HelperKind,
@@ -64,7 +64,7 @@ pub enum Shading {
     Unknown,
 }
 
-/// Something that shows only in the editor.
+/// Something that the view shows or not, whatever the game does.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -77,6 +77,8 @@ pub enum HelperKind {
     Cameras,
     /// A mark at each thing that has nothing to show, such as one that only holds a place.
     Empty,
+    /// The sky of the scene and its light. The game has it either way.
+    Sky,
     /// Something that this version does not know.
     #[serde(other)]
     Unknown,
@@ -122,6 +124,8 @@ pub struct ViewState {
     pub cameras: bool,
     /// Whether the marks of the things that have nothing to show do.
     pub empty: bool,
+    /// Whether the sky of the scene shows.
+    pub sky: bool,
     /// How fast the camera flies, in units of the scene in a second.
     pub speed: Amount,
     /// Whether it looks down when the pointer goes up.
@@ -147,6 +151,7 @@ impl Default for ViewState {
             lights: true,
             cameras: true,
             empty: true,
+            sky: true,
             speed: Amount::new(4.0).unwrap_or_default(),
             up_is_down: false,
         }

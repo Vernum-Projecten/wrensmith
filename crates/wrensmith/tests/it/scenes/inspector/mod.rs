@@ -24,9 +24,13 @@ bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 
 
 /// Opens a scene with the thing, and clicks in the view.
 pub(super) fn open(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+    open_with(scene, INN, cx)
+}
+
+fn open_with(scene: &str, text: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
     let (desk, folder) = prepare(&[scene]);
     let file = folder.join("assets").join(scene);
-    write(&file, INN).unwrap();
+    write(&file, text).unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     activate(window, cx);

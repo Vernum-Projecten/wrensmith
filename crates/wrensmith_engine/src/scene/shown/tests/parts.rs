@@ -177,6 +177,31 @@ fn the_parts_that_the_view_is_built_without_are_in_the_list() {
     assert_eq!(unknown, listed, "\n{}\n", text.join("\n"));
 }
 
+/// A planet without a place is below the scene, as in Bevy, and stays there when something else changes.
+#[test]
+fn the_sky_stays_around_the_scene() {
+    let mut app = engine();
+    let sky = "bevy_light::atmosphere::Atmosphere";
+    open(&mut app, &format!("#Sky {sky} {{ inner_radius: 50.0 }}"));
+    let thing = named(&app, "Sky");
+    let height = |app: &App| {
+        let shown = app.world().resource::<ShownScene>();
+        let place = shown.entity_of(thing).and_then(|it| app.world().get(it));
+        place.map(|place: &bevy::transform::components::GlobalTransform| place.translation().y)
+    };
+    round(&mut app);
+    assert_eq!(height(&app), Some(-50.0));
+    let larger = Edit::SetValue {
+        things: vec![thing],
+        part: sky.to_owned(),
+        field: "inner_radius".parse().expect("a way"),
+        value: "60.0".to_owned(),
+    };
+    assert!(run(&mut app, larger));
+    round(&mut app);
+    assert_eq!(height(&app), Some(-60.0));
+}
+
 /// The window "Add component" asks for a start value, and for a value first when there is none.
 #[test]
 fn each_part_says_what_it_starts_with() {

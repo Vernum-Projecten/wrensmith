@@ -444,6 +444,9 @@ impl Hand {
 
 fn values_in(scene: &PathInProject) -> ThingValues {
     let mut values = sample::thing(1).1;
+    if scene.as_str().contains("sky") {
+        values.parts = sample::sky();
+    }
     // A shape with a colour whose file nobody made.
     if scene.as_str().contains("coloured") {
         let parts = values.parts.iter_mut();

@@ -3,7 +3,7 @@
 
 use wrensmith_link::message::{LeftOutPart, PartInfo};
 
-use super::super::sample::{self, HOUSE, PLACE, SHOWN};
+use super::super::sample::{self, HOUSE, PLACE, SHOWN, SKY};
 use super::*;
 
 fn all() -> Content {
@@ -197,4 +197,38 @@ fn a_part_without_what_it_needs_is_marked() {
         text: key.into(),
     }];
     assert_eq!(marked(&inside, &values), None);
+}
+
+/// The file has metres, and Bevy keeps the colour of the ground as three numbers.
+#[test]
+fn a_sky_has_words_and_units_for_people() {
+    let (thing, mut values) = sample::thing(1);
+    values.parts = sample::sky();
+    let content = content(&thing, Some(&values), &sample::types());
+    let air = row(&content, SKY, "medium");
+    let of_earth = Field::Locked {
+        shown: Shown::Words("Of the earth".to_owned()),
+        why: Why::Air,
+    };
+    assert_eq!((air.label.as_str(), &air.field), ("Air", &of_earth));
+    let planet = row(&content, SKY, "inner_radius");
+    assert_eq!(
+        (planet.label.as_str(), planet.unit.as_deref()),
+        ("Planet", Some("km"))
+    );
+    let ground = row(&content, SKY, "ground_albedo");
+    let Field::Numbers(numbers) = &ground.field else {
+        panic!("no numbers");
+    };
+    let unit = ground.unit.as_deref();
+    let names = numbers
+        .iter()
+        .map(|(name, _)| (name.as_str(), texts::letter_of(name, unit)));
+    let names: Vec<_> = names.collect();
+    // The name is the way to the number in the file.
+    let wanted = [("x", "R"), ("y", "G"), ("z", "B")];
+    assert_eq!(
+        names,
+        wanted.map(|(name, letter)| (name, letter.to_owned()))
+    );
 }

@@ -266,3 +266,33 @@ fn a_drag_moves_no_field(cx: &mut TestAppContext) {
     }
     assert_eq!(fs::read_to_string(&file).unwrap(), INN);
 }
+
+/// The ground of a sky shows R, G and B, and its file has `x`, `y` and `z`.
+#[gpui_kit::test]
+fn a_colour_of_three_numbers_goes_into_the_file_by_their_own_names(cx: &mut TestAppContext) {
+    let sky = "#Sky
+bevy_light::atmosphere::Atmosphere { inner_radius: 6360000.0, ground_albedo: glam::Vec3 { x: 0.3, y: 0.3, z: 0.3 } }
+";
+    let (_desk, file, window) = open_with("sky.bsn", sky, cx);
+    let holds = |part: &str, cx: &mut TestAppContext| {
+        wait_words("sky.bsn, Not saved yet", cx);
+        act(window, "scene::Save", cx);
+        wait_in_file(part, &file, cx);
+        click("bar-undo", cx);
+        wait_words("sky.bsn, Not saved yet", cx);
+        act(window, "scene::Save", cx);
+        wait_without("sky.bsn, Not saved yet", cx);
+        assert_eq!(fs::read_to_string(&file).unwrap(), sky, "{part}");
+    };
+    type_in("Ground Green", "0.5", window, cx);
+    press(window, "enter", cx);
+    holds("{ x: 0.3, y: 0.5, z: 0.3 }", cx);
+    let at = letter_of("Ground Blue", window, cx);
+    let at = drag_from(at, &[10., 20.], window, cx);
+    let_go(at, window, cx);
+    holds("{ x: 0.3, y: 0.3, z: 0.5 }", cx);
+    // The field has kilometres, and the file metres.
+    type_in("Planet", "6400", window, cx);
+    press(window, "enter", cx);
+    holds("inner_radius: 6400000.0", cx);
+}

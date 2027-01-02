@@ -12,15 +12,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use wrensmith_link::message::{
-    Button, CameraMove, CameraStand, Dragged, End, EndDrag, FollowDrag, HandleTool, Input,
-    Position, SelectHow, SelectWhat, Shading, ThingNumber, ViewChange,
+    Button, CameraMove, CameraStand, Dragged, End, EndDrag, FollowDrag, HandleTool, HelperKind,
+    Input, Position, SelectHow, SelectWhat, Shading, ThingNumber, ViewChange,
 };
 
 use wrensmith_scene::OpenScene;
 
 use crate::ENGINE;
 use crate::app_side::{Outcome, Running, pointer, start, view};
-use crate::measure::save;
+use crate::measure::{measure, save};
 use crate::project::{Project, TRANSFORM, scene as scene_of, write_cube};
 
 const SCENE: &str = "assets/island.bsn";
@@ -221,6 +221,72 @@ fn pictures_of_a_real_scene() -> Outcome {
     }
     println!("{:#?}", running.process.finish()?.1);
     done
+}
+
+const SKY: &str = "#Sky bevy_light::atmosphere::Atmosphere
+--
+#Sun bevy_light::directional_light::DirectionalLight { shadow_maps_enabled: true }
+bevy_transform::components::transform::Transform { rotation: glam::Quat { x: SUN, y: 0.0, z: 0.0, w: COS } }
+--
+#Camera bevy_camera::components::Camera3d
+bevy_pbr::atmosphere::AtmosphereSettings
+bevy_light::probe::AtmosphereEnvironmentMapLight
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 0.0, y: 1.5, z: 6.0 } }
+--
+#Cube bevy_mesh::components::Mesh3d(\"models/cube.gltf#Mesh0/Primitive0\")
+bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>(\"models/cube.gltf#Material0/std\")
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 0.0, y: 0.5, z: 0.0 } }
+";
+
+/// The sky of real air, with the sun high and low, and without it.
+#[test]
+#[ignore = "it has nothing to fail for"]
+fn pictures_of_a_sky() -> Outcome {
+    let folder = env::var_os("WRENSMITH_PICTURES").ok_or("where do the pictures go?")?;
+    let folder = PathBuf::from(folder);
+    fs::create_dir_all(&folder)?;
+    let project = Project::new()?;
+    write_cube(&project.path("assets"), [0.8, 0.8, 0.8])?;
+    let running = start(ENGINE)?;
+    running.engine.input(view(1280, 720, 1.0));
+    running.open(&project)?;
+    for (name, height) in [("noon", 50.0_f32), ("evening", 3.0)] {
+        let (sin, cos) = (-height.to_radians() / 2.0).sin_cos();
+        let text = SKY
+            .replace("SUN", &format!("{sin:?}"))
+            .replace("COS", &format!("{cos:?}"));
+        project.write(SCENE, text)?;
+        running.load(SCENE)?;
+        // Where the camera of the scene stands.
+        let place = |z| Position::new(0.0, 1.5, z).ok_or("a place");
+        running.look(CameraMove::Stand(CameraStand {
+            at: place(6.0)?,
+            target: place(0.0)?,
+        }))?;
+        // As the game shows it.
+        let helps = |shown| {
+            let all = [HelperKind::Grid, HelperKind::Lights, HelperKind::Cameras];
+            running.change(all.map(|kind| ViewChange::Helper { kind, shown }).to_vec())
+        };
+        helps(false)?;
+        running.settle()?;
+        save(&running, &folder.join(format!("sky-{name}.png")))?;
+        helps(true)?;
+        running.select_in(SCENE, SelectWhat::All, SelectHow::Only)?;
+        running.change(vec![ViewChange::Tool(HandleTool::Move)])?;
+        running.settle()?;
+        save(&running, &folder.join(format!("sky-{name}-selected.png")))?;
+        running.select_in(SCENE, SelectWhat::All, SelectHow::Remove)?;
+    }
+    running.engine.input(view(2560, 1600, 2.0));
+    for shown in [true, false] {
+        let kind = HelperKind::Sky;
+        running.change(vec![ViewChange::Helper { kind, shown }])?;
+        running.settle()?;
+        println!("\n2560 by 1600, with the sky: {shown}");
+        measure(&running)?;
+    }
+    Ok(())
 }
 
 const USUAL: ([f32; 3], [f32; 3]) = ([1.2, 3.4, 8.2], [0.2, 0.5, 0.0]);

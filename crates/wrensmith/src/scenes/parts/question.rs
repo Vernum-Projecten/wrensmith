@@ -18,16 +18,15 @@ use gpui_kit::component::{ActiveTheme, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Div, Entity, InteractiveElement, IntoElement, ParentElement, Role,
-    ScrollHandle, StatefulInteractiveElement, Styled, Window, div,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div,
 };
 use semver::Version;
-use wrensmith_link::message::ThingNumber;
+use wrensmith_link::message::{SceneEdit, ThingNumber};
 use wrensmith_project::features::ByHand;
 
 use super::manifest::Needs;
 use super::missing::Missing;
-use super::{Adding, Cameras, Target, add, cameras};
-use crate::bevy_names::PartName;
+use super::{Adding, Cameras, Target, What, add, cameras};
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::pieces::{
@@ -55,7 +54,10 @@ impl Asks {
         target: &Target,
         chosen: usize,
     ) -> (Vec<ThingNumber>, Option<Missing>) {
-        let (kind, part) = (adding.kind, adding.part);
+        // The sky knows its own things.
+        let What::Part(kind, part) = adding.what else {
+            return (Vec::new(), None);
+        };
         let cameras = self.cameras.borrow();
         let Some(cameras) = cameras.as_ref() else {
             return (
@@ -78,7 +80,7 @@ pub(super) fn ask(
     cx: &mut App,
 ) {
     if let Needs::NewerLibrary { from, to } = &adding.needs {
-        return ask_for_the_library(adding.part, &target.project, [from, to], window, cx);
+        return ask_for_the_library(&adding.name(), &target.project, [from, to], window, cx);
     }
     let before = window.focused(cx);
     let (focus, reads, is_new) = (cx.focus_handle(), cx.focus_handle(), Cell::new(true));
@@ -111,8 +113,10 @@ pub(super) fn ask(
                         missing.filter(|it| asks.brings_missing.get() && it.can_come(&target));
                     let (adding, target) = (adding.clone(), target.clone());
                     let change = super::begins(&target, cx);
-                    cx.spawn(async move |cx| add(adding, &target, things, missing, change, cx).await)
-                        .detach();
+                    cx.spawn(async move |cx| {
+                        add(adding, &target, things, missing, change, cx).await;
+                    })
+                    .detach();
                 }
             });
         let cancel = button("cancel", Text::new("opening.cancel"))
@@ -122,7 +126,7 @@ pub(super) fn ask(
             .flex_wrap()
             .child(cancel)
             .child(adds);
-        let camera = which_camera(&asks, adding.kind, &target, &chosen, cx);
+        let camera = which_camera(&asks, adding.kind(), &target, &chosen, cx);
         let (_, missing) = asks.who(&adding, &target, chosen.get());
         let missing = missing.map(|it| what_is_missing(&it, &asks, &target));
         let mut parts = parts(&adding, &target, [camera, missing], cx);
@@ -142,9 +146,9 @@ pub(super) fn ask(
             .pt_2()
             .child(reading::text("question-words", &scroll, parts));
         let words = Cell::new(Some(words));
-        let name = &adding.part.name;
+        let name = adding.name();
         dialog
-            .title(Text::new("add_component.ask.title").with(&[("name", name)]))
+            .title(Text::new("add_component.ask.title").with(&[("name", &name)]))
             .width(scaled(560., cx))
             .content(move |content, _, _| {
                 content.min_h_0().overflow_hidden().children(words.take())
@@ -160,7 +164,7 @@ pub(super) fn ask(
 
 /// Leads to the question about the newer library, because the game cannot read the part with the one that it has.
 fn ask_for_the_library(
-    part: &PartName,
+    name: &SharedString,
     project: &Entity<Project>,
     [from, to]: [&Version; 2],
     window: &mut Window,
@@ -170,7 +174,7 @@ fn ask_for_the_library(
     project.update(cx, Project::look_at_the_library);
     let before = window.focused(cx);
     let (focus, is_new) = (cx.focus_handle(), Cell::new(true));
-    let title = Text::new("add_component.ask.title").with(&[("name", &part.name)]);
+    let title = Text::new("add_component.ask.title").with(&[("name", name)]);
     let (project, from, to) = (project.clone(), from.to_string(), to.to_string());
     let older = Text::new("library.older").with(&[("from", &from), ("to", &to)]);
     window.open_dialog(cx, move |dialog, window, cx| {
@@ -218,8 +222,22 @@ fn parts(
     [camera, missing]: [Option<Div>; 2],
     cx: &App,
 ) -> Vec<AnyElement> {
-    let part = adding.part;
-    let who_not = target.chosen.who_not(adding.kind, part);
+    let changes = features(adding, cx);
+    let What::Part(kind, part) = adding.what else {
+        let words = match &adding.what {
+            What::Sky(edits)
+                if edits
+                    .iter()
+                    .any(|edit| matches!(edit, SceneEdit::Add { .. })) =>
+            {
+                Text::new("add_component.sky.comes")
+            }
+            _ => Text::new("add_component.sky.needs"),
+        };
+        let words = text("sky", words);
+        return in_room([Some(v_flex().child(words)), changes]);
+    };
+    let who_not = target.chosen.who_not(kind, part);
     let computer = part.computer().map(|say| {
         let words = v_flex()
             .flex_1()
@@ -244,22 +262,25 @@ fn parts(
             .children(lines.map(|(row, line)| command("code-line", row, line.clone(), cx)))
     });
     let who_not = who_not.map(|words| v_flex().child(text("who-not", words)));
-    let only_in_game = target.is_only_in_game(adding.kind, part).then(|| {
+    let only_in_game = target.is_only_in_game(kind, part).then(|| {
         let words = Text::new("add_component.only_in_game");
         v_flex().child(text("only-in-game", words))
     });
-    let all = [
+    in_room([
         camera,
         missing,
         who_not,
         only_in_game,
         computer,
         before,
-        features(adding, cx),
+        changes,
         code,
-    ];
-    let all = all.into_iter().flatten();
-    // Room between two subjects, and more than between the lines of one.
+    ])
+}
+
+/// Leaves room between two subjects, and more than between the lines of one.
+fn in_room(parts: impl IntoIterator<Item = Option<Div>>) -> Vec<AnyElement> {
+    let all = parts.into_iter().flatten();
     all.map(|part| part.flex_shrink_0().pb_2().into_any_element())
         .collect()
 }

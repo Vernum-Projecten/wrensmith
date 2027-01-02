@@ -32,6 +32,7 @@ use wrensmith_project::{scenes, shapes};
 
 use super::commands::has_scene;
 use super::look::Missing;
+use super::parts::sky;
 use super::reasons;
 use super::report::{Change, Changes};
 use crate::language::Text;
@@ -57,7 +58,7 @@ actions!(
 );
 
 /// How long the view has for an answer. Without one, the thing comes to the middle of the scene.
-const ANSWERS: Duration = Duration::from_secs(2);
+pub(super) const ANSWERS: Duration = Duration::from_secs(2);
 
 /// The most things that the desk names at once.
 const MOST: u32 = 1000;
@@ -111,6 +112,11 @@ impl Chosen {
             Self::FlatCamera => "bevy_camera::components::Camera2d".into(),
         }
     }
+}
+
+/// Writes a sun for a scene that has none. Only its direction counts.
+pub(super) fn sun() -> SceneText {
+    Thing::Sun.written(Ground::default(), false)
 }
 
 /// Where a new thing goes.
@@ -336,6 +342,12 @@ fn command(
             };
             if let Some(chosen) = chosen {
                 window.close_dialog(cx);
+                if matches!(chosen, Chosen::Thing(Thing::Sky)) {
+                    if let Some(project) = target.project.upgrade() {
+                        sky::add(project, target.scene.clone(), window, cx);
+                    }
+                    return;
+                }
                 add(chosen, &target, cx);
             }
         })
@@ -494,9 +506,16 @@ async fn bring_and_edit(
         }),
         None => false,
     };
+    let mut things = chosen.written(target.ground, has_camera).into_string();
+    if matches!(chosen, Chosen::Thing(Thing::Camera))
+        && let Some(project) = target.project.upgrade()
+    {
+        let more = sky::with_new_camera(&project, &target.scene, cx).await;
+        things = format!("{things} {more}");
+    }
     let edit = SceneEdit::Add {
         place: ThingPlace::LastIn(ThingHolder::Top),
-        things: chosen.written(target.ground, has_camera),
+        things: things.trim_end().into(),
     };
     let edited = opened.read_with(cx, |opened, _| {
         opened.ask(EditScene {

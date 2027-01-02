@@ -10,7 +10,7 @@ use bevy::ecs::component::Component;
 use bevy::ecs::entity::{Entity, EntityHashMap, EntityHashSet};
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::query::With;
-use bevy::ecs::world::{EntityWorldMut, World};
+use bevy::ecs::world::{EntityRef, EntityWorldMut, World};
 use bevy::transform::components::{GlobalTransform, Transform};
 
 /// Something that stands nowhere now, because it or a thing that it is in has no place.
@@ -20,6 +20,40 @@ pub struct Nowhere;
 /// The place in the world that the file of a thing says. Bevy keeps it while it works out no other one.
 #[derive(Component, Debug)]
 struct Written(GlobalTransform);
+
+/// The place in the world that a part gives a thing without one, such as the sky of real air.
+#[derive(Component, Debug)]
+struct Usual(GlobalTransform);
+
+/// Gives a thing the place that one of its parts has for it, when neither its file nor the game gave it another one.
+#[cfg(feature = "bevy_light")]
+pub(crate) fn stand_as_usual(thing: &mut EntityWorldMut<'_>, place: GlobalTransform) {
+    let before = thing
+        .get::<Usual>()
+        .map_or_else(GlobalTransform::default, |usual| usual.0);
+    thing.insert(Usual(place));
+    if thing.contains::<Transform>() || thing.contains::<Written>() {
+        return;
+    }
+    if thing
+        .get::<GlobalTransform>()
+        .is_none_or(|now| [before, GlobalTransform::default()].contains(now))
+    {
+        thing.insert(place);
+    }
+}
+
+/// Forgets what [`stand_as_usual`] noted.
+#[cfg(feature = "bevy_light")]
+pub(crate) fn forget_usual_place(thing: &mut EntityWorldMut<'_>) {
+    thing.remove::<Usual>();
+}
+
+/// Returns the place in the world that a thing has without a `Transform`.
+fn own_place(thing: EntityRef<'_>) -> Option<GlobalTransform> {
+    let written = thing.get::<Written>().map(|written| written.0);
+    written.or_else(|| thing.get::<Usual>().map(|usual| usual.0))
+}
 
 /// Notes the place in the world that a thing got from its file, when it just got one. Call it after each component.
 pub fn note_written_place(world: &mut World, thing: Entity, kind: TypeId) {
@@ -46,9 +80,9 @@ pub(crate) fn forget_written_place(world: &mut World, thing: Entity, kind: TypeI
 
 /// Takes the place of a thing away, which its file does not have. What the file says itself about the world stays.
 pub fn remove_place(thing: &mut EntityWorldMut<'_>) {
-    let written = thing.get::<Written>().map(|written| written.0);
+    let own = own_place(thing.as_readonly());
     thing.remove_with_requires::<Transform>();
-    if let Some(place) = written {
+    if let Some(place) = own {
         thing.insert(place);
     }
 }
@@ -74,9 +108,9 @@ pub fn forget_old_places(world: &mut World, changed: impl Iterator<Item = Entity
         if !seen.insert(thing) {
             continue;
         }
-        let written = world.get::<Written>(thing).map(|written| written.0);
+        let own = world.get_entity(thing).ok().and_then(own_place);
         if let Some(mut place) = world.get_mut::<GlobalTransform>(thing) {
-            place.set_if_neq(written.unwrap_or_default());
+            place.set_if_neq(own.unwrap_or_default());
         }
         if let Ok(mut thing) = world.get_entity_mut(thing)
             && !thing.contains::<Nowhere>()

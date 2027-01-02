@@ -13,6 +13,7 @@ use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::query::With;
 use bevy::ecs::system::{In, Query, SystemParam};
 use bevy::ecs::world::World;
+use bevy::light::Atmosphere;
 use bevy::math::{Mat3A, Vec3};
 use bevy::mesh::Mesh3d;
 use bevy::pbr::{MeshMaterial3d, StandardMaterial};
@@ -138,12 +139,17 @@ struct Seeing<'w, 's> {
     marks: Marks<'w, 's>,
     coming: Coming<'w, 's>,
     eyes: Query<'w, 's, Eye, With<ViewCamera>>,
+    skies: Query<'w, 's, (), With<Atmosphere>>,
 }
 
 fn look(In(written): In<Written>, all: Seeing<'_, '_>) -> Option<Found> {
     let entity = all.shown.entity_of(written.thing)?;
     if let Some(hidden) = all.hidden(entity) {
         return Some(Found::Hidden(hidden));
+    }
+    if all.skies.contains(entity) {
+        // It is around everything, and nobody looks at it or moves it.
+        return None;
     }
     if all.coming.contains(entity) {
         // Its look is on its way.

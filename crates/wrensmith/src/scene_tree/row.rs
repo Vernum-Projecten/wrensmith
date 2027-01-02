@@ -124,7 +124,7 @@ pub(super) fn row(
             match look {
                 Look::Light | Look::Folder => theme.yellow,
                 Look::Sound => theme.green,
-                Look::Camera | Look::Picture => theme.cyan,
+                Look::Camera | Look::Picture | Look::Sky => theme.cyan,
                 Look::Thing => theme.blue,
             },
         ),
