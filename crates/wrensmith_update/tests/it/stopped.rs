@@ -19,6 +19,8 @@ const WORLD: &str = "WRENSMITH_TEST_WORLD";
 
 /// The code of a program that came to the end.
 const WHOLE: i32 = 41;
+/// The code of one that ended in the middle. A test that fails has 101.
+const STOPPED: i32 = 42;
 
 /// Updates the app, and ends this program at once at a step. The other tests start it, and otherwise it
 /// does nothing.
@@ -34,7 +36,11 @@ fn an_app_that_ends_in_the_middle() -> Answer {
         if now == step {
             thread::spawn(move || {
                 thread::sleep(wait);
-                std::process::abort();
+                #[expect(
+                    clippy::exit,
+                    reason = "nothing may be cleaned up, and an abort leaves a report on macOS"
+                )]
+                std::process::exit(STOPPED);
             });
         }
     };
@@ -71,8 +77,8 @@ fn update_and_end(world: &World, at: &str) -> Result<bool, Box<dyn std::error::E
         .output()?;
     match output.status.code() {
         Some(WHOLE) => Ok(true),
-        Some(0 | 101) => Err(format!("{at}: {output:?}").into()),
-        _ => Ok(false),
+        Some(STOPPED) => Ok(false),
+        _ => Err(format!("{at}: {output:?}").into()),
     }
 }
 

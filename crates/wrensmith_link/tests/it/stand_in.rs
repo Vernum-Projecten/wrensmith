@@ -28,7 +28,7 @@ fn plays_the_engine() -> Outcome {
     match env::var(PART).as_deref() {
         Ok("engine") => play(),
         // Like an engine that crashes before it gets anywhere.
-        Ok("dies at once") => std::process::abort(),
+        Ok("dies at once") => die(),
         _ => Ok(()),
     }
 }
@@ -42,7 +42,15 @@ fn tell(what: &str) -> io::Result<()> {
 
 fn crash() -> io::Result<()> {
     tell("crashing")?;
-    std::process::abort()
+    die()
+}
+
+#[expect(
+    clippy::exit,
+    reason = "nothing may be cleaned up, and an abort leaves a report on macOS"
+)]
+fn die() -> ! {
+    std::process::exit(101)
 }
 
 pub(crate) fn introduction() -> Introduction {
