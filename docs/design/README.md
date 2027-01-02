@@ -688,9 +688,9 @@ Nothing is written over without a question, and a file that is replaced goes to 
 
 ### Move, delete and make files
 
-A file that scenes use asks before it goes, and names them. A file that nothing uses goes at once. When a move could not change every scene, you choose what happens. Requirements: AST-4, AST-8.
+A file that scenes use asks before it goes, and names them. A file that only your code names asks too, with the line in the code. A file that nothing uses goes at once. Wrensmith never changes your code, so after a move it says which line still has the old name. When a move could not change every scene, you choose what happens. Requirements: AST-4, AST-8.
 
-![Move, delete and make files, every state in the dark and the light: deleting a file and a folder that scenes use, a file that nothing uses, a move that did not reach every scene, an undo that left a file alone, the menu Create, and a new folder that gets its name](asset-change-states.jpg)
+![Move, delete and make files, every state in the dark and the light: deleting a file and a folder that scenes use, a file that nothing uses, a move that did not reach every scene, an undo that left a file alone, the menu Create, a new folder that gets its name, and a file that the code names, before a delete and after a move](asset-change-states.jpg)
 
 ### Add while you search
 
