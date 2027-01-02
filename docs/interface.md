@@ -500,7 +500,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **"Ask about this…"** stands where you meet something to ask about: in the code, in the right-click menus and beside
   a problem. `Mod+K` does the same with the selection. It puts a prepared text with the place or the problem into the
   prompt of the tool and shows the Agent panel. You read it, go on typing and press Enter. The app never presses Enter
-  for you. Where nothing stands yet, as in the add window and an empty scene, it says "Ask the agent…". Without an AI
+  for you. Where nothing stands yet, as in an empty scene, it says "Ask the agent…". Without an AI
   tool there is no such button.
 - **The names of the makers** stand on the tabs, in the menu of the + and in the settings, and on no button that asks.
 - **"Waits for you" comes only when the tool says so.** The button of the agent then has a yellow dot, and the list

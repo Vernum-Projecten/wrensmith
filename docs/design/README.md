@@ -650,7 +650,15 @@ Folders that fold out, a file dragged to another folder, and the menu of a folde
 
 As soon as you type, the same window shows one list with what fits, below its headings. Escape, or an empty search field, brings the groups back. Requirements: SCN-22.
 
-![Add while you search screen: two letters leave shapes, a camera, files of the project, and Ask the agent](add-search.jpg)
+![Add while you search screen: two letters leave shapes, a camera and files of the project](add-search.jpg)
+
+### Add something in the smallest window
+
+With little room the groups stand in one button above the pictures, and four pictures still fit in a row. The arrow keys
+move in the pictures. Up from the first row goes to the button, and Enter opens it. From a right click in the 3D view the
+words say that the thing comes to that place. Requirements: SCN-22, DSK-7.
+
+![Add something in the smallest window with text at 200%: the pictures of a group, the open button with the groups, the list while you type, and the words after a right click](add-small.jpg)
 
 ### Create
 
