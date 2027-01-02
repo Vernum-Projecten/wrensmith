@@ -826,6 +826,8 @@ Somebody moved the project that you have open, and another folder has its name n
 
 When a scene has its copy, its row says where. When the work could not be kept, no key closes the question, and only a copy or "Close without saving" does. A project that only moved has one window: the old one stays open when some of its work could not go along.
 
+In a small window the question opens at the first scene, with its whole button in sight, and goes on to the next one after each copy.
+
 ![Every state in the dark and the light: a copy that is there and one on its way, a copy of every scene, work that could not be kept, a project that moved, and the smallest window with text at 200%](folder-replaced-states.jpg)
 
 ### Wrensmith asks about a project again
