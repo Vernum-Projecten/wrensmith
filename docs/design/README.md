@@ -216,7 +216,7 @@ A camera is selected, with its own values and a small picture of what it sees. R
 
 ![What a camera sees, every state in the dark and the light: the small picture, a camera that is off, one that draws on top of another, the entry in the menu Show, looking through a camera and through a locked one, and the smallest window with text at 200%](camera-states.jpg)
 
-"Put this camera where I look" moves the chosen camera or light to the place of the view, as one step to undo. A flag in the tree marks the camera that the game starts with. It has its own place beside the lock and the eye, so nothing in the row moves. When two cameras would draw over each other, or none is on, there is no flag and a line over the view says why. Requirements: SCN-50, SCN-60.
+"Put this camera where I look" moves the chosen camera or light to the place of the view, as one step to undo. Edit and the palette have one entry for a camera and one for a light, and the one that does not fit is grey. A right-click shows only the one that fits. A point light has neither, because it shines the same in every direction. A flag in the tree marks the camera that the game starts with. It has its own place beside the lock and the eye, so nothing in the row moves. When two cameras would draw over each other, or none is on, there is no flag and a line over the view says why. Requirements: SCN-50, SCN-60.
 
 ![Putting a camera or a light where you look, from the right-click menu, Edit and the palette, and the flag in the tree: for one camera, for two with the same Order and when none is on](camera-place.jpg)
 

@@ -74,7 +74,7 @@ The name of the project at the top left opens a menu of its own. It is planned f
 | Select all, Select none, Invert selection | `Mod+A` | SCN-21 | 1 |
 | Select, Move, Turn, Scale: what the handles in the 3D view do | `Q`, `W`, `E`, `R` in the 3D view | SCN-7 | 1, in the app |
 | Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
-| Put this camera where I look. For a light it says "Put this light where I look". It is grey for other things | | SCN-60 | 1 |
+| Put this camera where I look, Put this light where I look. Only the one that fits the chosen thing works. A point light has neither, because it shines the same in every direction | | SCN-60 | 1 |
 | Group, Ungroup | `Mod+G` | SCN-43 | 1 |
 | Line up and spread out | | SCN-21 | 1 |
 | Snap, on or off, and the size of its steps. `Mod` during a drag does the opposite | | SCN-7 | 1, in the app |
