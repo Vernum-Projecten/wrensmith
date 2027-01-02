@@ -56,7 +56,7 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    for a move that an agent asks for start there too. A press first puts the things and what they are in back there,
    and makes nothing again. So what a system of a game moved, before a drag or during it, never reaches the file. After
    a drag the things that it moved stand again where the scene has them. Time stands still in
-   the edit view (ADR 0046, point 9), so a system that moves things by the clock does nothing there. One that moves
+   the edit view (ADR 0046, point 19), so a system that moves things by the clock does nothing there. One that moves
    them anyway changes only the picture.
 4. **When you let go, the app makes one command of the last state.** That is one step of undo. Escape sends
    nothing and the things go back. Copies of the drag go too. The engine keeps its preview until the app

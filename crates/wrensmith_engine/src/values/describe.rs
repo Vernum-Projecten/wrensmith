@@ -79,14 +79,18 @@ fn describe_one(
     kind: &TypeRegistration,
     inside: &mut Vec<TypeId>,
 ) -> message::TypeInfo {
-    // A type of a game makes its start value with its own code.
-    let start = start::survive(|| default_of(kind)).flatten();
-    let nobody = |_| None;
-    let mut teller = Teller::new(registry, files, &nobody);
+    // A type of a game has code of its own for making, telling and dropping its start value.
+    let start = start::survive(|| {
+        let start = default_of(kind)?;
+        let nobody = |_| None;
+        let told = Teller::new(registry, files, &nobody).tell(start.as_partial_reflect());
+        drop(start);
+        Some(told)
+    });
     message::TypeInfo {
         name: kind.type_info().type_path().into(),
         kind: kind_of(registry, kind, inside),
-        start: start.map(|start| teller.tell(start.as_partial_reflect())),
+        start: start.flatten(),
         help: help!(kind.type_info()),
     }
 }

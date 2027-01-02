@@ -12,9 +12,37 @@
 # Needs cargo and jq.
 set -euo pipefail
 
-# Each of these is known, and ADR 0046 has the price: `cap-std` and the pipes of Windows need features that Bevy does
-# not ask for. `libc` and `errno` only follow `rustix`. The loader gets the components that the view shows.
-KNOWN='["errno", "libc", "rustix", "windows-sys", "wrensmith_loader", "a-game"]'
+# These features are known, and ADR 0046 has the price: `cap-std` and the pipes of Windows need what Bevy does not ask
+# for. `libc` and `errno` only follow `rustix`. The loader gets the components that the view shows. Any other feature of
+# the same crates is a new cause.
+KNOWN='{
+  "a-game": ["wrensmith"],
+  "errno": ["default"],
+  "libc": [],
+  "rustix": ["default", "termios"],
+  "windows-sys": [
+    "Wdk", "Wdk_Foundation", "Wdk_Storage", "Wdk_Storage_FileSystem",
+    "Win32_Networking", "Win32_Networking_WinSock", "Win32_Security_Authorization", "Win32_Storage",
+    "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Kernel",
+    "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Performance", "Win32_System_Pipes",
+    "Win32_System_SystemServices", "Win32_System_WindowsProgramming"
+  ],
+  "wrensmith_loader": [
+    "bevy_camera", "bevy_camera_controller", "bevy_core_pipeline", "bevy_light", "bevy_pbr", "bevy_post_process",
+    "bevy_text", "free_camera", "pan_camera", "pan_orbit_camera", "pan_orbit_gizmo"
+  ]
+}'
+
+# Fails when a graph lacks what every one of them has, because then there is nothing to compare.
+#   whole <file> <crate>...
+whole() {
+  local file="$1" crate
+  shift
+  for crate in "$@"; do
+    jq -e --arg crate "$crate" 'any(.units[].pkg_id; test("[/#]\($crate)[#@]"))' "$file" > /dev/null ||
+      { echo "built-twice: $crate is missing in what Cargo would build" >&2; return 1; }
+  done
+}
 
 # Reads two graphs and prints each crate that the second one asks for with other features, apart from those we know.
 # What is only in the second graph is new, and not built twice.
@@ -28,8 +56,11 @@ twice() {
     ($game[0] | wanted | map({key: (.[0] | "\(.whole) \(.for)"), value: map(.features)}) | from_entries) as $first
     | $view[0] | wanted[][] | . as $it
     | $first["\(.whole) \(.for)"] | select(. != null and (any(. == $it.features) | not))
-    | select($known | any(. == $it.crate) | not)
-    | "\($it.whole | split("/")[-1]) is built twice for \($it.for), because of \($it.features - .[0] | join(", "))"
+    | (map($it.features - .) | min_by(length)) as $more
+    | ($more - ($known[$it.crate] // [])) as $new
+    | select(($known | has($it.crate) | not) or $new != [])
+    | "\($it.whole | split("/")[-1]) is built twice for \($it.for), because of " +
+      (if $more == [] then "fewer features" else ($new | join(", ")) end)
   ' | sort -u
 }
 
@@ -42,6 +73,13 @@ if [[ "${1:-}" = "--self-test" ]]; then
   printf '{"units":[%s]}' "$(unit alike '["debug","std"]')" > "$folder/view"
   found="$(twice "$folder/game" "$folder/view")"
   [[ "$found" = *"alike@1.0.0 is built twice for the game, because of debug" ]] || { echo "self-test: $found" >&2; exit 1; }
+  printf '{"units":[%s]}' "$(unit rustix '["termios","net"]')" > "$folder/view"
+  found="$(twice "$folder/game" "$folder/view")"
+  [[ "$found" = *"rustix@1.0.0 is built twice for the game, because of net" ]] || { echo "self-test: $found" >&2; exit 1; }
+  whole "$folder/game" alike rustix || { echo "self-test: both are there" >&2; exit 1; }
+  if whole "$folder/game" alike other 2> /dev/null; then echo "self-test: one is missing" >&2; exit 1; fi
+  echo '{"units":[]}' > "$folder/game"
+  if whole "$folder/game" alike 2> /dev/null; then echo "self-test: an empty answer says nothing" >&2; exit 1; fi
   find "$folder" -delete
   echo "built-twice: self-test passed"
   exit 0
@@ -87,6 +125,8 @@ failed=0
 for target in x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc; do
   graph "$target" dev > "$folder/one"
   graph "$target" dev,wrensmith > "$folder/two"
+  whole "$folder/one" bevy_ecs wrensmith_loader
+  whole "$folder/two" bevy_ecs wrensmith_loader wrensmith_engine
   found="$(twice "$folder/one" "$folder/two")"
   if [[ -n "$found" ]]; then
     printf '%s:\n%s\n' "$target" "$found" >&2

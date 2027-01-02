@@ -115,18 +115,20 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
 16. **Our library turns on nothing in Bevy that the engine does not need to draw.** Otherwise something works in the editor and fails in the finished
     game. The engine names the plugins of Bevy that it uses, and does not take `DefaultPlugins` with exceptions. So a loop for windows,
     sound, gamepads, or the inspector of 0.21 never comes into the view by accident.
+17. **What a plugin of the game counts on is there.** `DefaultPlugins` holds more when the game has more of Bevy, and a plugin can fail without it. See
+    "What `DefaultPlugins` has beyond our list".
 
 ### Safety
 
-17. **The scene is safe from the game.** The document and its undo list live in the app, outside of any
+18. **The scene is safe from the game.** The document and its undo list live in the app, outside of any
     process with code of a game ([ADR 0042](0042-scene-document.md)). What a system changes in the world never reaches
     the file. The engine names a part of a scene that changes while nobody edits.
-18. **Time stands still in the view.** The engine pauses `Time<Virtual>`. No step of the physics runs then,
+19. **Time stands still in the view.** The engine pauses `Time<Virtual>`. No step of the physics runs then,
     and an animation gets no time.
-19. **Descriptions are kept.** After each good start the view writes down its parts, their
+20. **Descriptions are kept.** After each good start the view writes down its parts, their
     values and their defaults. While it cannot run, the inspector shows the fields from there, and says from
     when they are.
-20. **Values go over the connection when somebody looks at them, and then only what changed.**
+21. **Values go over the connection when somebody looks at them, and then only what changed.**
 
 ## What you see
 
@@ -142,6 +144,21 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
 | A plugin changes the scene | What the plugin does | "Something in the game moves *Guard* while you edit". The file stays as it is |
 | The feature is not there | Our engine | The offer from point 7 |
 | Our two libraries have different versions | Our engine | The change that gives both the same version |
+
+## What `DefaultPlugins` has beyond our list
+
+Read in Bevy 0.20.1 on 2 January 2027, from `default_plugins.rs`. These stand there only when the game has the feature. The library cannot ask which features of
+Bevy the game has, so it brings a small crate itself, and the app writes the name of a large one behind our feature.
+
+| Plugin | Without it | In the view |
+| --- | --- | --- |
+| `StatesPlugin` | `init_state` panics, and so do the others like it: "The `StateTransition` schedule is missing". Nearly every game has states | Always there, from the small crate `bevy_state` |
+| `AudioPlugin` | Loading a sound panics, because nobody knows its type | The type and its reader, and nothing plays. Behind the feature `bevy_audio` of our library, because it needs ALSA on Linux |
+| `UiPlugin`, `UiRenderPlugin`, `UiWidgetsPlugins`, `InputFocusPlugin`, `InputDispatchPlugin` | A `Node` is not drawn. A system that asks for `UiScale` or the focus does not run, and the log names it | Left out, as in our own engine |
+| `ClipboardPlugin` | A system that asks for the clipboard does not run | Left out. Only the app uses the clipboard |
+| `WebAssetPlugin` | A file from the web does not load | Left out. A view asks nobody on the web |
+| `WinitPlugin`, `GilrsPlugin` | Nothing that a plugin for drawing needs | Left out |
+| `DlssInitPlugin`, `CiTestingPlugin`, `RenderDebugOverlayPlugin`, `HotPatchPlugin` | They change how a game runs or is tested | Left out |
 
 ## Where the library comes from
 
