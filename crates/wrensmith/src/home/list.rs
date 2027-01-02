@@ -16,7 +16,7 @@ use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
-    ActiveTheme, Icon, IndexPath, Sizable, StyledExt, ThemeStyled, h_flex, v_flex,
+    ActiveTheme, IndexPath, Sizable, StyledExt, ThemeStyled, h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -30,7 +30,9 @@ use super::NewProject;
 use crate::computer::{self, Computer, ShowComputer};
 use crate::language::Text;
 use crate::opening::{self, OpenProject};
-use crate::pieces::{Flat, WithTip, button, button_with_icon, card, mark, muted, text, tip};
+use crate::pieces::{
+    Flat, WithIcon, WithTip, button, button_with_icon, card, mark, muted, text, tip,
+};
 use crate::projects::{
     self, Badge, Entry, ForgetRecent, OpenRecent, Projects, Recent, ShowRecentFolder, Unread,
     is_missing, state_of, words,
@@ -569,8 +571,7 @@ fn more(folder: SharedString, name: &str, is_selected: bool, cx: &App) -> impl I
     let label = Text::new("projects.more").with(&[("name", name)]);
     let button = Button::new("more")
         .flat(cx)
-        .small()
-        .icon(Icon::new(IconName::Ellipsis))
+        .only_icon(IconName::Ellipsis)
         .accessibility_label(label.clone())
         .with_tip(label)
         .tab_stop(is_selected)

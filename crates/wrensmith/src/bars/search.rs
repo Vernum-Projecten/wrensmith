@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use gpui_kit::component::IconName;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{IconName, Sizable};
 use gpui_kit::{Context, IntoElement, Render, Window};
 
 use crate::language::Text;
 use crate::menus::WINDOW_CONTEXT;
 use crate::palette::OpenPalette;
-use crate::pieces::{Flat, WithTip};
+use crate::pieces::{Flat, WithIcon, WithTip};
 
 /// The button that opens the command palette.
 pub(super) struct Search;
@@ -18,8 +18,7 @@ impl Render for Search {
         let name = Text::new("bar.find");
         Button::new("find-command")
             .flat(cx)
-            .small()
-            .icon(IconName::Search)
+            .only_icon(IconName::Search)
             .accessibility_label(name)
             .with_tip_and_keys(name, &OpenPalette, WINDOW_CONTEXT)
             .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenPalette), cx))

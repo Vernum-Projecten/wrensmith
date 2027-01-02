@@ -21,9 +21,10 @@ use super::view::SceneView;
 use super::{name, reasons};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
-use crate::pieces::{WithTip, button, button_with_icon, line, spoken};
+use crate::pieces::{BESIDE, WithTip, button_with_icon, button_with_sign, line, spoken};
 use crate::project::Project;
 use crate::projects;
+use crate::theme::scaled;
 
 /// What a button of the bar does with the scene.
 type Act = fn(&mut OpenScenes, &PathInProject, &mut Context<OpenScenes>);
@@ -110,8 +111,9 @@ impl SceneView {
         };
         let is_changed = file == SceneFile::Changed;
         let save = if is_saving {
-            button("save-again", Text::new("scene.file_gone.saving"))
-                .icon(Spinner::new().small())
+            let sign = Spinner::new().with_size(scaled(BESIDE, cx));
+            let name = Text::new("scene.file_gone.saving");
+            button_with_sign("save-again", sign, name, cx)
                 .off_because(Some(Text::new("scene.file_gone.is_saving")))
         } else {
             button_with_icon("save-again", IconName::Save, save_name, cx).on_click(cx.listener(

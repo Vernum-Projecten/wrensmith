@@ -39,6 +39,12 @@ slow-timeout = { period = "5m", terminate-after = 8 }
 filter = "(package(wrensmith_build) and test(/^slow::/)) or (package(wrensmith_engine) and test(/^game::/))"
 slow-timeout = { period = "5m", terminate-after = 16 }
 
+# They build in one folder, and Cargo lets only one of its commands work there. Beside each other, a game waited five
+# minutes for the `cargo check` of the other test before it started.
+[[profile.default.overrides]]
+filter = "package(wrensmith_build) and test(/^slow::/)"
+test-group = "templates"
+
 # https://nexte.st/docs/features/retries/
 # The driver of a virtual Mac sometimes builds no shader, or ignores work. The second try fails at once when the first
 # one failed for any other reason, see `second_try.rs` there.
@@ -58,6 +64,7 @@ test-group = "disks"
 # https://nexte.st/docs/configuration/test-groups/
 [test-groups]
 disks = { max-threads = 1 }
+templates = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = "test(/^disks::/)"

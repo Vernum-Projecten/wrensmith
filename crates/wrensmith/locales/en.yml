@@ -1462,6 +1462,8 @@ inspector:
     no_number: "This is no number, or it has no end, so it cannot be in a file."
     by_game: "The game makes this while it runs, so it is not in the file of the scene."
     too_much: "This value is too large to show here."
+  # In the menu of a component of Bevy. It opens a page in the browser.
+  documentation: "Open the documentation"
   # Taking a component off a thing. The menu of its title says in a second line why it has to stay.
   remove:
     remove: "Remove"

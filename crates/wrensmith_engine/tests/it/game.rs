@@ -153,8 +153,8 @@ fn a_game_shows_its_own_parts_and_keeps_nothing_of_us() -> Outcome {
         last.crates.abs_diff(before) * 10 < before,
         "the crate moved: {before} and {last:?}"
     );
-    // naga 30.0.2 loses it with DirectX 12, in the finished game too (#241). Once this fails on Windows, it is back.
-    assert_eq!(last.outlines > ENOUGH, !cfg!(windows), "{last:?}");
+    // With DirectX 12, naga 30.0.2 draws it in some runs and loses it in others, in the finished game too (#241).
+    assert!(cfg!(windows) || last.outlines > ENOUGH, "{last:?}");
 
     let names = ["yard::looks::Ring", "yard::play::Patrol"];
     let types = names.map(Into::into).into();

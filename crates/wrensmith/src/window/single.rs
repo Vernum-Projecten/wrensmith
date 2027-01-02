@@ -18,7 +18,7 @@ use gpui_kit::{
 
 use crate::language::Text;
 use crate::menus::SYSTEM;
-use crate::pieces::Flat;
+use crate::pieces::{Flat, WithIcon};
 use crate::window::CloseWindow;
 use crate::window::places::{self, Which};
 use crate::{tasks, window};
@@ -185,7 +185,7 @@ pub(crate) fn title_bar(title: Text, is_narrow: bool, cx: &App) -> impl IntoElem
         .child(
             Button::new("close-window")
                 .flat(cx)
-                .icon(IconName::WindowClose)
+                .only_icon(IconName::WindowClose)
                 // As the button of Windows itself. Escape closes too.
                 .tab_stop(false)
                 .accessibility_label(Text::new("menu.file.close_window"))

@@ -160,7 +160,8 @@ pub(super) fn follow(
 }
 
 /// Helps somebody who wants to leave before it is known whether their work is kept. As soon as it is, `goes` does what
-/// they want. Whoever then wants something else gets that, such as the end of the app. When it is not, or a slow disk does not say it in time, they see the question.
+/// they want. Whoever wants something else meanwhile gets that, such as the end of the app. When the work is not kept,
+/// or a slow disk does not say it in time, they see the question.
 pub(crate) fn leave_when_known(
     project: &Entity<Project>,
     left: Entity<Left>,

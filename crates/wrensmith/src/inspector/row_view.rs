@@ -12,7 +12,7 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::select::Select;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Rems,
@@ -29,7 +29,7 @@ use super::number_field::Beside;
 use super::view::foreign;
 use super::{Inspector, texts};
 use crate::language::Text;
-use crate::pieces::{Flat, WithTip, muted, text, tip};
+use crate::pieces::{Flat, WithIcon, WithTip, beside_words, muted, text, tip};
 use crate::theme::TextSizes;
 
 /// The room for the names of the values, in root sizes. "Thickness" fits on one line, and three numbers such as -156.01 fit
@@ -94,7 +94,7 @@ impl Inspector {
             .min_w_0()
             .children(label)
             .when_some(help, |label, help| {
-                label.tooltip(move |window, cx| tip(foreign(&help)).build(window, cx))
+                label.tooltip(move |window, cx| help.tip().build(window, cx))
             });
         let label = match &row.field {
             Field::Number(_) => with_drag(&key, label, cx),
@@ -315,8 +315,7 @@ fn back(key: &Key, name: &SharedString, cx: &Context<Inspector>) -> impl IntoEle
     let reset = cx.listener(move |this, _, window, cx| this.reset(&key, window, cx));
     Button::new("reset")
         .flat(cx)
-        .small()
-        .icon(IconName::RotateCcw)
+        .only_icon_in_row(IconName::RotateCcw)
         .accessibility_label(words.clone())
         .with_tip(words)
         .on_click(reset)
@@ -416,10 +415,8 @@ fn locked(shown: &Words, why: Why, is_gone: bool, cx: &App) -> AnyElement {
                 .into_any_element()
         })
         .child(
-            Icon::new(IconName::Lock)
-                .xsmall()
-                .mt(rems(0.25))
-                .flex_shrink_0()
+            beside_words(IconName::Lock)
+                .mt(rems(0.125))
                 .text_color(cx.theme().muted_foreground),
         )
         .into_any_element()

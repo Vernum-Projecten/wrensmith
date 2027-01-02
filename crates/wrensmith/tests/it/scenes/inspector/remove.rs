@@ -6,7 +6,11 @@
 use super::*;
 
 /// The title of a component is the button that folds it.
-fn title(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> ElementSnapshot {
+pub(super) fn title(
+    name: &str,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> ElementSnapshot {
     let found = look(window, cx, |window| {
         let all = window.elements();
         let mut titles = all.iter();
@@ -18,7 +22,7 @@ fn title(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Elemen
     found.unwrap_or_else(|| panic!("no title {name}: {:?}", words(window, cx)))
 }
 
-fn right_click(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub(super) fn right_click(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     let place = title(name, window, cx).bounds();
     // The words stand at the start of it.
     let at = Point::new(place.left() + px(20.), place.center().y);
@@ -41,7 +45,7 @@ fn focused(window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
 }
 
 /// Returns the words of the open menu, and whether each can be chosen.
-fn in_menu(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<(String, bool)> {
+pub(super) fn in_menu(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<(String, bool)> {
     let items = look(window, cx, |window| {
         let items = window.find_all_by_role(Role::MenuItem);
         let items = items.iter().map(|it| {
@@ -52,6 +56,11 @@ fn in_menu(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<(String, boo
         items.skip_while(|(name, _)| name != "Remove").collect()
     });
     items.unwrap_or_default()
+}
+
+/// What the menu of a component of Bevy has too.
+fn documentation() -> (String, bool) {
+    ("Open the documentation".to_owned(), true)
 }
 
 fn stays(why: &str) -> Vec<(String, bool)> {
@@ -135,13 +144,19 @@ fn a_mesh_goes_with_its_material(cx: &mut TestAppContext) {
 fn a_component_that_has_to_stay_says_why(cx: &mut TestAppContext) {
     let (_desk, file, window) = open("valued.bsn", cx);
     right_click("Transform", window, cx);
-    assert_eq!(in_menu(window, cx), stays("Mesh and material needs it"));
+    assert_eq!(
+        in_menu(window, cx),
+        [stays("Mesh and material needs it"), vec![documentation()]].concat()
+    );
     press(window, "down", cx);
     press(window, "enter", cx);
     press(window, "escape", cx);
     // A house brings it along.
     right_click("Shown", window, cx);
-    assert_eq!(in_menu(window, cx), stays("House needs it"));
+    assert_eq!(
+        in_menu(window, cx),
+        [stays("House needs it"), vec![documentation()]].concat()
+    );
     press(window, "escape", cx);
     act(window, "scene::LockOrUnlock", cx);
     wait_so("the lock", cx, |cx| {
@@ -173,5 +188,8 @@ fn the_keyboard_takes_a_component_off_from_a_field(cx: &mut TestAppContext) {
     assert!(!text.contains("House"), "{text}");
     // From the title itself, the keys open its menu.
     press(window, "shift-f10", cx);
-    assert_eq!(in_menu(window, cx), [("Remove".to_owned(), true)]);
+    assert_eq!(
+        in_menu(window, cx),
+        [("Remove".to_owned(), true), documentation()]
+    );
 }

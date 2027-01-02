@@ -14,7 +14,7 @@
 //! behind the folder, only the screens around opening a project are drawn, with `library` only those about the library
 //! of a game, with `settings` only
 //! the editor settings, with `contrast` the app with what the system asks for, with `updates` only those about a new
-//! version, with `inspector` only that panel, with `background` only the list of work in the background, with `project-menu` only the menu of projects, with `scenes` only those with the 3D view, and
+//! version, with `inspector` only that panel, with `tips` only its tips, with `background` only the list of work in the background, with `project-menu` only the menu of projects, with `scenes` only those with the 3D view, and
 //! with `add` only the window for adding, with `work` only those of adding and saving, with `tree` those of the tree, with `unsaved` the question before something closes,
 //! with `files` those about making and renaming scenes, with `gone` those of a file that went, with
 //! `folders` those of a folder that went or was replaced and with
@@ -200,6 +200,7 @@ fn draw_only(name: &str, folder: &Path) -> Option<Result<(), Box<dyn Error>>> {
         "cameras" => cameras::draw_all(folder),
         "add-component" => inspector::add_component(folder),
         "sky" => inspector::sky(folder),
+        "tips" => inspector::tips(folder),
         "inspector" => inspector::draw_all(folder),
         "settings" => editor_settings::draw_all(folder),
         "assets" => assets::draw_all(folder),

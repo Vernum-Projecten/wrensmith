@@ -24,6 +24,7 @@ use crate::engine::Engine;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::palette::{self, search};
+use crate::pieces::beside_words;
 use crate::theme::scaled;
 
 /// How many pictures stand beside each other.
@@ -547,7 +548,7 @@ impl Browser {
             let menu = groups.into_iter().fold(menu, |menu, group| {
                 let this = this.clone();
                 let item = PopupMenuItem::new(group.name())
-                    .icon(group.icon(cx))
+                    .icon(beside_words(group.icon(cx)))
                     .checked(group == open);
                 menu.item(item.on_click(move |_, window, cx| {
                     // Fails when the window closed in the meantime.
@@ -557,7 +558,8 @@ impl Browser {
                     }));
                 }))
             });
-            let empty = PopupMenuItem::new(Chosen::Empty.name()).icon(Chosen::Empty.icon(cx));
+            let empty =
+                PopupMenuItem::new(Chosen::Empty.name()).icon(beside_words(Chosen::Empty.icon(cx)));
             menu.separator().item(empty.on_click(move |_, window, cx| {
                 drop(this.update(cx, |this, cx| this.take(Chosen::Empty, window, cx)));
             }))

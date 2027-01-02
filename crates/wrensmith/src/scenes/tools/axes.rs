@@ -17,7 +17,7 @@ use super::steady;
 use crate::engine::Engine;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, State};
-use crate::pieces::{Flat, WithTip};
+use crate::pieces::{Flat, WithIcon, WithTip};
 use crate::theme::scaled;
 
 actions!(
@@ -93,7 +93,7 @@ pub(super) fn button(
         .flat(cx)
         .small()
         .compact()
-        .icon(IconName::Globe)
+        .icon_first(IconName::Globe)
         .h(scaled(28., cx))
         // NOTE: gpui-component 1.2.0, `Button::render`: without any child there is no room for the arrow.
         .child(if has_words { words() } else { div() })

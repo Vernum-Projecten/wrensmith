@@ -15,7 +15,7 @@ use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
-    ActiveTheme, Icon, IndexPath, Sizable, StyledExt, ThemeStyled, h_flex, v_flex,
+    ActiveTheme, IndexPath, Sizable, StyledExt, ThemeStyled, h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -34,7 +34,9 @@ use super::{SCENE, manage, name};
 use crate::kinds::Kind;
 use crate::language::Text;
 use crate::panels::documents::{self, Open};
-use crate::pieces::{WithTip, at_start, button, button_with_icon, mark, muted, spoken, text};
+use crate::pieces::{
+    WithTip, at_start, beside_words, button, button_with_icon, mark, muted, spoken, text,
+};
 use crate::project::Project;
 use crate::tasks::{EVERY, Look};
 use crate::theme::TextSizes;
@@ -725,7 +727,7 @@ impl ListDelegate for Rows {
                     .gap_1()
                     .text_small()
                     .text_color(cx.theme().warning)
-                    .child(Icon::new(IconName::TriangleAlert).xsmall().flex_shrink_0())
+                    .child(beside_words(IconName::TriangleAlert))
                     .child(text("work", work.words()))
                     .into_any_element(),
             ),
@@ -760,7 +762,7 @@ impl ListDelegate for Rows {
                         .w_full()
                         .items_start()
                         .gap_2()
-                        .child(Kind::Scene.icon(cx).small().mt(rems(0.125)).flex_shrink_0())
+                        .child(beside_words(Kind::Scene.icon(cx)))
                         .child(words)
                         .children(dot),
                 ),

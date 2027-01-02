@@ -381,7 +381,7 @@ In the bars at the sides `Shift+F10` opens the menu of the system at the top of 
 | A tab of the terminal | New terminal, Rename, End |
 | A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Line up, Put on the ground, Put this camera (or light) where I look, Look through this camera, Hide or show, Lock or unlock, Rename, Delete. In the 3D view also Add something…, which puts it where you clicked. In the app. Line up, Add a component, Ask about this and Open its code are planned |
 | A place without a thing in the 3D view | Paste, Add something…, which puts it where you clicked. In the app. Play from here and Reset the view are planned |
-| The title of a component in the inspector | Remove. When it has to stay, a grey line says why |
+| The title of a component in the inspector | Remove. When it has to stay, a grey line says why. For a component of Bevy also Open the documentation, which opens its page on docs.rs for the Bevy of the game |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open for a folder and a scene, New scene here, Search in this folder, Show the file. In the app. Place in the scene, Rename and Delete are planned |
 | A task | Show the proof, Accept, Go back, Stop |

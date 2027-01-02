@@ -21,7 +21,7 @@ use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::tree::{TreeEvent, TreeState, tree};
-use gpui_kit::component::{ActiveTheme, Icon, SelectionChange, Sizable, v_flex};
+use gpui_kit::component::{ActiveTheme, SelectionChange, Sizable, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
@@ -32,7 +32,7 @@ use wrensmith_link::message::{PathInProject, ReadTree, ThingNumber};
 use crate::engine::{Aim, Apart, Engine, Needs, in_order};
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
-use crate::pieces::muted;
+use crate::pieces::{beside_words, muted};
 use crate::project::Project;
 use crate::scenes::name;
 use crate::scenes::open::{OpenScenes, Opened, Sent};
@@ -615,7 +615,7 @@ impl Render for SceneTree {
                     Input::new(&self.search)
                         .id("find-thing")
                         .small()
-                        .prefix(Icon::new(IconName::Search).small())
+                        .prefix(beside_words(IconName::Search))
                         .cleanable(true)
                         .bg_field(cx)
                         .aria_label(Text::new("scene_tree.search")),

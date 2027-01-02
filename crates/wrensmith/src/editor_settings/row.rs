@@ -8,14 +8,14 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::setting::SettingItem;
-use gpui_kit::component::{ActiveTheme, AxisExt, Icon, Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, AxisExt, StyledExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
     StatefulInteractiveElement, Styled, prelude::FluentBuilder, rems,
 };
 
 use crate::language::Text;
-use crate::pieces::{button, button_with_icon};
+use crate::pieces::{beside_words, button, button_with_icon};
 use crate::preferences::{self, Edit, Name, NotUsed};
 use crate::theme::TextSizes;
 
@@ -165,8 +165,7 @@ pub(super) fn warning(
         .gap_2()
         .child(show_file.on_click(move |_, _, cx| crate::messages::show_file(file.clone(), cx)))
         .children(repair.into());
-    let icon = Icon::new(IconName::TriangleAlert)
-        .small()
+    let icon = beside_words(IconName::TriangleAlert)
         .flex_shrink_0()
         .text_color(warning);
     let text = problem.text.clone().map(|text| {

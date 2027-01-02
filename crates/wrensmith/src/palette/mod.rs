@@ -20,7 +20,7 @@ use gpui_kit::component::command::{Command, CommandItem, CommandState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
-use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, IndexPath, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
@@ -31,6 +31,7 @@ use gpui_kit::{
 use crate::language::Text;
 use crate::menus::{self, Item, MenuName, Menus, Off, Place, WINDOW_CONTEXT};
 use crate::panels::documents::DOCUMENT_CONTEXT;
+use crate::pieces::beside_words;
 use crate::theme::{TextSizes, scaled};
 use search::Words;
 
@@ -288,9 +289,7 @@ impl Palette {
                         })),
                 )
                 .children(keys.clone().map(|keys| div().flex_shrink_0().child(keys)))
-                .when(is_checked, |this| {
-                    this.child(Icon::new(IconName::Check).xsmall().flex_shrink_0())
-                })
+                .when(is_checked, |this| this.child(beside_words(IconName::Check)))
         });
         Some(item)
     }

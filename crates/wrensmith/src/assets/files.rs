@@ -27,7 +27,9 @@ use crate::kinds::Kind;
 use crate::language::Text;
 use crate::messages;
 use crate::moments::{self, Words};
-use crate::pieces::{in_two_lines, size_of, text, tip, under_the_mouse, width_of};
+use crate::pieces::{
+    BESIDE, beside_words, in_two_lines, size_of, text, tip, under_the_mouse, width_of,
+};
 use crate::scenes::manage;
 use crate::theme::{TextSizes, scaled};
 
@@ -196,7 +198,7 @@ impl AssetsPanel {
             .border_b_1()
             .border_color(cx.theme().border)
             // As wide as the icon of a row.
-            .child(div().flex_shrink_0().size_3p5())
+            .child(div().flex_shrink_0().size(scaled(BESIDE, cx)))
             .child(title(Order::Name, None))
             .child(title(Order::Kind, Some(KIND)))
             .child(title(Order::Size, Some(SIZE)))
@@ -365,7 +367,7 @@ impl AssetsPanel {
             .items_center()
             .px_2()
             .gap_2()
-            .child(icon.small().flex_shrink_0())
+            .child(beside_words(icon))
             .child(div().flex_1().min_w_0().truncate().children(name));
         let folder = self.folder_of(item, stock);
         if self.is_small(cx) {

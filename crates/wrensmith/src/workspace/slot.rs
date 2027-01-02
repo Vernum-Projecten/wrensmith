@@ -9,7 +9,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, PanelState};
 use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::component::{ActiveTheme, Icon, IconName, Selectable, Sizable, h_flex};
+use gpui_kit::component::{ActiveTheme, Icon, IconName, Selectable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, App, Axis, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
@@ -27,7 +27,7 @@ use crate::panels::{
     CloseTab, Content, FillWindow, Hide, MoveDown, MoveLeft, MoveRight, MoveToMiddle, Narrower,
     NextTab, PanelKind, PreviousTab, Shorter, Side, Taller, Wider,
 };
-use crate::pieces::{Flat, WithTip};
+use crate::pieces::{Flat, WithIcon, WithTip};
 
 /// What stands in a place for a panel.
 pub(super) enum What {
@@ -284,7 +284,7 @@ impl Panel for Slot {
         let fill = has_fill.then(|| {
             let text = Text::new("panel.fill_window");
             Button::new("fill")
-                .icon(if is_filling {
+                .only_icon(if is_filling {
                     IconName::Minimize
                 } else {
                     IconName::Maximize
@@ -300,7 +300,7 @@ impl Panel for Slot {
         let hide = self.has_title().then(|| {
             let (workspace, name) = (self.workspace.clone(), self.name());
             Button::new("hide-panel")
-                .icon(IconName::Minus)
+                .only_icon(IconName::Minus)
                 .accessibility_label(Text::new("panel.hide_name").with(&[("name", &title)]))
                 .with_tip(Text::new("panel.hide_tip"))
                 .on_click(move |_, window, cx| {
@@ -308,7 +308,7 @@ impl Panel for Slot {
                 })
         });
         // The palette has the same commands, so the Tab key does not stop here.
-        let look = |button: Button| button.xsmall().flat(cx).tab_stop(false);
+        let look = |button: Button| button.flat(cx).tab_stop(false);
         Some(
             h_flex()
                 .flex_row_dir(cx)
