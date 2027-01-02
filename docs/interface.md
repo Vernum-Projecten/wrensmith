@@ -211,12 +211,11 @@ closed, and the bar at the bottom names it. All of it goes when the file is back
 
 Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
 view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. When a save
-fails, the same bar above the picture gives the reason. When another program changed the file and the scene has work that
-nobody saved, the bar asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the file"
-writes the scene. "Compare…" and "Keep both" come beside them in 0.3.0. In a tight window the bar has only "Compare…", and its window has the
-rest. A file that is no scene any more has that button
-too. "Save all" in the File menu writes every open
-scene with unsaved work, also one without a tab.
+fails, the same bar above the picture gives the reason. When another program changed the file and the scene has work
+that nobody saved, the bar asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the
+file" writes the scene. "Compare…" and "Keep both" come beside them in 0.3.0. In a tight window the bar has only
+"Compare…", and its window has the rest. A file that is no scene any more has that button too. "Save all" in the File
+menu writes every open scene with unsaved work, also one without a tab.
 
 A tab with unsaved work has a dot before its name. A name that you still type in the tree and a thing that you still drag
 count as work too, and a save takes the name along. Before such a tab, its project, the app or a restart for a new
