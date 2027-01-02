@@ -38,8 +38,8 @@ pub(crate) struct Hand {
     unanswered: Vec<(Selection, Reply<Select>)>,
     /// Each step in a scene with "stuck" in its name, which never gets an answer.
     stuck: Vec<Reply<FindPlaces>>,
-    /// The same for what goes into a group.
-    stuck_in: Vec<Reply<FindPlacesIn>>,
+    /// The same for what goes into a group, until the next click.
+    stuck_in: Vec<(FoundPlaces, Reply<FindPlacesIn>)>,
     /// Each step in a scene with "behind" in its name, until somebody asks what a click chose, and a moment longer.
     behind: Vec<(FoundPlaces, Reply<FindPlaces>)>,
     /// Each question what a click chose in a scene with "numb" in its name, which never gets an answer.
@@ -189,7 +189,7 @@ impl Hand {
             FromApp::Asked(Asked::FindPlacesIn(question, reply))
                 if question.scene.as_str().contains("stuck") =>
             {
-                self.stuck_in.push(reply);
+                self.stuck_in.push((places_in(question), reply));
             }
             FromApp::Asked(Asked::FindPlacesIn(question, reply)) => reply.give(places_in(question)),
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
@@ -273,6 +273,9 @@ impl Hand {
     }
 
     fn click(&mut self, scene: PathInProject, link: &Link) -> Result<(), NotSent> {
+        for (found, reply) in self.stuck_in.drain(..) {
+            reply.give(found);
+        }
         let things = if scene.as_str().contains("several") {
             vec![ThingNumber(2), FIRST]
         } else {

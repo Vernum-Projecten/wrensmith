@@ -314,6 +314,8 @@ pub(super) fn ask<Q: Ask<Answer = SceneEdited>>(
     let Some(changed) = engine.read(cx).scenes().read(cx).ask(edit) else {
         return;
     };
+    // Only now: when it is done, a message can be about a key that was pressed since.
+    corner::withdraw(Topic::NotChanged, cx);
     // The next key is for what this leaves selected.
     let until = engine.update(cx, |engine, _| engine.hold_the_row());
     cx.spawn(async move |cx| {
@@ -334,7 +336,6 @@ fn is_done(
     then: &Then,
     cx: &mut App,
 ) {
-    corner::withdraw(Topic::NotChanged, cx);
     // Nothing happened without a step, such as with an undo behind the last one.
     let Some(step) = edited.step else {
         return;

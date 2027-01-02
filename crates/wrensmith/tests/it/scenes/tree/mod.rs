@@ -71,6 +71,21 @@ fn wait_rows(wanted: &str, cx: &mut TestAppContext) {
     wait_for(wanted, cx, |window| rows(window) == wanted);
 }
 
+/// Does the same while the clock of the app stands still. Else its two seconds for a key can pass before the desk, which
+/// works by the clock of the computer, has answered.
+fn wait_rows_for_a_quick_key(wanted: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let begins = Instant::now();
+    loop {
+        cx.run_until_parked();
+        let now = look(window, cx, rows).unwrap();
+        if now == wanted {
+            return;
+        }
+        assert!(begins.elapsed() < SOON, "{wanted} never came: {now}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// The key that adds a row to the chosen ones.
 fn more() -> Modifiers {
     if cfg!(target_os = "macos") {
@@ -680,7 +695,7 @@ fn a_quick_key_behind_a_group_is_for_the_group(cx: &mut TestAppContext) {
     press(window, keys("cmd-g", "ctrl-g"), cx);
     press(window, "delete", cx);
     // The one beside it is chosen, as after every Delete, also when the rows did not have the group yet.
-    wait_rows("island.bsn *House", cx);
+    wait_rows_for_a_quick_key("island.bsn *House", window, cx);
     undo(window, cx);
     wait_rows("island.bsn House *Group", cx);
 }
@@ -692,7 +707,7 @@ fn two_quick_deletes_choose_what_is_still_there(cx: &mut TestAppContext) {
     click_row("Sun", Modifiers::default(), window, cx);
     press(window, "delete", cx);
     press(window, "delete", cx);
-    wait_rows("island.bsn *House", cx);
+    wait_rows_for_a_quick_key("island.bsn *House", window, cx);
     press(window, "delete", cx);
     wait_rows("island.bsn", cx);
     undo(window, cx);

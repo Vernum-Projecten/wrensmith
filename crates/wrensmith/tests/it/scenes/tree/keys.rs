@@ -201,6 +201,22 @@ fn each_key_behind_a_group_that_takes_too_long_says_so(cx: &mut TestAppContext) 
     wait_rows("island-stuck.bsn House *Sun PointLight", cx);
 }
 
+/// The group comes after all, and the person still has to hear that their Delete did nothing.
+#[gpui_kit::test]
+fn the_word_about_a_refused_key_stays_when_the_answer_comes(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-stuck.bsn", TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    press(window, "delete", cx);
+    wait_words("The scene did not take it. Try again.", cx);
+    click("view", cx);
+    wait_for("the group", cx, |window| rows(window).contains("Group"));
+    wait_for("the step", cx, can_undo);
+    let words = all_words(cx);
+    let says = |it: &String| it.contains("The scene did not take it. Try again.");
+    assert!(words.iter().any(says), "{words:?}");
+}
+
 #[gpui_kit::test]
 fn undo_behind_cut_takes_only_the_cut_back(cx: &mut TestAppContext) {
     let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);
