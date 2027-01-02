@@ -71,7 +71,9 @@ read its code and ran it. It is made for a game that loads its own files:
    way writes counts as ours, also after a crash. A file that went away and comes back, as with another
    branch in Git, is taken without a question when nobody edited the scene in between. When undo takes the
    step of the other program out of the scene and the file still has it, the file counts as changed, and the
-   person chooses again before a save.
+   person chooses again before a save. When the person had made the same change, the file brings no step.
+   Undo of that change and a save then put the older value into the file without a question, because it is
+   the edit of the person, and redo has it.
 10. **Recovery data** holds the document with its numbers, the whole list and what the file had. It lies in
     the data folder of the user ([ADR 0032](0032-fixed-from-the-first-release.md)), with a version and
     a checksum. Every step is tried when it opens. Steps that do not fit are dropped, the scene stays,

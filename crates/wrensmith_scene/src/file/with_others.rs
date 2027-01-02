@@ -62,17 +62,31 @@ fn action() -> impl Strategy<Value = Action> {
 /// The texts of the other program.
 type Work = BTreeSet<String>;
 
+/// A save on its way.
+struct Writes {
+    save: ToSave,
+    work: Work,
+    steps: BTreeSet<StepId>,
+    touched: usize,
+    may_go: Work,
+}
+
 struct Desk {
     scene: OpenScene,
     file: Option<String>,
+    /// What was taken from the other program in our save that wrote the file. Nothing when the other one touched the
+    /// file since that save began.
+    ours: Option<BTreeSet<StepId>>,
+    /// How often somebody else touched the file, and how often the app saw it.
+    touched: usize,
     /// What each text that was in the file has of the other program.
     has: BTreeMap<String, Work>,
     files: Vec<String>,
     /// What each step took from the file.
     taken: BTreeMap<StepId, Work>,
-    /// What the person said that may go.
+    /// What the person said that a save may take away. It is over when the app hears of that save.
     may_go: Work,
-    saves: VecDeque<(ToSave, Work)>,
+    saves: VecDeque<Writes>,
     written: VecDeque<Saved>,
     /// The newest size. Each one comes once, so a text tells where it is from.
     size: usize,
@@ -92,6 +106,8 @@ impl Desk {
         Self {
             scene: OpenScene::from_file(&first).unwrap(),
             file: Some(first.clone()),
+            ours: None,
+            touched: 0,
             has: BTreeMap::from([(first.clone(), Work::new())]),
             files: vec![first],
             taken: BTreeMap::new(),
@@ -102,13 +118,27 @@ impl Desk {
         }
     }
 
+    /// The steps of the scene now that took something from the other program.
+    fn steps(&self) -> BTreeSet<StepId> {
+        let steps = self.scene.steps().filter(|step| step.is_done);
+        let steps = steps.map(|step| step.id);
+        steps.filter(|step| self.taken.contains_key(step)).collect()
+    }
+
     /// What the scene has of the other program now.
     fn work(&self) -> Work {
-        let steps = self.scene.steps().filter(|step| step.is_done);
-        steps
-            .filter_map(|step| self.taken.get(&step.id).cloned())
-            .flatten()
-            .collect()
+        let steps = self.steps().into_iter();
+        steps.flat_map(|step| self.taken[&step].clone()).collect()
+    }
+
+    fn save(&mut self) -> Writes {
+        Writes {
+            work: self.work(),
+            steps: self.steps(),
+            touched: self.touched,
+            may_go: self.may_go.clone(),
+            save: self.scene.to_save(),
+        }
     }
 
     fn put(&mut self, text: String, work: Work) {
@@ -120,18 +150,26 @@ impl Desk {
     /// Reads the file again, and answers whether the person has to choose.
     fn look(&mut self) -> bool {
         let Some(file) = self.file.clone() else {
-            self.scene.file_is_gone();
+            // The desk tells it once too.
+            if !self.scene.known().has(None) {
+                self.scene.file_is_gone();
+                self.touched += 1;
+            }
             return false;
         };
         if self.scene.known().has(Some(print(&file))) {
             return false;
         }
+        self.touched += 1;
         match self.scene.read_again(&file) {
             Ok(done) => {
                 self.took(done.step, file);
                 false
             }
-            Err(ReadAgainError::InTheWay(_)) => true,
+            Err(ReadAgainError::InTheWay(_)) => {
+                assert_ne!(self.ours, Some(self.steps()), "it asks about its own save");
+                true
+            }
             Err(error) => panic!("{error}"),
         }
     }
@@ -147,20 +185,28 @@ impl Desk {
         }
     }
 
-    fn write(&mut self, save: &ToSave, work: Work) {
+    fn write(&mut self, writes: Writes) {
+        let Writes {
+            save,
+            work,
+            steps,
+            touched,
+            may_go,
+        } = writes;
         if !save.replaces.has(self.file.as_deref().map(print)) {
             return;
         }
         if let Some(file) = &self.file {
             let lost = self.has.get(file).unwrap().iter();
             let lost: Vec<&String> = lost
-                .filter(|text| !work.contains(*text) && !self.may_go.contains(*text))
+                .filter(|text| !work.contains(*text) && !may_go.contains(*text))
                 .collect();
             assert!(lost.is_empty(), "{:?} replaces {lost:?}", save.text);
         }
         // The same text again changes nothing in the file.
         if self.file.as_ref() != Some(&save.text) {
             self.put(save.text.clone(), work);
+            self.ours = (touched == self.touched).then_some(steps);
         }
         self.written.push_back(save.saved);
     }
@@ -175,6 +221,13 @@ impl Desk {
 
     fn act(&mut self, action: Action) {
         self.size += 1;
+        if matches!(
+            action,
+            Action::Outside | Action::OlderFile(_) | Action::Delete
+        ) {
+            self.ours = None;
+            self.touched += 1;
+        }
         match action {
             Action::Edit(gesture) => {
                 let edit = Edit::SetValue {
@@ -222,16 +275,19 @@ impl Desk {
                 }
             }
             Action::Save => {
-                let work = self.work();
-                self.saves.push_back((self.scene.to_save(), work));
+                let save = self.save();
+                self.saves.push_back(save);
             }
             Action::Write => {
-                if let Some((save, work)) = self.saves.pop_front() {
-                    self.write(&save, work);
+                if let Some(writes) = self.saves.pop_front() {
+                    self.write(writes);
                 }
             }
             Action::Hear => {
                 if let Some(saved) = self.written.pop_front() {
+                    if saved.number >= self.scene.first_save {
+                        self.may_go.clear();
+                    }
                     self.scene.was_saved(saved);
                 }
             }
@@ -254,8 +310,8 @@ fn work_on(actions: impl IntoIterator<Item = Action>) {
     if desk.look() {
         desk.save_over();
     }
-    let (save, work) = (desk.scene.to_save(), desk.work());
-    desk.write(&save, work);
+    let save = desk.save();
+    desk.write(save);
     assert_eq!(desk.file, Some(desk.scene.document().write()));
 }
 

@@ -212,6 +212,30 @@ fn undo_of_a_file_that_was_taken_by_itself_asks_too() -> Outcome {
     })
 }
 
+/// The disk is slow, and the person goes back and saves again before the first save is there.
+#[test]
+fn a_second_save_waits_for_no_answer_and_takes_nothing_away() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    place.write(door(5))?;
+    wait("the new text", || Ok(app.text() == door(5)))?;
+    size(&app, "7")?;
+    app.look(|room| room.disk.rest(Duration::from_millis(500)));
+    let first = app.begin(SaveScene { scene: scene() });
+    let undone = [(); 2].map(|()| app.begin(Undo { scene: scene() }));
+    let second = app.begin(SaveScene { scene: scene() });
+    for undone in undone {
+        undone.wait()?;
+    }
+    assert_eq!(app.text(), TEXT);
+    assert_eq!(place.read()?, door(5), "no save wrote yet");
+    first.wait()?;
+    let refused = second.wait();
+    assert_eq!(refused, Err(DeskError::Refused(Refusal::FileChanged)));
+    assert_eq!(place.read()?, door(7));
+    app.wait("the question", |state| state.file == SceneFile::Changed)
+}
+
 #[test]
 fn a_file_that_is_no_scene_any_more_changes_nothing() -> Outcome {
     let place = Place::with(TEXT)?;

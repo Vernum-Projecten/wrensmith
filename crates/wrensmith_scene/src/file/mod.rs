@@ -233,7 +233,7 @@ pub struct ToSave {
     /// What the file has, as far as the scene knows.
     replaces: Known,
     /// What the scene hears when it worked.
-    saved: Saved,
+    pub(crate) saved: Saved,
 }
 
 /// A save that worked, for [`OpenScene::was_saved`].
@@ -326,10 +326,13 @@ impl OpenScene {
     /// Notes that a save worked. Edits that came in the meantime stay unsaved.
     ///
     /// A save that was taken before one that worked already says nothing about the file any more.
-    pub fn was_saved(&mut self, saved: Saved) {
+    pub fn was_saved(&mut self, mut saved: Saved) {
         if saved.number < self.first_save {
             return;
         }
+        // The list can have dropped the oldest steps in the meantime.
+        let waiting = self.saving.iter().find(|save| save.number == saved.number);
+        saved.others = waiting.map_or(saved.others, |save| save.others);
         self.first_save = saved.number.saturating_add(1);
         self.saving.retain(|save| save.number > saved.number);
         self.is_saved_at(saved);
