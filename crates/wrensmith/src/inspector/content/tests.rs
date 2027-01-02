@@ -444,7 +444,7 @@ fn a_part_that_is_a_choice_has_its_kind_first() {
 /// Only a file of a kind that Bevy makes one thing of has a list, and every named file can be missing.
 #[test]
 fn a_value_that_names_a_file_has_its_kind() {
-    let (thing, values) = sample::sign(1);
+    let (thing, values) = sample::sign(1, "gone.png", "step.ogg");
     let sign = content(&thing, Some(&values), &sample::types());
     for (way, kind, now, is_optional) in [
         ("picture", FileKind::Picture, "gone.png", true),
@@ -466,6 +466,20 @@ fn a_value_that_names_a_file_has_its_kind() {
     assert!(matches!(mesh.rows[0].field, Field::Locked { .. }));
     let named = mesh.rows[0].asset.as_deref();
     assert_eq!(named, Some("models/shapes.gltf#Mesh0/Primitive0"));
+}
+
+/// The engine has no words for it, as for the brightness of a camera.
+#[test]
+fn a_value_that_bevy_does_not_tell_says_so() {
+    let now = ValueNow::Locked {
+        why: WhyLocked::NoText,
+        text: "".into(),
+    };
+    let wanted = Field::Locked {
+        shown: Shown::OnlyInCode,
+        why: Why::NoText,
+    };
+    assert_eq!(locked(&now, "", Why::NoField), wanted);
 }
 
 /// The menu and the lock say the same word.

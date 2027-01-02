@@ -389,9 +389,9 @@ pub(super) fn garden(number: u64) -> (ThingContent, ThingValues) {
 }
 
 /// The same for a thing that names a picture and a sound.
-pub(super) fn sign(number: u64) -> (ThingContent, ThingValues) {
+pub(super) fn sign(number: u64, picture: &str, sound: &str) -> (ThingContent, ThingValues) {
     let (mut content, mut values) = thing(number);
-    let text = format!("{SIGN} {{ picture: Some(\"gone.png\"), sound: \"step.ogg\" }}");
+    let text = format!("{SIGN} {{ picture: Some(\"{picture}\"), sound: \"{sound}\" }}");
     let parts = [("#Inn", "#Inn".to_owned()), (SIGN, text)];
     content.parts = parts
         .map(|(key, text)| PartInfo {
@@ -401,12 +401,12 @@ pub(super) fn sign(number: u64) -> (ThingContent, ThingValues) {
         .into();
     let picture = ValueNow::Choice {
         name: "Some".into(),
-        values: vec![one("\"gone.png\"")],
+        values: vec![one(&format!("\"{picture}\""))],
     };
     values.parts = vec![PartNow {
         name: SIGN.into(),
         from: PartFrom::File,
-        value: ValueNow::Fields(vec![picture, one("\"step.ogg\"")]),
+        value: ValueNow::Fields(vec![picture, one(&format!("\"{sound}\""))]),
     }];
     values.left_out = Vec::new();
     (content, values)

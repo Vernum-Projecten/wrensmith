@@ -264,7 +264,7 @@ fn a_game_reads_a_file_of_each_kind_that_a_person_can_choose()
         app.update();
         let found = named_by(app.world(), thing);
         let server = app.world().resource::<AssetServer>();
-        let is_read = |it: &UntypedHandle| server.is_loaded_with_dependencies(it);
+        let is_read = |(_, it): &(_, UntypedHandle)| server.is_loaded_with_dependencies(it);
         let is_done = found.as_ref().is_some_and(|all| all.iter().all(is_read));
         if is_done || begun.elapsed() > Duration::from_secs(30) {
             break found;
@@ -274,32 +274,35 @@ fn a_game_reads_a_file_of_each_kind_that_a_person_can_choose()
     let left_out = scenes.get(&file).and_then(LoadedScene::of);
     let left_out = left_out.map(|it| it.left_out().to_vec());
     let found = found.ok_or_else(|| format!("{left_out:?}"))?;
-    let registry = app.world().resource::<AppTypeRegistry>().read();
     let server = app.world().resource::<AssetServer>();
-    let mut tried = BTreeSet::new();
-    for handle in &found {
-        let of = registry.get_type_info(handle.type_id()).ok_or("a type")?;
+    for (of, handle) in &found {
         let state = server.load_state(handle);
-        assert!(state.is_loaded(), "{}: {state:?}", of.type_path());
-        tried.insert(of.type_path());
+        assert!(state.is_loaded(), "{of}: {state:?}");
     }
+    let tried: BTreeSet<&str> = found.iter().map(|(of, _)| *of).collect();
     let listed: BTreeSet<&str> = parts.file.keys().map(String::as_str).collect();
     assert_eq!(tried, listed);
     Ok(())
 }
 
+/// A file that a value names, with what Bevy makes of it.
+type Named = (&'static str, UntypedHandle);
+
 /// Returns the files that the parts of a thing name, when all parts are there.
-fn named_by(world: &World, thing: Entity) -> Option<Vec<UntypedHandle>> {
+fn named_by(world: &World, thing: Entity) -> Option<Vec<Named>> {
+    fn of<A: Asset>(handle: &Handle<A>) -> Named {
+        (A::type_path(), handle.clone().untyped())
+    }
     let thing = world.entity(thing);
     let FontSource::Handle(font) = &thing.get::<TextFont>()?.font else {
         return None;
     };
     Some(vec![
-        thing.get::<Sprite>()?.image.clone().untyped(),
-        thing.get::<AudioPlayer>()?.0.clone().untyped(),
-        font.clone().untyped(),
-        thing.get::<WorldAssetRoot>()?.0.clone().untyped(),
-        thing.get::<Prop>()?.model.clone().untyped(),
+        of(&thing.get::<Sprite>()?.image),
+        of(&thing.get::<AudioPlayer>()?.0),
+        of(font),
+        of(&thing.get::<WorldAssetRoot>()?.0),
+        of(&thing.get::<Prop>()?.model),
     ])
 }
 

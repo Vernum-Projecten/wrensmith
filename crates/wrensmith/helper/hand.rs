@@ -557,7 +557,12 @@ fn values_in(scene: &PathInProject) -> ThingValues {
         return sample::garden(1).1;
     }
     if scene.as_str().contains("sign") {
-        return sample::sign(1).1;
+        let (picture, sound) = if scene.as_str().contains("inside") {
+            ("embedded://game/logo.png", "gone.ogg#loud")
+        } else {
+            ("gone.png", "step.ogg")
+        };
+        return sample::sign(1, picture, sound).1;
     }
     let mut values = sample::thing(1).1;
     if scene.as_str().contains("sky") {

@@ -223,6 +223,37 @@ fn a_part_of_a_game_says_what_it_is_made_of() {
     assert_eq!(choices, [("Point", 0), ("Round", 1), ("Both", 2)]);
 }
 
+/// One value for each kind of file that the view reads. It has no sound.
+#[derive(Component, Default, Reflect)]
+#[reflect(Component, Default)]
+struct Named {
+    font: Handle<bevy::text::Font>,
+    model: Handle<bevy::gltf::Gltf>,
+    picture: Handle<Image>,
+    scene: Handle<bevy::world_serialization::WorldAsset>,
+}
+
+/// The app finds the files that fit by these names. Bevy lists only some of the types, such as pictures.
+#[test]
+fn a_value_that_names_a_file_says_of_which_kind() {
+    let list = include_str!("../../../../data/bevy/parts.toml");
+    let ours = list.split_once("[file]\n").unwrap().1;
+    let ours = ours.split("\n[").next().unwrap().lines();
+    let ours = ours.filter_map(|line| Some(line.strip_prefix('"')?.split_once('"')?.0));
+    let ours: BTreeSet<&str> = ours.collect();
+    let mut app = with_lamp();
+    app.register_type::<Named>();
+    let types = described(&app, &["wrensmith_engine::values::tests::Named"]);
+    let of = |info: &TypeInfo| match &info.kind {
+        ValueKind::File { of } => Some(of.as_ref().unwrap().as_str().to_owned()),
+        _ => None,
+    };
+    let mut found: BTreeSet<String> = types.values().filter_map(of).collect();
+    assert_eq!(found.len(), 4);
+    found.insert("bevy_audio::audio_source::AudioSource".to_owned());
+    assert!(found.iter().map(String::as_str).eq(ours), "{found:?}");
+}
+
 /// What a game can write by mistake. `f64::clamp` ends a program when the two ends do not fit.
 #[derive(Component, Default, Reflect)]
 #[reflect(Component, Default)]

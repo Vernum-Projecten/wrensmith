@@ -278,6 +278,40 @@ fn what_another_feature_brings_is_there() -> Outcome {
     Ok(())
 }
 
+/// The packages of a workspace can share the line of Bevy.
+#[test]
+fn the_line_of_the_workspace_counts() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folder = around.path().join("game");
+    fs::create_dir_all(folder.join("src"))?;
+    fs::write(folder.join("src/main.rs"), "fn main() {}\n")?;
+    let manifest = "[package]\nname = \"island\"\nversion = \"0.1.0\"\n\n[dependencies]\nbevy = { workspace = true }\n";
+    fs::write(folder.join("Cargo.toml"), manifest)?;
+    for (line, feature, is_there) in [
+        ("\"0.20.1\"", "png", true),
+        (
+            "{ version = \"0.20.1\", default-features = false }",
+            "png",
+            false,
+        ),
+        (
+            "{ version = \"0.20.1\", features = [\"webp\"] }",
+            "webp",
+            true,
+        ),
+        ("\"0.20.1\"", "webp", false),
+    ] {
+        let text = format!(
+            "[workspace]\nmembers = [\"game\"]\n\n[workspace.dependencies]\nbevy = {line}\n"
+        );
+        fs::write(around.path().join("Cargo.toml"), text)?;
+        let root = ProjectRoot::open(around.path())?;
+        let found = find(&root, &[feature])?;
+        assert_eq!(found == Features::AreThere, is_there, "{line} {feature}");
+    }
+    Ok(())
+}
+
 /// The list names everything in Bevy that turns on a feature for files.
 #[test]
 fn the_list_of_what_comes_along_is_of_bevy() -> Outcome {

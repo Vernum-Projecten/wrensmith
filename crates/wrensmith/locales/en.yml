@@ -1383,6 +1383,8 @@ inspector:
     other: "%{count} values"
   another_thing: "Another thing of the scene"
   no_value: "No value"
+  # Bevy does not tell this value, so a person can set it only in the code of the game.
+  only_in_code: "Only in the code"
   # The choice that a whole component is, such as the kind of lens of a camera.
   kind: "Kind"
   # A value that can be missing, and the switch beside it. %{name} is the value.

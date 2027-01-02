@@ -3,19 +3,22 @@
 
 //! The state of each field, and what it shows when nobody types in it.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gpui_kit::component::Colorize;
 use gpui_kit::component::color_picker::ColorPickerState;
 use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::component::searchable_list::{SearchableListItem, SearchableVec};
+use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::SelectState;
 use gpui_kit::component::{ActiveTheme, v_flex};
 use gpui_kit::{
-    App, Entity, Hsla, IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div,
+    App, Entity, FocusHandle, Focusable, Hsla, IntoElement, ParentElement, SharedString, Styled,
+    Subscription, Window, div,
 };
-use wrensmith_project::scenes::FileKind;
 
 use super::colour::colour_in;
-use super::files::FileChoice;
+use super::files::{self, FileChoice, FileList, Lines};
 use super::texts::NoValue;
 use crate::bevy_names as names;
 use crate::theme::TextSizes;
@@ -39,9 +42,12 @@ pub(super) enum Editor {
         _hears: Subscription,
     },
     File {
-        select: Entity<SelectState<SearchableVec<FileChoice>>>,
-        kind: FileKind,
-        all: Vec<FileChoice>,
+        select: Entity<SelectState<FileList>>,
+        /// Has the keyboard while the list is closed.
+        closed: FocusHandle,
+        /// What its lines were made of.
+        lines: Lines,
+        search: Rc<RefCell<String>>,
         _hears: [Subscription; 2],
     },
     Colour {
@@ -105,8 +111,8 @@ pub(super) enum Now {
     Line(String),
     Text(String),
     Choice(Vec<Choice>, String),
-    /// The files that fit, and the one of the value.
-    File(FileKind, Vec<FileChoice>, String),
+    /// What the lines are made of, and the lines when that is new.
+    File(Lines, Option<Vec<FileChoice>>),
     Colour(Hsla),
 }
 
@@ -117,7 +123,7 @@ impl Editor {
             | (Self::Text { .. }, Now::Text(_))
             | (Self::Colour { .. }, Now::Colour(_)) => true,
             (Self::Choice { all, .. }, Now::Choice(other, _)) => all == other,
-            (Self::File { kind, .. }, Now::File(other, ..)) => kind == other,
+            (Self::File { lines, .. }, Now::File(other, _)) => lines.kind == other.kind,
             _ => false,
         }
     }
@@ -133,6 +139,20 @@ impl Editor {
             Self::Choice { .. } | Self::File { .. } => return None,
         };
         (now.as_ref() != was).then(|| now.to_string())
+    }
+
+    pub(super) const fn lines(&self) -> Option<&Lines> {
+        match self {
+            Self::File { lines, .. } => Some(lines),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_file_list_open(&self, cx: &App) -> bool {
+        match self {
+            Self::File { select, closed, .. } => select.focus_handle(cx) != *closed,
+            _ => false,
+        }
     }
 
     /// Returns what stands in a field of one line.
@@ -181,17 +201,30 @@ impl Editor {
                     }
                 });
             }
-            (Self::File { select, all, .. }, Now::File(_, new, value)) => {
-                select.update(cx, |select, cx| {
-                    let is_new = *all != new;
-                    if is_new {
-                        select.set_items(SearchableVec::new(new.clone()), window, cx);
-                        *all = new;
+            (
+                Self::File {
+                    select,
+                    closed,
+                    lines,
+                    search,
+                    ..
+                },
+                Now::File(new, all),
+            ) => {
+                let is_open = select.focus_handle(cx) != *closed;
+                if let Some(all) = all {
+                    let list = FileList::new(all, search, window, cx);
+                    select.update(cx, |select, cx| select.set_items(list, window, cx));
+                    if is_open {
+                        files::choose_the_first(select, window, cx);
                     }
-                    if is_new || select.selected_value() != Some(&value) {
-                        select.set_selected_value(&value, window, cx);
-                    }
-                });
+                }
+                *lines = new;
+                if !is_open && select.read(cx).selected_value() != Some(&lines.now) {
+                    select.update(cx, |select, cx| {
+                        select.set_selected_value(&lines.now, window, cx);
+                    });
+                }
             }
             (
                 Self::Colour {

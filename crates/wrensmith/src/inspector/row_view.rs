@@ -242,7 +242,7 @@ impl Inspector {
                         })
                         .accessibility_label(name.clone())
                         .into_any_element(),
-                    Some(Editor::File { select, .. }) => {
+                    Some(Editor::File { select, lines, .. }) => {
                         let name = if self.is_gone(row.asset.as_deref()) {
                             Text::new("inspector.files.gone").with(&[("name", name)])
                         } else {
@@ -252,7 +252,12 @@ impl Inspector {
                             .id("file")
                             .small()
                             .bg_field(cx)
-                            .placeholder(Text::new("inspector.files.none"))
+                            // A search hides the line of the value too.
+                            .placeholder(if lines.now.is_empty() {
+                                Text::new("inspector.files.none").into()
+                            } else {
+                                foreign(&lines.now)
+                            })
                             .search_placeholder(Text::new("inspector.files.search"))
                             .menu_width(rems(LIST))
                             .accessibility_label(name)
@@ -377,6 +382,7 @@ fn locked(shown: &Words, why: Why, is_gone: bool, cx: &App) -> AnyElement {
         Words::Many(count) => Text::new("inspector.many").count(*count, &[]),
         Words::Thing => Text::new("inspector.another_thing").into(),
         Words::Nothing => Text::new("inspector.no_value").into(),
+        Words::OnlyInCode => Text::new("inspector.only_in_code").into(),
     };
     let reason = match why {
         Why::NoField => Text::new("inspector.locked.no_field"),

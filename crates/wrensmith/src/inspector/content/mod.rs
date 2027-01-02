@@ -187,6 +187,8 @@ pub(super) enum Shown {
     Many(u64),
     Thing,
     Nothing,
+    /// Bevy does not tell what it is.
+    OnlyInCode,
 }
 
 /// Why a person can only read a value.
@@ -572,9 +574,12 @@ fn colour(now: &ValueNow) -> Option<Hsla> {
 /// Shows a value that nobody can change here. `of` is its type.
 fn locked(now: &ValueNow, of: &str, why: Why) -> Field {
     let (shown, why) = match now {
+        ValueNow::Locked {
+            why: WhyLocked::NoText,
+            ..
+        } => (Shown::OnlyInCode, Why::NoText),
         ValueNow::Locked { why: known, text } => {
             let why = match known {
-                WhyLocked::NoText => Why::NoText,
                 WhyLocked::NoNumber => Why::NoNumber,
                 WhyLocked::MadeByGame => Why::ByGame,
                 WhyLocked::TooMuch => Why::TooMuch,
