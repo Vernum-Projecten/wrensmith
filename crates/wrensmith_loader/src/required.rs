@@ -7,7 +7,6 @@ use std::any::TypeId;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use bevy::asset::AssetServer;
 use bevy::ecs::archetype::Archetype;
 use bevy::ecs::change_detection::Tick;
 use bevy::ecs::component::{ComponentId, ComponentInfo, Components};

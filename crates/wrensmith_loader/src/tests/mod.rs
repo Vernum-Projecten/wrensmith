@@ -141,7 +141,7 @@ impl Game {
         app.add_plugins((
             TaskPoolPlugin::default(),
             AssetPlugin {
-                watch_for_changes_override: Some(true),
+                watch_for_changes_override: assets.watch_for_changes_override.or(Some(true)),
                 ..assets
             },
             ScenePlugin,

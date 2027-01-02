@@ -1,119 +1,106 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+//! Changed files in a game where Bevy does not watch them, so no news of the system comes either.
+
 use std::fs;
 use std::path::Path;
-use std::time::Instant;
 
-use bevy::app::{App, TaskPoolPlugin};
-use bevy::asset::{AssetPlugin, AssetServer, Assets, Handle};
-use bevy::gltf::GltfPlugin;
-use bevy::image::ImagePlugin;
-use bevy::mesh::{Mesh, MeshPlugin};
-use bevy::scene::ScenePlugin;
-use bevy::transform::TransformPlugin;
-use bevy::world_serialization::WorldSerializationPlugin;
+use bevy::asset::AssetEvent;
+use bevy::ecs::message::Messages;
+use bevy::mesh::Mesh;
 
-use super::{Answer, Game, House, Told, scene};
-use crate::BsnPlugin;
+use super::models::reads_models;
+use super::*;
+use crate::build::FileThing;
+use crate::follow;
 
-/// Bevy does not watch here, as in a game without its feature.
-fn game(folder: &Path) -> Game {
-    let mut app = App::new();
-    app.add_plugins((
-        TaskPoolPlugin::default(),
-        AssetPlugin {
-            file_path: folder.to_string_lossy().into_owned(),
-            watch_for_changes_override: Some(false),
-            ..AssetPlugin::default()
-        },
-        ScenePlugin,
-        TransformPlugin,
-        ImagePlugin::default(),
-        MeshPlugin,
-        WorldSerializationPlugin,
-        GltfPlugin::default(),
-        BsnPlugin,
-    ));
-    crate::follow::start(&mut app);
-    app.register_type::<House>()
-        .init_resource::<Told>()
-        .add_observer(
-            |ready: bevy::ecs::observer::On<'_, '_, bevy::scene::Ready>,
-             mut told: bevy::ecs::system::ResMut<'_, Told>| {
-                told.0.push(ready.entity);
-            },
-        );
-    app.finish();
-    app.cleanup();
+const ROCK: &str = include_str!("rock.gltf");
+
+fn game(folder: &Path, more: impl FnOnce(&mut App)) -> Game {
+    let assets = AssetPlugin {
+        file_path: folder.to_string_lossy().into_owned(),
+        watch_for_changes_override: Some(false),
+        ..AssetPlugin::default()
+    };
+    let app = Game::start(App::new(), assets, more);
     Game { app, files: None }
 }
 
-#[test]
-fn trial_scenes_and_models() -> Answer {
-    let folder = tempfile::tempdir()?;
-    let write = |name: &str, text: &str| fs::write(folder.path().join(name), text);
-    let house = |rooms: u32| scene(&format!("#Top HOUSE {{ rooms: {rooms} }}"));
-    write("one.bsn", &house(1))?;
-    write("outer.bsn", ":\"one.bsn\" #Outer")?;
-    write("rock.gltf", include_str!("rock.gltf"))?;
-    let mut game = game(folder.path());
-    let (one, outer) = (game.spawn("one.bsn")?, game.spawn("outer.bsn")?);
-    let server = game.app.world().resource::<AssetServer>().clone();
-    assert!(!server.watching_for_changes());
-    let shape: Handle<Mesh> = server.load("rock.gltf#Mesh0/Primitive0");
-    game.until(|world| world.resource::<Assets<Mesh>>().get(&shape).is_some())?;
-    let count = |world: &bevy::ecs::world::World, shape: &Handle<Mesh>| {
-        world
-            .resource::<Assets<Mesh>>()
-            .get(shape)
-            .map(Mesh::count_vertices)
-    };
-    let before = count(game.app.world(), &shape);
+fn house(rooms: u32) -> String {
+    scene(&format!("#Top HOUSE {{ rooms: {rooms} }}"))
+}
 
-    let begun = Instant::now();
-    write("one.bsn", &house(22))?;
-    game.until(|world| {
-        [one, outer]
-            .iter()
-            .all(|it| world.get::<House>(*it).is_some_and(|it| it.rooms == 22))
-    })?;
-    eprintln!("TRIAL both scenes after {:?}", begun.elapsed());
-
-    // The same model with its shape changed by a file that stands in it as text.
-    let begun = Instant::now();
-    let changed = include_str!("rock.gltf").replace("\"mode\": 4", "\"mode\": 0");
-    eprintln!(
-        "TRIAL model text differs: {}",
-        changed != include_str!("rock.gltf")
-    );
-    write("rock.gltf", &format!("{changed} "))?;
-    let events = game.until(|world| {
-        let mut read =
-            world.resource_mut::<bevy::ecs::message::Messages<bevy::asset::AssetEvent<Mesh>>>();
-        let id = shape.id();
-        read.drain().any(|event| event.is_modified(id))
-    });
-    eprintln!(
-        "TRIAL model again: {events:?} after {:?}, {before:?}",
-        begun.elapsed()
-    );
-    Ok(())
+fn has_rooms(world: &World, thing: Entity, rooms: u32) -> bool {
+    world
+        .get::<House>(thing)
+        .is_some_and(|house| house.rooms == rooms)
 }
 
 #[test]
-fn trial_time_of_a_look() -> Answer {
-    for count in [200_usize, 5_000, 50_000] {
-        let folder = tempfile::tempdir()?;
-        for at in 0..count {
-            let inside = folder.path().join(format!("{}", at / 50));
-            fs::create_dir_all(&inside)?;
-            fs::write(inside.join(format!("{at}.bsn")), "#A")?;
-        }
-        let times: Vec<_> = (0..5)
-            .map(|_| crate::follow::time_of_a_look(folder.path()))
-            .collect();
-        eprintln!("TRIAL {count}: {times:?}");
+fn a_changed_scene_shows_without_news_of_the_system() -> Answer {
+    let folder = tempfile::tempdir()?;
+    let write = |name: &str, text: &str| fs::write(folder.path().join(name), text);
+    write("one.bsn", &house(1))?;
+    write("outer.bsn", ":\"one.bsn\" #Outer")?;
+    write("waits.bsn", ":\"late.bsn\" #Waits")?;
+    let mut game = game(folder.path(), follow::start);
+    let (one, outer) = (game.spawn("one.bsn")?, game.spawn("outer.bsn")?);
+    let waits = game.spawn("waits.bsn")?;
+    write("one.bsn", &house(22))?;
+    game.until(|world| has_rooms(world, one, 22) && has_rooms(world, outer, 22))?;
+    write("late.bsn", &house(3))?;
+    game.until(|world| has_rooms(world, waits, 3))?;
+    // The reader refuses this one, as one that another program did not finish.
+    write("one.bsn", "#Top wrensmith_loader::tests::House { rooms: ")?;
+    write("late.bsn", &house(444))?;
+    game.until(|world| has_rooms(world, waits, 444))?;
+    (0..20).for_each(|_| game.app.update());
+    // A scene that it is in goes on without it, as at a start.
+    assert!(has_rooms(game.app.world(), one, 22));
+    write("one.bsn", &house(5))?;
+    game.until(|world| has_rooms(world, one, 5) && has_rooms(world, outer, 5))?;
+    Ok(())
+}
+
+/// The game holds only a part of the model, and Bevy forgets then that the file is in use.
+#[test]
+fn a_changed_model_is_loaded_again() -> Answer {
+    let folder = tempfile::tempdir()?;
+    let file = folder.path().join("rock.gltf");
+    fs::write(&file, ROCK)?;
+    let mut game = game(folder.path(), |app| {
+        reads_models(app);
+        follow::start(app);
+    });
+    let server = game.app.world().resource::<AssetServer>().clone();
+    let shape: Handle<Mesh> = server.load("rock.gltf#Mesh0/Primitive0");
+    game.until(|world| world.resource::<Assets<Mesh>>().contains(&shape))?;
+    fs::write(&file, format!("{ROCK}\n"))?;
+    game.until(|world| {
+        let mut told = world.resource_mut::<Messages<AssetEvent<Mesh>>>();
+        told.drain().any(|event| event.is_modified(&shape))
+    })?;
+    Ok(())
+}
+
+/// A game that is finished does no work for this.
+#[test]
+fn without_the_variable_nothing_is_noted() -> Answer {
+    let folder = tempfile::tempdir()?;
+    fs::write(folder.path().join("one.bsn"), house(1))?;
+    for follows in [false, true] {
+        let start = if follows {
+            follow::start
+        } else {
+            |_: &mut App| {}
+        };
+        let mut game = game(folder.path(), start);
+        let _: Entity = game.spawn("one.bsn")?;
+        let world = game.app.world_mut();
+        assert_eq!(follow::follows(world), follows);
+        let noted = world.query::<&FileThing>().iter(world).count();
+        assert_eq!(noted, usize::from(follows));
     }
     Ok(())
 }

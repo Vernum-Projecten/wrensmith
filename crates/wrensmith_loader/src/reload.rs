@@ -29,7 +29,7 @@ use tracing::info;
 
 use crate::build::{FileThing, FromFile, insert, mark, point, spawn};
 use crate::flat::{Flat, FlatComponent, FlatThing, FlatValue};
-use crate::place::{forget_old_places, forget_written_place};
+use crate::place::{forget_old_places, forget_written_place, note_what_stands_nowhere};
 use crate::relation::{Relation, know_relationships};
 use crate::required::{Again, Given, follow_what_is_brought, keep_what_the_game_did, of_code};
 
@@ -111,7 +111,7 @@ impl Old {
         know_relationships(world, &registry);
         let same = pairs(&self.flat, new);
         // What stands nowhere is noted, for when the things around it get a place.
-        forget_old_places(world, self.entities.iter().copied().flatten());
+        note_what_stands_nowhere(world, self.entities.iter().copied().flatten(), false);
         let stays: HashSet<usize> = same.iter().flatten().copied().collect();
         for (at, entity) in self.entities.iter().enumerate() {
             if let Some(entity) = *entity
