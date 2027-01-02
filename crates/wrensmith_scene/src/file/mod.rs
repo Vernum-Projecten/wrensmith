@@ -17,7 +17,7 @@ use wrensmith_project::{Access, ProjectPath, SaveError, Saving, save_in_project}
 
 use crate::document::Document;
 use crate::history::{OpenScene, StepId};
-pub use recovery::{Belongs, RecoverError, Recovered, Recovery, SceneName};
+pub use recovery::{Belongs, InProject, RecoverError, Recovered, Recovery, SceneName};
 
 /// What tells one content of a file from another.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

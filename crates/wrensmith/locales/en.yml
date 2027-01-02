@@ -978,6 +978,18 @@ trust:
     # A build or a game works with the name of the folder, and Wrensmith looks every two seconds.
     folder_ran: "Wrensmith stopped everything as soon as it saw this. A build or a game that ran can have used the new folder until then."
     look_at_folder: "Look at the new folder…"
+    # Above the scenes of the old folder that are not saved.
+    your_work: "Your work is still here"
+    work_kept: "Wrensmith keeps this work too, for when you open your own project again. To be sure of it, save a copy."
+    work_not_kept: "Wrensmith could not keep this work for later. Save a copy, or it is lost when this closes."
+    work_not_known: "It is not known whether Wrensmith can keep this work for later. Save a copy of it."
+    # The disk does not tell one folder from another for good.
+    work_stays_here: "Save a copy of this work, because Wrensmith may not find it again after the project moved."
+    save_first: "Save a copy of your work first, or close without saving."
+    moved_title: "This project is open at its new place"
+    moved: "Some of its work could not go along. It is only here."
+    moved_whole: "Nothing of its work is lost when you close this window."
+    nothing_known: "It is not known whether there is work here that is not saved. The disk may be slow, so wait a moment before you close this."
     programs_changed: "The programs that this project can start have changed since you trusted it. Look at them, and decide again."
     git_changed: "What Git starts in this project has changed since you agreed. Look at it, and decide again."
     no_answers: "The file with your answers cannot be read, so nothing of the project runs. Look again to give a new answer."

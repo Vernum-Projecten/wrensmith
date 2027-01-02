@@ -18,6 +18,7 @@ use crate::project::UnsavedScene;
 pub struct SceneCopy {
     pub(crate) of: UnsavedScene,
     pub(crate) text: String,
+    pub(crate) goes_along: bool,
 }
 
 impl SceneCopy {
@@ -26,6 +27,13 @@ impl SceneCopy {
     #[must_use]
     pub const fn of(&self) -> &UnsavedScene {
         &self.of
+    }
+
+    /// Whether the edits that the desk kept come back also after the folder of the project moved. Some disks say too
+    /// little for that.
+    #[must_use]
+    pub const fn goes_along(&self) -> bool {
+        self.goes_along
     }
 
     /// Writes the copy, also over a file that is there. It waits for the disk, so never call it on the interface thread.

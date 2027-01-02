@@ -9,6 +9,7 @@
 
 mod buttons;
 mod copy;
+mod left;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -48,6 +49,8 @@ use crate::projects;
 use crate::theme::{TextSizes, scaled};
 use buttons::Buttons;
 use copy::Copy;
+
+pub(crate) use left::Left;
 
 /// How long the work may take to go.
 const GOES: Duration = Duration::from_secs(5);
@@ -142,6 +145,9 @@ pub(crate) fn ask(
     cx: &mut App,
     then: impl FnOnce(&mut Window, &mut App) + 'static,
 ) {
+    if is_held(&[(project.clone(), window.window_handle())], cx) {
+        return;
+    }
     open(vec![project.clone()], closes, window, cx, Box::new(then));
 }
 
@@ -156,8 +162,26 @@ pub(crate) fn restart(cx: &mut App) {
     cx.defer(|cx| end(Closes::Restart, process::restart, cx));
 }
 
+/// Whether work of a folder that is gone has to be saved elsewhere first. Then its question comes to the front.
+fn is_held(projects: &[(Entity<Project>, AnyWindowHandle)], cx: &mut App) -> bool {
+    for (project, window) in projects {
+        let left = project.read(cx).left_work();
+        if let Some(left) = left.filter(|left| left.read(cx).can_be_lost()) {
+            left.update(cx, Left::holds);
+            let window = *window;
+            // The window can be the one that asks.
+            cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.activate_window())));
+            return true;
+        }
+    }
+    false
+}
+
 fn end(closes: Closes, go: fn(&mut App), cx: &mut App) {
     let mut open_ones = projects::the(cx).read(cx).all_open();
+    if is_held(&open_ones, cx) {
+        return;
+    }
     open_ones.retain(|(project, _)| {
         can_have_work(project, &closes, cx) || project.read(cx).is_playing()
     });
@@ -725,7 +749,8 @@ impl Question {
         is_over(cx);
     }
 
-    /// Whether the app ends, and a project has work or a game that this question does not know of.
+    /// Whether the app ends, and a project has work or a game that this question does not know of. Work of a folder that
+    /// is gone is in no open scene.
     fn misses_a_project(&self, cx: &mut App) -> bool {
         if self.closes.ends().is_none() {
             return false;
@@ -735,7 +760,9 @@ impl Question {
             let is_asked = self.asked.iter().any(|asked| asked.project == project)
                 || self.no_desk.contains(&project);
             let has_work = !is_asked && can_have_work(&project, &self.closes, cx);
-            has_work || (!self.games.contains(&project) && project.read(cx).is_playing())
+            let left = project.read(cx).left_work();
+            let is_left = left.is_some_and(|left| left.read(cx).can_be_lost());
+            has_work || is_left || (!self.games.contains(&project) && project.read(cx).is_playing())
         })
     }
 
@@ -761,9 +788,7 @@ impl Question {
     }
 
     fn row(&self, place: usize, row: &Row, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let path = row.seen.scene().as_str();
-        let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
-        let folder = Foreign::<String>::from(folder).to_string();
+        let folder = folder_of(row.seen.scene());
         let project = self.asked.get(row.of).filter(|_| self.asked.len() > 1);
         let more = match project {
             Some(asked) => {
@@ -775,56 +800,103 @@ impl Question {
         let scenes = self.asked.get(row.of).map(|asked| asked.scenes.read(cx));
         let state = scenes.and_then(|scenes| scenes.get(row.seen.scene()));
         let is_gone = matches!(state, Some(Opened::IsOpen(state)) if state.file == SceneFile::Gone);
-        let says_gone = is_gone && row.copy.is_none();
-        let theme = cx.theme();
-        let sign = match &row.how {
-            How::Waits if row.copy.is_some() => mark(IconName::CircleCheck)
-                .text_color(theme.success)
-                .into_any_element(),
-            How::Waits if says_gone => mark(IconName::TriangleAlert)
-                .text_color(theme.warning)
-                .into_any_element(),
-            How::Waits => mark(IconName::Mountain)
-                .text_color(theme.muted_foreground)
-                .into_any_element(),
-            How::IsSaving => div()
-                .flex_shrink_0()
-                .child(Spinner::new().small())
-                .into_any_element(),
-            How::Failed(_) => mark(IconName::CircleX)
-                .text_color(theme.danger)
-                .into_any_element(),
-        };
         let says = match &row.how {
             How::Waits => row.copy.as_ref().map(Copy::words),
             How::IsSaving => Some(SharedString::from(Text::new("unsaved.is_saving"))),
             How::Failed(why) => Some(why.clone()),
         };
-        h_flex()
-            .id(("unsaved", place))
-            .test_support()
-            .flex_row_dir(cx)
-            .w_full()
-            .items_start()
-            .gap_3()
-            .p_3()
-            .when(place > 0, |this| {
-                this.border_t_1().border_color(theme.border)
-            })
-            .child(sign)
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(text("name", name(row.seen.scene())).font_semibold())
-                    .child(muted("folder", more, cx).text_small())
-                    .children(
-                        says_gone.then(|| text("gone", Text::new("unsaved.gone")).text_small()),
-                    )
-                    .children(says.map(|says| text("says", says).text_small()))
-                    .children(self.copy_button(place, row, cx)),
-            )
+        let about = About {
+            scene: row.seen.scene(),
+            folder: more,
+            how: &row.how,
+            has_copy: row.copy.is_some(),
+            is_gone,
+            says,
+        };
+        draw(place, about, self.copy_button(place, row, cx), cx)
     }
+}
+
+/// What a row says about a scene.
+struct About<'a> {
+    scene: &'a PathInProject,
+    folder: SharedString,
+    how: &'a How,
+    /// Its work is in another place too.
+    has_copy: bool,
+    /// Only the app still has it.
+    is_gone: bool,
+    says: Option<SharedString>,
+}
+
+/// Draws the row of one scene with unsaved work.
+fn draw<B: IntoElement>(
+    place: usize,
+    about: About<'_>,
+    button: Option<B>,
+    cx: &App,
+) -> impl IntoElement + use<B> {
+    let says_gone = about.is_gone && !about.has_copy;
+    let theme = cx.theme();
+    let sign = match about.how {
+        How::Waits if about.has_copy => mark(IconName::CircleCheck)
+            .text_color(theme.success)
+            .into_any_element(),
+        How::Waits if says_gone => mark(IconName::TriangleAlert)
+            .text_color(theme.warning)
+            .into_any_element(),
+        How::Waits => mark(IconName::Mountain)
+            .text_color(theme.muted_foreground)
+            .into_any_element(),
+        How::IsSaving => div()
+            .flex_shrink_0()
+            .child(Spinner::new().small())
+            .into_any_element(),
+        How::Failed(_) => mark(IconName::CircleX)
+            .text_color(theme.danger)
+            .into_any_element(),
+    };
+    h_flex()
+        .id(("unsaved", place))
+        .test_support()
+        .flex_row_dir(cx)
+        .w_full()
+        .items_start()
+        .gap_3()
+        .p_3()
+        .when(place > 0, |this| {
+            this.border_t_1().border_color(theme.border)
+        })
+        .child(sign)
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(text("name", name(about.scene)).font_semibold())
+                .child(muted("folder", about.folder, cx).text_small())
+                .children(says_gone.then(|| text("gone", Text::new("unsaved.gone")).text_small()))
+                .children(about.says.map(|says| text("says", says).text_small()))
+                .children(button),
+        )
+}
+
+/// Draws the rows in a frame, which scrolls when there are many.
+fn list(rows: impl IntoIterator<Item = impl IntoElement>, cx: &App) -> impl IntoElement {
+    v_flex()
+        .id("unsaved-list")
+        .w_full()
+        .max_h(scaled(260., cx))
+        .overflow_y_scrollbar()
+        .border_1()
+        .border_color(cx.theme().border)
+        .rounded(cx.theme().radius)
+        .children(rows)
+}
+
+/// Returns the folder of a scene inside its project, for a person.
+fn folder_of(scene: &PathInProject) -> String {
+    let folder = scene.as_str().rsplit_once('/');
+    Foreign::<String>::from(folder.map_or("", |(folder, _)| folder)).to_string()
 }
 
 fn reason(why: &NotSaved) -> SharedString {
@@ -840,15 +912,6 @@ impl Render for Question {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let rows = self.rows.iter().enumerate();
         let rows: Vec<_> = rows.map(|(place, one)| self.row(place, one, cx)).collect();
-        let list = v_flex()
-            .id("unsaved-list")
-            .w_full()
-            .max_h(scaled(260., cx))
-            .overflow_y_scrollbar()
-            .border_1()
-            .border_color(cx.theme().border)
-            .rounded(cx.theme().radius)
-            .children(rows);
         let playing = self.playing(cx);
         let about_games = if self.only_game {
             self.about_games(&playing, cx)
@@ -889,7 +952,7 @@ impl Render for Question {
                     .child(mark(IconName::TriangleAlert).text_color(cx.theme().warning))
                     .child(text("words", words.clone()).flex_1().min_w_0())
             }))
-            .children((!self.rows.is_empty()).then_some(list))
+            .children((!rows.is_empty()).then(|| list(rows, cx)))
             .children(about_games.map(|words: SharedString| text("game", words)))
     }
 }

@@ -63,7 +63,7 @@ fn click_field(field: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
 }
 
 /// Puts another text in a field, and does not leave it.
-fn type_in(field: &str, text: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub(super) fn type_in(field: &str, text: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     click_field(field, window, cx);
     press(window, keys("cmd-a", "ctrl-a"), cx);
     cx.update_window(window, |_, window, cx| window.input(text, cx))

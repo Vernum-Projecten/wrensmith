@@ -53,7 +53,7 @@ use wrensmith_project::scenes::HiddenOrLocked;
 use wrensmith_project::trust::TrustedProject;
 
 use crate::preferences::Preferences;
-use crate::scenes::open::{OpenScenes, Opened};
+use crate::scenes::open::{LeftWork, OpenScenes, Opened};
 use apart::{OfScene, Unsaved};
 use blame::{Ends, Refusals};
 use closed::{Closed, Known};
@@ -265,13 +265,13 @@ impl Engine {
         Some(self.game.as_ref()?.project.time_to_look())
     }
 
-    /// Ends the engine, because the person does not trust the project any more.
-    pub(crate) fn forbid(&mut self, cx: &mut Context<Self>) {
+    /// Ends the engine, because the person does not trust the project any more. Returns the unsaved work of its scenes.
+    pub(crate) fn forbid(&mut self, cx: &mut Context<Self>) -> Option<LeftWork> {
         self.game = None;
         self.misses = Misses::default();
         self.stop(cx);
         self.looking = None;
-        self.scenes.update(cx, OpenScenes::let_go);
+        let left = self.scenes.update(cx, OpenScenes::let_go);
         self.not_taken.clear();
         self.left_closed.clear();
         self.knows_left_closed = false;
@@ -283,6 +283,7 @@ impl Engine {
         self.selected.clear();
         self.lost.clear();
         cx.notify();
+        left
     }
 
     /// Draws this scene from now on, and starts the engine when it does not run.

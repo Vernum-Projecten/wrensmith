@@ -759,6 +759,19 @@ before a scene opens or a build starts, and every two seconds while a build or a
 agrees to nothing. "Look at the new folder" leads to the question about trust, and Escape leaves the
 window with nothing running. Its page then says why.
 
+When another folder is in the place, the question also names each scene of the old one that is not saved, with "Save a
+copy elsewhere…" below it. The focus starts there. A text that you still typed in a field is in the copy. What you do not
+save stays in the recovery data, and comes back when you open your own folder. It also does after the folder moved, on a disk that tells one folder from
+another for good. Where it does not, as on many USB sticks, the question asks for a copy instead. When that
+data could not be written, or nobody knows whether it was, no key and no other way out closes the question. Then only a
+copy or "Close without saving" does. While a copy is on its way to a disk that gives no answer, you can choose another
+place. Nothing of this reads or changes the new folder, unless you choose a
+place in it yourself.
+
+A folder that moved while it was open is the same project at its new place. When you open it there, the old window closes
+with its work kept, and the new one has that work. Only work that could not be kept holds the old window open, with the
+same rows.
+
 A folder that is away, for example because its disk is not connected, asks nothing. The bar at the bottom
 says it, a build and a game end, and nothing starts. When the folder is back, the app builds again and
 shows the scene. A game does not start again by itself.

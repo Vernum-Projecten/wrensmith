@@ -11,7 +11,7 @@ use wrensmith_link::Trouble;
 use wrensmith_link::message::{PathInProject, ReasonCode};
 use wrensmith_project::{ProjectPath, ProjectRoot, SaveError, trust};
 use wrensmith_scene::OpenScene;
-use wrensmith_scene::file::{self, Belongs, RecoverError, Recovery, SceneName};
+use wrensmith_scene::file::{self, Belongs, InProject, RecoverError, Recovery, SceneName};
 
 use super::worker::Job;
 use crate::open::{Opened, Scenes};
@@ -64,8 +64,11 @@ struct Kept {
 
 /// Returns what the unsaved edits of a scene are kept under. It asks the disk for the identity of the folder.
 pub(crate) fn name_of(place: &ProjectPath, project: &ProjectRoot) -> SceneName {
-    let project = trust::identity(project);
-    SceneName::new(place.absolute().display().to_string(), project)
+    let own = trust::identity(project).and_then(|project| {
+        let path = PathInProject::new(place).ok()?.as_str().to_owned();
+        Some(InProject { project, path })
+    });
+    SceneName::new(place.absolute().display().to_string(), own)
 }
 
 impl Keeper {

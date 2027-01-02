@@ -1,0 +1,303 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The unsaved work of a project whose place another folder has now. It stands in the question about that folder, and can
+//! be saved anywhere else. Nothing here reads or writes the new folder by itself.
+
+use std::path::PathBuf;
+
+use async_channel::Sender;
+use gpui_kit::component::StyledExt;
+use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::v_flex;
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    Context, FocusHandle, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window,
+};
+use wrensmith_desk::SceneCopy;
+use wrensmith_link::message::PathInProject;
+
+use super::copy::{self, Copy, choose};
+use super::{About, How, draw, folder_of, list};
+use crate::language::Text;
+use crate::pieces::{WithTip, at_start, button, text};
+use crate::scenes::open::LeftWork;
+
+/// One scene that no file has as it is.
+struct Row {
+    work: SceneCopy,
+    how: How,
+    copy: Option<Copy>,
+    /// Each place that a copy went to. On a disk that gives no answer it can still come there much later.
+    places: Vec<PathBuf>,
+    save: FocusHandle,
+}
+
+/// The scenes with unsaved work, each with a button that saves it elsewhere.
+pub(crate) struct Left {
+    /// The place where the project was.
+    root: PathBuf,
+    rows: Vec<Row>,
+    work: LeftWork,
+    /// The scenes that do not come back by themselves. Nothing as long as nobody knows it, also after a mistake.
+    not_kept: Option<Vec<PathInProject>>,
+    /// Gets the focus when there is nothing more to save.
+    goes_on: FocusHandle,
+    /// The row for which the person chooses a place, in a dialog of the system.
+    chooses: Option<usize>,
+    chosen: Option<Task<()>>,
+    /// The copies on their way.
+    writes: Vec<Task<()>>,
+    /// The person tried to leave, and some work would be gone.
+    was_held: bool,
+    _comes: Task<()>,
+}
+
+impl Left {
+    /// Gets the work from the scenes that close. The channel closes when it is known what becomes of it.
+    pub(crate) fn new(
+        work: LeftWork,
+        root: PathBuf,
+        goes_on: FocusHandle,
+        until_then: Sender<()>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let left = work.clone();
+        let comes = cx.spawn(async move |this, cx| {
+            let copies = left.copies().await;
+            // Fails when the question is gone.
+            drop(this.update(cx, |this, cx| {
+                this.rows = copies
+                    .into_iter()
+                    .map(|work| Row {
+                        work,
+                        how: How::Waits,
+                        copy: None,
+                        places: Vec::new(),
+                        save: cx.focus_handle(),
+                    })
+                    .collect();
+                cx.notify();
+            }));
+            let not_kept = left.not_kept().await;
+            drop(this.update(cx, |this, cx| {
+                this.not_kept = not_kept;
+                cx.notify();
+            }));
+            drop(until_then);
+        });
+        Self {
+            root,
+            rows: Vec::new(),
+            work,
+            not_kept: None,
+            goes_on,
+            chooses: None,
+            chosen: None,
+            writes: Vec::new(),
+            was_held: false,
+            _comes: comes,
+        }
+    }
+
+    /// Whether a scene is in no file yet.
+    pub(crate) fn has_work(&self) -> bool {
+        self.rows.iter().any(|row| row.copy.is_none())
+    }
+
+    /// Says what the person has to finish first. A disk that gives no answer to a copy holds nobody here.
+    pub(crate) fn busy(&self) -> Option<Text> {
+        self.chooses.map(|_| Text::new("unsaved.chooses"))
+    }
+
+    /// Whether it is known what becomes of the work.
+    pub(crate) const fn is_known(&self) -> bool {
+        self.not_kept.is_some()
+    }
+
+    /// Whether a scene would be gone for good, or nobody can say that it would not.
+    pub(crate) fn can_be_lost(&self) -> bool {
+        let is_lost = |row: &Row| match &self.not_kept {
+            None => true,
+            Some(not_kept) => not_kept.contains(row.work.of().scene()),
+        };
+        self.rows
+            .iter()
+            .any(|row| row.copy.is_none() && is_lost(row))
+            // Nobody knows yet whether there is work.
+            || (self.rows.is_empty() && self.not_kept.is_none())
+    }
+
+    /// Says that the question stays, because some work would be gone.
+    pub(crate) fn holds(&mut self, cx: &mut Context<Self>) {
+        self.was_held = true;
+        cx.notify();
+    }
+
+    /// Gives up what has no copy, because the person said so.
+    pub(crate) fn give_up(&mut self, cx: &mut Context<Self>) {
+        for row in self.rows.drain(..) {
+            self.work.is_settled(row.work.of().scene().clone());
+        }
+        self.not_kept = Some(Vec::new());
+        cx.notify();
+    }
+
+    /// Returns what the person most likely needs next: the first scene without a copy, or the way on.
+    pub(crate) fn next(&self) -> &FocusHandle {
+        let row = self.rows.iter().find(|row| row.copy.is_none());
+        row.map_or(&self.goes_on, |row| &row.save)
+    }
+
+    fn save(&mut self, place: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(row) = self.rows.get(place) else {
+            return;
+        };
+        let work = row.work.clone();
+        let others = self.places_of_others(place);
+        let chosen = choose(work.of().scene(), self.root.clone(), &others, cx);
+        self.chooses = Some(place);
+        self.chosen = Some(cx.spawn_in(window, async move |this, cx| {
+            let chosen = chosen.await;
+            // Fails when the question is gone.
+            drop(this.update_in(cx, |this, window, cx| {
+                this.chooses = None;
+                match chosen {
+                    Ok(Some(file)) => this.write(place, file, window, cx),
+                    Ok(None) => cx.notify(),
+                    Err(why) => this.stands(place, How::Failed(why), cx),
+                }
+            }));
+        }));
+        cx.notify();
+    }
+
+    /// Writes a copy. Meanwhile the person can choose another place, because this disk may never answer.
+    fn write(&mut self, place: usize, file: PathBuf, window: &Window, cx: &mut Context<Self>) {
+        let others = self.places_of_others(place);
+        let Some(row) = self.rows.get_mut(place) else {
+            return;
+        };
+        row.places.push(file.clone());
+        let work = row.work.clone();
+        self.stands(place, How::IsSaving, cx);
+        self.writes.push(cx.spawn_in(window, async move |this, cx| {
+            let saved = copy::save(work, file.clone(), None, others, cx).await;
+            drop(this.update_in(cx, |this, window, cx| {
+                let Some(row) = this.rows.get_mut(place) else {
+                    return;
+                };
+                match saved {
+                    Ok(copy) => {
+                        row.copy = Some(copy);
+                        this.work.is_settled(row.work.of().scene().clone());
+                        this.stands(place, How::Waits, cx);
+                        this.next().focus(window, cx);
+                    }
+                    // Another place has it already.
+                    Err(_) if row.copy.is_some() => {}
+                    Err(why) => {
+                        row.places.retain(|place| *place != file);
+                        this.stands(place, How::Failed(why), cx);
+                    }
+                }
+            }));
+        }));
+    }
+
+    /// Returns where the work of the other scenes is, or may still come.
+    fn places_of_others(&self, place: usize) -> Vec<PathBuf> {
+        let rows = self.rows.iter().enumerate();
+        let others = rows.filter(|(other, _)| *other != place);
+        others.flat_map(|(_, row)| row.places.clone()).collect()
+    }
+
+    /// Says why the button of this row is off. A second click on the one in use brings the dialog of the system to the
+    /// front, which can be behind this window.
+    fn waits_for(&self, place: usize) -> Option<Text> {
+        let other = self.chooses.filter(|own| *own != place);
+        other.map(|_| Text::new("unsaved.chooses"))
+    }
+
+    fn stands(&mut self, place: usize, how: How, cx: &mut Context<Self>) {
+        if let Some(row) = self.rows.get_mut(place) {
+            row.how = how;
+        }
+        cx.notify();
+    }
+
+    fn row(&self, place: usize, row: &Row, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let scene = row.work.of().scene();
+        let says = match (&row.how, &row.copy) {
+            (How::Waits, Some(copy)) => copy.words(),
+            (How::Waits, None) => Text::new("scenes.not_saved").into(),
+            (How::IsSaving, _) => Text::new("unsaved.is_saving").into(),
+            (How::Failed(why), _) => why.clone(),
+        };
+        let about = About {
+            scene,
+            folder: folder_of(scene).into(),
+            how: &row.how,
+            has_copy: row.copy.is_some(),
+            is_gone: false,
+            says: Some(says),
+        };
+        let save = row.copy.is_none().then(|| {
+            let save = button("save-copy", Text::new("unsaved.copy.save"))
+                .track_focus(&row.save)
+                .off_because(self.waits_for(place))
+                .on_click(cx.listener(move |this, _, window, cx| this.save(place, window, cx)));
+            at_start(save, cx).mt_1()
+        });
+        draw(place, about, save, cx)
+    }
+
+    /// Says what becomes of the scenes without a copy.
+    fn later(&self) -> Option<Text> {
+        let mut open = self.rows.iter().filter(|row| row.copy.is_none());
+        Some(if self.not_kept.is_none() && self.has_work() {
+            Text::new("trust.ended.work_not_known")
+        } else if self.has_work() && self.can_be_lost() {
+            Text::new("trust.ended.work_not_kept")
+        } else if open.next().is_some_and(|row| row.work.goes_along()) {
+            Text::new("trust.ended.work_kept")
+        } else if self.has_work() {
+            Text::new("trust.ended.work_stays_here")
+        } else {
+            return None;
+        })
+    }
+}
+
+impl Render for Left {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.rows.is_empty() {
+            let unknown = (!self.is_known()).then(|| Text::new("trust.ended.nothing_known"));
+            let unknown = unknown.map(|words| text("later", words));
+            return v_flex().children(unknown).into_any_element();
+        }
+        let rows = self.rows.iter().enumerate();
+        let rows: Vec<_> = rows.map(|(place, row)| self.row(place, row, cx)).collect();
+        let is_safe = !self.has_work();
+        let news = if is_safe {
+            Some(Text::new("unsaved.safe"))
+        } else {
+            let is_held = self.was_held && self.can_be_lost();
+            is_held.then(|| Text::new("trust.ended.save_first"))
+        };
+        let has_news = news.is_some();
+        v_flex()
+            .w_full()
+            .gap_3()
+            .child(text("your-work", Text::new("trust.ended.your_work")).font_semibold())
+            // It is there without words too, so that a screen reader hears them when they come.
+            .child(
+                LiveRegion::new("news", news.map_or_default(SharedString::from))
+                    .assertive()
+                    .when(!has_news, Styled::absolute),
+            )
+            .children(self.later().map(|words| text("later", words)))
+            .child(list(rows, cx))
+            .into_any_element()
+    }
+}

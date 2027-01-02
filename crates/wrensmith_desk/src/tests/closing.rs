@@ -280,7 +280,12 @@ fn closing_names_the_edits_that_are_not_written() -> Outcome {
         };
         app.ask(LoadScene { scene: scene() })?;
         add(&app)?;
-        let missing = app.desk.close().wait()?;
+        let edited = app.text();
+        let closing = app.desk.close();
+        let copies = closing.copies.recv_blocking()?;
+        let texts: Vec<_> = copies.iter().map(|copy| copy.text.as_str()).collect();
+        assert_eq!(texts, [edited], "the last way out");
+        let missing = closing.wait()?;
         assert_eq!(missing.len(), 1);
         assert_eq!(missing[0].scene, scene());
         let reason = &missing[0].reason;

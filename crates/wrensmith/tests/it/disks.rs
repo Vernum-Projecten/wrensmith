@@ -10,8 +10,12 @@ use wrensmith_test_disks::{Disk, Kind};
 
 use crate::another_folder::copy;
 #[cfg(unix)]
+use crate::another_folder::rename;
+#[cfg(unix)]
 use crate::desk::write;
 use crate::person::*;
+#[cfg(unix)]
+use crate::scenes::kept::keep_work;
 use crate::scenes::{activate, choose, draws, open_and_trust, prepare, starts};
 
 const AWAY: &str = "The folder of this project is not there now";
@@ -88,4 +92,31 @@ fn a_disk_that_only_the_engine_missed_brings_the_question(cx: &mut TestAppContex
         cx,
     );
     wait_id("look-at-folder", cx);
+}
+
+/// The disk does not tell one folder from another for good, so the work goes by its path and not along with the project.
+#[cfg(unix)]
+#[gpui_kit::test]
+#[ignore = "it makes a disk"]
+fn work_on_a_disk_that_says_little_has_to_be_saved_elsewhere(cx: &mut TestAppContext) {
+    let (desk, usual) = prepare(&["herd.bsn"]);
+    let stick = Disk::make(Kind::ExFat, 40, &desk.path("one.dmg"), &desk.path("disk")).unwrap();
+    let folder = stick.at.join("herd");
+    copy(&usual, &folder);
+    keep_work(&desk, &folder, "herd.bsn", None);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_work("The game is built", cx);
+    let row = "herd.bsn, Not saved yet. Perhaps from another project";
+    wait_words(row, cx);
+    choose(row, window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    rename(&folder, &folder.with_file_name("moved"));
+    copy(&usual, &folder);
+    activate(window, cx);
+    wait_id("look-at-folder", cx);
+    wait_words(
+        "Wrensmith may not find it again after the project moved",
+        cx,
+    );
 }

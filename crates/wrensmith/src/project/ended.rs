@@ -8,31 +8,55 @@
 //! question about trust, and closing it leaves the window as it is.
 
 use std::cell::Cell;
+use std::time::Duration;
 
+use async_channel::Receiver;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::{ActiveTheme, WindowExt, v_flex};
-use gpui_kit::{App, Entity, ParentElement, SharedString, Styled, Window};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    App, AppContext, AsyncApp, Entity, FocusHandle, FutureExt as _, ParentElement, SharedString,
+    Styled, Window,
+};
 use wrensmith_project::trust::TrustEnded;
 
 use super::{Project, close, words};
 use crate::language::Text;
 use crate::layouts::give_back;
-use crate::pieces::{button, text};
+use crate::pieces::{WithTip, button, text};
 use crate::projects;
+use crate::scenes::open::LeftWork;
+use crate::scenes::unsaved::Left;
 use crate::theme::scaled;
+
+/// Why everything of the project stopped.
+#[derive(Clone, Copy)]
+pub(super) enum Why {
+    /// `ran` says that a build or a game can have worked in the folder that is there now.
+    Ended { why: TrustEnded, ran: bool },
+    /// The person opened the same folder at its new place, and some work could not go along.
+    Moved,
+}
 
 /// What the question says.
 struct Says {
     title: Text,
     what: Vec<Text>,
-    look: Text,
+    /// Nothing when there is no folder to look at.
+    look: Option<Text>,
 }
 
 impl Says {
-    /// `ran` says that a build or a game can have worked in the folder that is there now.
-    fn of(why: TrustEnded, ran: bool) -> Self {
+    fn of(why: Why, left: Option<&Left>) -> Self {
+        let Why::Ended { why, ran } = why else {
+            return Self {
+                title: Text::new("trust.ended.moved_title"),
+                what: moved(left).into_iter().collect(),
+                look: None,
+            };
+        };
         if why == TrustEnded::AnotherFolder {
             return Self {
                 title: Text::new("trust.ended.folder_title"),
@@ -44,50 +68,131 @@ impl Says {
                         Text::new("trust.ended.folder_unused")
                     },
                 ],
-                look: Text::new("trust.ended.look_at_folder"),
+                look: Some(Text::new("trust.ended.look_at_folder")),
             };
         }
         Self {
             title: Text::new("trust.ended.title"),
             what: vec![words::trust_ended(why), Text::new("trust.ended.stopped")],
-            look: Text::new("build.ask_about_trust"),
+            look: Some(Text::new("build.ask_about_trust")),
         }
     }
 }
 
-/// Says that everything has stopped, and asks what to do.
+/// Says what became of the work of a project that moved. When nobody knows it, the list of the work says so.
+fn moved(left: Option<&Left>) -> Option<Text> {
+    match left {
+        Some(left) if !left.is_known() => None,
+        Some(left) if left.can_be_lost() => Some(Text::new("trust.ended.moved")),
+        _ => Some(Text::new("trust.ended.moved_whole")),
+    }
+}
+
+/// How long the question waits for the unsaved work. Later it still comes into the question.
+const COMES: Duration = Duration::from_secs(2);
+
+/// Says that everything has stopped, and asks what to do. `left` is the unsaved work of the folder that was here.
 pub(super) fn ask(
     project: &Entity<Project>,
-    why: TrustEnded,
-    ran: bool,
+    why: Why,
+    left: Option<LeftWork>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let focus = cx.focus_handle();
+    let Some(left) = left else {
+        show(project, why, None, focus, window, cx);
+        return;
+    };
+    let (left, is_known) = follow(project, left, focus.clone(), cx);
+    let project = project.clone();
+    window
+        .spawn(cx, async move |cx| {
+            until_known(is_known, cx).await;
+            // Fails when the window closed in the meantime.
+            drop(cx.update(|window, cx| {
+                show(&project, why, Some(left), focus, window, cx);
+            }));
+        })
+        .detach();
+}
+
+/// Follows the unsaved work of a project that stops. From now on the app does not end while that could be lost.
+pub(super) fn follow(
+    project: &Entity<Project>,
+    work: LeftWork,
+    goes_on: FocusHandle,
+    cx: &mut App,
+) -> (Entity<Left>, Receiver<()>) {
+    let root = project.read(cx).root().folder().to_owned();
+    let (until_then, is_known) = async_channel::bounded(1);
+    let left = cx.new(|cx| Left::new(work, root, goes_on, until_then, cx));
+    project.update(cx, |project, _| project.left = left.downgrade());
+    (left, is_known)
+}
+
+/// Waits until it is known what becomes of the work, and no longer than a person waits for a question.
+pub(super) async fn until_known(is_known: Receiver<()>, cx: &AsyncApp) {
+    let clock = cx.background_executor().clone();
+    // The end of the channel is the sign.
+    drop(is_known.recv().with_timeout(COMES, &clock).await);
+}
+
+pub(super) fn show(
+    project: &Entity<Project>,
+    why: Why,
+    left: Option<Entity<Left>>,
+    focus: FocusHandle,
     window: &mut Window,
     cx: &mut App,
 ) {
     let before = window.focused(cx);
-    let (focus, is_new) = (cx.focus_handle(), Cell::new(true));
+    let is_new = Cell::new(true);
     let project = project.clone();
     window.open_dialog(cx, move |dialog, window, cx| {
         if is_new.replace(false) {
-            focus.focus(window, cx);
+            let first = left.as_ref().map(|left| left.read(cx).next().clone());
+            first.unwrap_or_else(|| focus.clone()).focus(window, cx);
         }
-        let Says { title, what, look } = Says::of(why, ran);
+        let work = left.as_ref().map(|left| left.read(cx));
+        let has_work = work.is_some_and(Left::has_work);
+        let off = work.and_then(Left::busy);
+        let is_busy = off.is_some();
+        let can_be_lost = work.is_some_and(Left::can_be_lost);
+        let Says { title, what, look } = Says::of(why, work);
         let folder = projects::folder_words(project.read(cx).root().folder(), cx);
-        let look = button("look-at-folder", look)
-            .primary()
-            .track_focus(&focus)
-            .on_click({
-                let project = project.clone();
-                move |_, window, cx| {
+        let has_look = look.is_some();
+        let look = look.map(|look| {
+            let project = project.clone();
+            let save_first = can_be_lost.then(|| Text::new("trust.ended.save_first"));
+            button("look-at-folder", look)
+                .when(!has_work, ButtonVariants::primary)
+                .track_focus(&focus)
+                .off_because(off.or(save_first))
+                .on_click(move |_, window, cx| {
                     window.close_dialog(cx);
                     project.update(cx, |project, cx| project.ask_again(cx));
+                })
+        });
+        let words = if can_be_lost {
+            Text::new("unsaved.without")
+        } else {
+            Text::new("menu.file.close_project")
+        };
+        let leaves = left.clone();
+        let closes = button("close-project", words)
+            .when(can_be_lost, |it| it.danger().outline())
+            .when(!has_look, |it| it.track_focus(&focus))
+            .off_because(off)
+            .on_click(move |_, window, cx| {
+                // The words of the button say that the work goes.
+                if let Some(left) = leaves.as_ref().filter(|_| can_be_lost) {
+                    left.update(cx, Left::give_up);
                 }
-            });
-        let closes = button("close-project", Text::new("menu.file.close_project")).on_click(
-            |_, window, cx| {
                 window.close_dialog(cx);
                 close(window, cx);
-            },
-        );
+            });
+        let stays = left.clone();
         let what = what.into_iter().enumerate();
         dialog
             .title(SharedString::from(title))
@@ -96,7 +201,8 @@ pub(super) fn ask(
                 v_flex()
                     .gap_3()
                     .children(what.map(|(place, words)| text(("what", place), words)))
-                    .child(text("folder", folder).font_family(cx.theme().mono_font_family.clone())),
+                    .child(text("folder", folder).font_family(cx.theme().mono_font_family.clone()))
+                    .children(left.clone()),
             )
             .footer(
                 DialogFooter::new()
@@ -104,12 +210,62 @@ pub(super) fn ask(
                     .flex_wrap()
                     .justify_between()
                     .child(closes)
-                    .child(look),
+                    .children(look),
             )
             // It comes by itself, and then a click that was meant for the window lies beside it.
             .overlay_closable(false)
             // The buttons say what they do. Enter elsewhere in the dialog does nothing.
             .on_ok(|_, _, _| false)
+            .on_cancel(move |_, _, cx| {
+                // One key must not cost work that nobody else has.
+                if let Some(left) = stays.as_ref().filter(|_| can_be_lost) {
+                    left.update(cx, Left::holds);
+                }
+                !is_busy && !can_be_lost
+            })
             .on_close(give_back(before.clone()))
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{AppContext as _, SharedString, TestAppContext};
+    use wrensmith_project::ProjectRoot;
+
+    use super::{follow, moved};
+    use crate::project::Project;
+    use crate::scenes::open::OpenScenes;
+    use crate::scenes::open::tests::{game, load};
+
+    /// The disk takes its time, and the person wants to end the app meanwhile. Then it turns out that nothing is lost.
+    #[gpui_kit::test]
+    fn nobody_says_what_becomes_of_the_work_before_it_is_known(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let folder = game(&["a.bsn"]);
+        cx.update(crate::start);
+        let root = ProjectRoot::open(folder.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let scenes = cx.update(|cx| cx.new(OpenScenes::new));
+        load(&scenes, &folder, "a.bsn", cx).unwrap();
+        let work = scenes.update(cx, OpenScenes::let_go).unwrap();
+        let (work, until_then) = work.that_waits();
+        let _left = cx.update(|cx| follow(&project, work, cx.focus_handle(), cx).0);
+        let says = |cx: &mut TestAppContext| {
+            cx.run_until_parked();
+            cx.update(|cx| {
+                let left = project.read(cx).left_work().unwrap();
+                let left = left.read(cx);
+                let words = moved(Some(left)).map(SharedString::from);
+                (left.can_be_lost(), words.map(String::from))
+            })
+        };
+        assert_eq!(says(cx), (true, None));
+        drop(until_then);
+        let all_is_safe = "Nothing of its work is lost when you close this window.";
+        let start = std::time::Instant::now();
+        while says(cx).0 && start.elapsed().as_secs() < 60 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(says(cx), (false, Some(all_is_safe.to_owned())));
+    }
 }

@@ -15,7 +15,8 @@
 //! of a game, with `settings` only
 //! the editor settings, with `contrast` the app with what the system asks for, with `updates` only those about a new
 //! version, with `inspector` only that panel, with `background` only the list of work in the background, with `project-menu` only the menu of projects, with `scenes` only those with the 3D view, and
-//! with `work` only those of adding and saving, with `tree` those of the tree, with `gone` those of a file that went and with
+//! with `work` only those of adding and saving, with `tree` those of the tree, with `gone` those of a file that went, with
+//! `folders` those of a folder that went or was replaced and with
 //! `circle` those of scenes inside each other.
 //! These need the engine: `cargo build -p wrensmith_engine`.
 //!
@@ -180,6 +181,7 @@ fn draw_only(name: &str, folder: &Path) -> Option<Result<(), Box<dyn Error>>> {
         "scenes" => scenes::draw_all(folder),
         "work" => scenes::work(folder),
         "gone" => scenes::gone(folder),
+        "folders" => scenes::folders(folder),
         "circle" => scenes::circle(folder),
         #[cfg(target_os = "macos")]
         "disks" => scenes::disks(folder),

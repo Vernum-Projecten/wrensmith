@@ -6,16 +6,16 @@
 use std::path::{Path, PathBuf};
 use std::{io, iter};
 
-use gpui_kit::{Context, IntoElement, SharedString, Styled, Window};
+use gpui_kit::{App, AsyncApp, Context, IntoElement, SharedString, Styled, Window};
 use same_file::{Handle, is_same_file};
 use wrensmith_desk::{DeskError, SceneCopy};
-use wrensmith_link::message::Refusal;
+use wrensmith_link::message::{PathInProject, Refusal};
 use wrensmith_project::scenes::ENDING;
 
 use super::{How, NotSaved, Question, Row, Stage, look, reason};
 use crate::language::Text;
 use crate::pieces::{WithTip, at_start, button};
-use crate::projects::{self, words};
+use crate::projects;
 use crate::tasks;
 use crate::window::chooser;
 
@@ -74,10 +74,63 @@ fn look_at_others(to: &Path, others: &[PathBuf]) -> Result<(), NoCopy> {
 }
 
 /// Writes a copy, and says whether the project still has another file of the scene. It waits for the disk.
-fn write(copy: &SceneCopy, to: &Path, own: &Path, others: &[PathBuf]) -> Result<bool, NoCopy> {
+fn write(
+    copy: &SceneCopy,
+    to: &Path,
+    own: Option<&Path>,
+    others: &[PathBuf],
+) -> Result<bool, NoCopy> {
     look_at_others(to, others)?;
     copy.save(to).map_err(NoCopy::Refused)?;
-    Ok(is_same_file(to, own).is_ok_and(|is_same| !is_same))
+    Ok(own.is_some_and(|own| is_same_file(to, own).is_ok_and(|is_same| !is_same)))
+}
+
+/// Asks the system for a place for a copy of this scene, beside the `others`. It starts in the folder `otherwise` when
+/// the person has no home. Nothing comes when they close the dialog again, and a whole sentence says why there is none.
+pub(super) fn choose(
+    scene: &PathInProject,
+    otherwise: PathBuf,
+    others: &[PathBuf],
+    cx: &mut App,
+) -> impl Future<Output = Result<Option<PathBuf>, SharedString>> + use<> {
+    let home = projects::the(cx).read(cx).home().map(Path::to_owned);
+    let name = scene.as_str().rsplit('/').next().unwrap_or_default();
+    let name = free_name(name, others);
+    let chosen = chooser::ask_for_new_file(home.unwrap_or(otherwise), name, cx);
+    async move {
+        match chosen.recv().await {
+            Ok(Ok(file)) => Ok(file),
+            Ok(Err(chooser::NoDialog)) => Err(Text::new("unsaved.copy.no_window").into()),
+            Err(_) => Ok(None),
+        }
+    }
+}
+
+/// Saves a copy in the chosen place, unless one of the `others` is there. `own` is the file of the scene, when the
+/// project is still in its place. A whole sentence says why it did not work.
+pub(super) async fn save(
+    copy: SceneCopy,
+    file: PathBuf,
+    own: Option<PathBuf>,
+    others: Vec<PathBuf>,
+    cx: &AsyncApp,
+) -> Result<Copy, SharedString> {
+    let to = file.clone();
+    let write = move || write(&copy, &to, own.as_deref(), &others);
+    let written = cx.update(|cx| tasks::on_own_thread("copy of a scene", write, cx));
+    match written.await {
+        Ok(leaves_the_file) => Ok(Copy {
+            shown: cx.update(|cx| projects::folder_words(&file, cx)),
+            file,
+            leaves_the_file,
+        }),
+        Err(NoCopy::Taken) => Err(Text::new("unsaved.copy.taken").into()),
+        Err(NoCopy::Unsure) => Err(Text::new("unsaved.copy.unsure").into()),
+        Err(NoCopy::Refused(refusal)) => {
+            let why = reason(&NotSaved::Said(DeskError::Refused(refusal)));
+            Err(Text::new("unsaved.copy.failed").with(&[("reason", &why)]))
+        }
+    }
 }
 
 /// Returns a name for a copy that no other copy has.
@@ -126,26 +179,22 @@ impl Question {
         let root = asked.project.read(cx).root().folder().to_owned();
         let own_file = root.join(scene.as_str());
         // The folder of the project can be the one that takes nothing.
-        let home = projects::the(cx).read(cx).home().map(Path::to_owned);
-        let folder = home.clone().unwrap_or(root);
         let others = self.rows.iter().filter_map(|row| row.copy.as_ref());
         let others: Vec<_> = others.map(|copy| copy.file.clone()).collect();
-        let name = scene.as_str().rsplit('/').next().unwrap_or_default();
-        let chosen = chooser::ask_for_new_file(folder, free_name(name, &others), cx);
+        let chosen = choose(&scene, root, &others, cx);
         self.stage = Stage::Chooses(place);
         cx.notify();
         self.work = Some(cx.spawn_in(window, async move |this, cx| {
-            let file = match chosen.recv().await {
-                Ok(Ok(Some(file))) => file,
-                Ok(Err(chooser::NoDialog)) => {
-                    let why = Text::new("unsaved.copy.no_window").into();
+            let file = match chosen.await {
+                Ok(Some(file)) => file,
+                Err(why) => {
                     drop(this.update_in(cx, |this, window, cx| {
                         this.copy_failed(place, why, window, cx);
                     }));
                     return;
                 }
                 // The person closed it again.
-                Ok(Ok(None)) | Err(_) => {
+                Ok(None) => {
                     drop(this.update_in(cx, Self::decides));
                     return;
                 }
@@ -167,44 +216,21 @@ impl Question {
                 drop(this.update_in(cx, |this, window, cx| this.look_again(rows, window, cx)));
                 return;
             };
-            let (seen, to) = (copy.of().clone(), file.clone());
-            let written = this.update(cx, |_, cx| {
-                let write = move || write(&copy, &to, &own_file, &others);
-                tasks::on_own_thread("copy of a scene", write, cx)
-            });
-            let Ok(written) = written else {
-                return;
-            };
-            let written = written.await;
-            drop(this.update_in(cx, |this, window, cx| match written {
-                Ok(leaves_the_file) => {
+            let seen = copy.of().clone();
+            let saved = save(copy, file, Some(own_file), others, cx).await;
+            drop(this.update_in(cx, |this, window, cx| match saved {
+                Ok(copy) => {
                     if let Some(row) = this.rows.get_mut(place) {
                         row.seen = seen;
                         row.how = How::Waits;
-                        row.copy = Some(Copy {
-                            shown: words::folder(&file, home.as_deref()),
-                            file,
-                            leaves_the_file,
-                        });
+                        row.copy = Some(copy);
                     }
                     if this.is_safe() {
                         this.news = Some(Text::new("unsaved.safe"));
                     }
                     this.decides(window, cx);
                 }
-                Err(NoCopy::Taken) => {
-                    let why = Text::new("unsaved.copy.taken").into();
-                    this.copy_failed(place, why, window, cx);
-                }
-                Err(NoCopy::Unsure) => {
-                    let why = Text::new("unsaved.copy.unsure").into();
-                    this.copy_failed(place, why, window, cx);
-                }
-                Err(NoCopy::Refused(refusal)) => {
-                    let why = reason(&NotSaved::Said(DeskError::Refused(refusal)));
-                    let why = Text::new("unsaved.copy.failed").with(&[("reason", &why)]);
-                    this.copy_failed(place, why, window, cx);
-                }
+                Err(why) => this.copy_failed(place, why, window, cx),
             }));
         }));
     }

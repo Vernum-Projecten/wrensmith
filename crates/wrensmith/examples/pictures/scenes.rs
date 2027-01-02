@@ -13,7 +13,7 @@ use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{App, MouseButton, Pixels, Point, Role, Window, point, px};
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
-use wrensmith_scene::file::{Recovery, SceneName};
+use wrensmith_scene::file::{InProject, Recovery, SceneName};
 use wrensmith_scene::{Author, Command, Edit, OpenScene};
 
 use super::desk::{self, Desk};
@@ -254,7 +254,11 @@ fn keep_work(desk: &Desk, folder: &Path, scene: &str) -> Made {
     ))?;
     let game = ProjectRoot::open(folder)?;
     let file = game.resolve(format!("assets/{scene}"))?;
-    let name = SceneName::new(file.absolute().display().to_string(), identity(&game));
+    let own = identity(&game).map(|project| InProject {
+        project,
+        path: format!("assets/{scene}"),
+    });
+    let name = SceneName::new(file.absolute().display().to_string(), own);
     Recovery::of(&open, &name).save(&Recovery::folder(&desk.folders()?))?;
     Ok(())
 }
@@ -603,7 +607,11 @@ pub(crate) fn gone(to: &Path) -> Made {
     ))?;
     let game = ProjectRoot::open(&folder)?;
     let file = game.resolve("assets/creatures/herd.bsn")?;
-    let name = SceneName::new(file.absolute().display().to_string(), identity(&game));
+    let own = identity(&game).map(|project| InProject {
+        project,
+        path: "assets/creatures/herd.bsn".to_owned(),
+    });
+    let name = SceneName::new(file.absolute().display().to_string(), own);
     Recovery::of(&herd, &name).save(&Recovery::folder(&desk.folders()?))?;
     let mut scene = open(desk, &folder)?;
     show(&mut scene, "island.bsn")?;
@@ -651,12 +659,15 @@ pub(crate) fn circle(to: &Path) -> Made {
 }
 
 /// A project whose folder goes, and then another one in its place.
-fn folders(to: &Path) -> Made {
+pub(crate) fn folders(to: &Path) -> Made {
     let (desk, folder) = game(
         "wrensmith_stand_in",
         &[("island.bsn", HUT), ("herd.bsn", HUT)],
     )?;
     let other = game("wrensmith_stand_in", &[])?;
+    for file in ["island.bsn", "herd.bsn"] {
+        keep_work(&desk, &folder, file)?;
+    }
     let mut scene = open(desk, &folder)?;
     scene.wait_for("run-game")?;
     show(&mut scene, "island.bsn")?;

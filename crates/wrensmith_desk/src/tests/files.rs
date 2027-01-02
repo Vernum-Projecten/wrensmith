@@ -324,6 +324,8 @@ fn another_project_in_the_same_place_gets_no_edits_of_the_old_one() -> Outcome {
     fs::create_dir_all(game.join("assets"))?;
     place.write(door(7))?;
     assert_eq!(listed()?, []);
+    let moved = kept_scenes(&place.work(), &ProjectRoot::open(&ours)?)?;
+    assert_eq!(names(moved), [scene()], "it goes along");
     let app = place.start()?;
     assert_eq!(app.text(), door(7));
     assert!(!app.state()?.came_back);

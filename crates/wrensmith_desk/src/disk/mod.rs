@@ -233,6 +233,7 @@ impl Room {
         self.disk.wait_for_writes().until_done();
         self.take_finished();
         writes.are_left(self.unsaved_scenes());
+        writes.can_be_copied(self.scenes.iter().filter_map(Opened::copy).collect());
         for job in self.disk.keeper.jobs(&self.scenes, true) {
             self.disk.start(job);
         }

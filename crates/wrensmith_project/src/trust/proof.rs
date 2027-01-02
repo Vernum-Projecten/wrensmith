@@ -187,6 +187,14 @@ impl TrustedProject {
         self.root == other.root && self.folder == other.folder
     }
 
+    /// Whether another proof is about the same folder in another place, because it moved on its disk. A disk that says
+    /// too little never tells.
+    #[must_use]
+    pub fn moved_to(&self, other: &Self) -> bool {
+        let mark = |it: &Self| it.folder.clone().filter(FolderMark::lasts);
+        self.root != other.root && mark(self).is_some_and(|own| mark(other) == Some(own))
+    }
+
     /// Looks again whether the project names only programs that the user saw.
     ///
     /// The files can change while the project is open, for example with a pull. Call this before

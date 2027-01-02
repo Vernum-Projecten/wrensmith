@@ -14,7 +14,7 @@
 //! - `parts`: the window with every component that a thing can get
 //! - `commands`: saving, undo and redo
 //! - `gone`: what the tab, and the bar at the bottom, say when the file of a scene is gone
-//! - `unsaved`: the question before unsaved work goes
+//! - `unsaved`: the question before unsaved work goes, and the work of a project that another folder took the place of
 //! - `reasons`: what the engine has to say about a scene and its files, in the words of the app
 //! - `words`: what the app says about the engine
 
