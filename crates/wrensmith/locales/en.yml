@@ -1333,6 +1333,7 @@ scene_tree:
   row_hidden: "%{name}, hidden"
   row_locked: "%{name}, locked"
   row_both: "%{name}, hidden and locked"
+  row_kind: "%{name}, %{kind}"
   row_first: "%{name}, the game starts with it"
   # The tip of the mark beside a camera.
   first_camera: "The game starts with this camera, unless your code chooses another one."
@@ -1566,6 +1567,35 @@ scene_file:
     no_trash: "It could not go to the Trash, so it is still there. The system said: %{reason}"
     no_trash_windows: "It could not go to the Recycle Bin, so it is still there. The system said: %{reason}"
 
+# What a file is, in a list. A screen reader also says it behind the name of a thing in a scene.
+kind:
+  rust: "Rust code"
+  cargo_toml: "Description of the game"
+  cargo_lock: "Exact versions"
+  toml: "TOML"
+  scene: "Scene"
+  shader: "Shader"
+  model: "Model"
+  blender: "Blender file"
+  picture: "Picture"
+  sound: "Sound"
+  film: "Film"
+  font: "Font"
+  text: "Text"
+  data: "Data"
+  licence: "Licence"
+  for_ai: "For AI tools"
+  git: "For Git"
+  camera: "Camera"
+  sun: "Sun"
+  lamp: "Lamp"
+  spotlight: "Spotlight"
+  area_light: "Surface light"
+  sky: "Sky"
+  interface: "Button or panel"
+  of_the_game: "From your code"
+  unknown: "Other file"
+
 # The panel with the files of the game. What a look at them did not find stands at the window "Add something".
 assets:
   looks: "Looking at the files…"
@@ -1610,13 +1640,6 @@ assets:
       other: "Folder, %{count} files"
     folder_more: "Folder, more than %{count} files"
     folder_least: "Folder, at least %{count} files"
-    scene: "Scene"
-    model: "Model"
-    picture: "Picture"
-    sound: "Sound"
-    font: "Font"
-    blender: "Blender file"
-    unknown: "Other file"
   # The files in a folder that the look did not finish.
   more_than: "More than %{count}"
   at_least: "At least %{count}"

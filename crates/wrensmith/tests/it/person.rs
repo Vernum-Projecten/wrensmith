@@ -401,6 +401,15 @@ pub(crate) fn rows_of_the_scene(window: &Window) -> Vec<ElementSnapshot> {
     rows
 }
 
+/// Returns the row of a thing in the tree of the scene. Behind the name the label can say what it is.
+pub(crate) fn row_of(name: &str, window: &Window) -> Option<ElementSnapshot> {
+    let mut rows = rows_of_the_scene(window).into_iter();
+    rows.find(|row| {
+        let after = row.label().and_then(|label| label.strip_prefix(name));
+        after.is_some_and(|after| after.is_empty() || after.starts_with(", "))
+    })
+}
+
 /// Returns the name of the chosen row with this role, and where it has the blue of a choice.
 pub(crate) fn chosen(
     role: Role,

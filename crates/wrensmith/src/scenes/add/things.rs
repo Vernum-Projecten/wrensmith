@@ -6,12 +6,13 @@
 use std::fmt;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{App, Hsla};
+use gpui_kit::component::{ActiveTheme, Icon};
+use gpui_kit::{App, Styled};
 use wrensmith_link::message::{CameraStand, Position, SceneText, ViewState};
 use wrensmith_project::shapes;
 
 use crate::bevy_names::{MATERIAL, MESH};
+use crate::kinds::Kind;
 use crate::language::Text;
 
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
@@ -54,26 +55,19 @@ impl Group {
         }
     }
 
-    pub(super) const fn icon(self) -> IconName {
-        match self {
-            Self::Lately => IconName::Clock,
-            Self::Shapes | Self::Others => IconName::Box,
-            Self::Lights => IconName::Sun,
-            Self::Cameras => IconName::Video,
-            Self::Sky => IconName::CloudSun,
-            Self::Project => IconName::Folder,
-        }
-    }
-
-    /// Returns the colour of its icon, which is the one of the tree.
-    pub(super) fn colour(self, cx: &App) -> Hsla {
-        let theme = cx.theme();
-        match self {
-            Self::Shapes => theme.blue,
-            Self::Lights | Self::Project => theme.yellow,
-            Self::Cameras | Self::Sky => theme.cyan,
-            Self::Lately | Self::Others => theme.muted_foreground,
-        }
+    pub(super) fn icon(self, cx: &App) -> Icon {
+        let kind = match self {
+            Self::Lately => {
+                return Icon::new(IconName::Clock).text_color(cx.theme().muted_foreground);
+            }
+            Self::Shapes => Kind::Cube,
+            Self::Lights => Kind::Sun,
+            Self::Cameras => Kind::Camera,
+            Self::Sky => Kind::Sky,
+            Self::Project => Kind::Folder,
+            Self::Others => Kind::Empty,
+        };
+        kind.icon(cx)
     }
 }
 
@@ -158,21 +152,21 @@ impl Thing {
         }
     }
 
-    pub(super) const fn icon(self) -> IconName {
+    pub(super) const fn kind(self) -> Kind {
         match self {
-            Self::Cube => IconName::Box,
-            Self::Ball => IconName::Circle,
-            Self::Capsule => IconName::Pill,
-            Self::Cylinder => IconName::Cylinder,
-            Self::Cone => IconName::Cone,
-            Self::Ring => IconName::Torus,
-            Self::Floor => IconName::Square,
-            Self::Stairs => IconName::ChartNoAxesColumnIncreasing,
-            Self::Sky => IconName::CloudSun,
-            Self::Sun => IconName::Sun,
-            Self::Lamp => IconName::Lightbulb,
-            Self::Spotlight => IconName::Spotlight,
-            Self::Camera => IconName::Video,
+            Self::Cube => Kind::Cube,
+            Self::Ball => Kind::Ball,
+            Self::Capsule => Kind::Capsule,
+            Self::Cylinder => Kind::Cylinder,
+            Self::Cone => Kind::Cone,
+            Self::Ring => Kind::Ring,
+            Self::Floor => Kind::Floor,
+            Self::Stairs => Kind::Stairs,
+            Self::Sky => Kind::Sky,
+            Self::Sun => Kind::Sun,
+            Self::Lamp => Kind::Lamp,
+            Self::Spotlight => Kind::Spotlight,
+            Self::Camera => Kind::Camera,
         }
     }
 

@@ -20,16 +20,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::base::actions::Confirm;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::notification::NotificationType;
-use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Icon, h_flex, v_flex};
 use gpui_kit::{
     Action, AnyElement, App, AppContext, AsyncApp, Div, Entity, FocusHandle, FutureExt, Global,
-    Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity,
-    Window, WindowId, actions, div,
+    InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity, Window,
+    WindowId, actions, div,
 };
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
@@ -44,6 +43,7 @@ use super::look::Missing;
 use super::parts::sky;
 use super::reasons;
 use super::report::{Change, Changes};
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
 use crate::messages::{self, Message, Topic, words};
@@ -54,7 +54,7 @@ use crate::{tasks, tools};
 pub(super) use another::choose_another;
 pub(crate) use files::about;
 use files::{File, Shelf};
-use things::{Ground, Group, Thing};
+use things::{Ground, Thing};
 pub(super) use things::{cube, material};
 
 actions!(
@@ -140,23 +140,14 @@ impl Chosen {
         }
     }
 
-    const fn icon(&self) -> IconName {
-        match self {
-            Self::Thing(thing) => thing.icon(),
-            Self::File(file) => file.icon(),
-            Self::Empty => IconName::Box,
-            Self::FlatCamera => Thing::Camera.icon(),
-        }
-    }
-
-    /// Returns the colour of its icon, which is the one of the tree.
-    fn colour(&self, cx: &App) -> Hsla {
-        match self {
-            Self::Thing(thing) => thing.group().colour(cx),
-            Self::File(_) => cx.theme().blue,
-            Self::Empty => Group::Others.colour(cx),
-            Self::FlatCamera => Group::Cameras.colour(cx),
-        }
+    fn icon(&self, cx: &App) -> Icon {
+        let kind = match self {
+            Self::Thing(thing) => thing.kind(),
+            Self::File(file) => file.sign(),
+            Self::Empty => Kind::Empty,
+            Self::FlatCamera => Kind::Camera,
+        };
+        kind.icon(cx)
     }
 
     /// Returns where it goes: on what stands there already, or on the ground.

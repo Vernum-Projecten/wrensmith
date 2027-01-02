@@ -11,7 +11,7 @@ use wrensmith_desktop::look::{self as desktop, ChosenColours, SystemLook};
 
 use super::palette::Palette;
 use super::{
-    Brightness, Contrast, Current, InterfaceSize, Look, ROOT, SMALL, TINTS, colours,
+    Brightness, Contrast, Current, Family, InterfaceSize, Look, ROOT, SMALL, TINTS, colours,
     has_chosen_colours, is_strong, lacks_contrast, scale, set_look, system_has, tint, told,
 };
 use crate::pieces::under_the_mouse;
@@ -270,6 +270,39 @@ fn every_text_is_readable_on_everything_behind_it(cx: &mut TestAppContext) {
         pairs.push(("field of the designs", theme.foreground, field));
         pairs.push(("hint in a field", theme.muted_foreground, field));
         assert_contrast(palette.name, pairs, least);
+    }
+}
+
+/// The shape says what a file or a thing is, and the colour only helps. Both have to be seen on every row.
+#[gpui_kit::test]
+fn the_colour_of_each_kind_is_seen_on_every_row(cx: &mut TestAppContext) {
+    for (palette, contrast) in Palette::ALL {
+        let t = theme(palette, contrast, cx);
+        let families = [
+            Family::Folders,
+            Family::Lights,
+            Family::Seen,
+            Family::Heard,
+            Family::Scenes,
+            Family::Code,
+            Family::Looks,
+            Family::Others,
+        ];
+        let colours = families.map(|family| cx.update(|cx| family.colour(cx)));
+        if contrast == Contrast::Strong {
+            assert!(colours.iter().all(Option::is_none), "one colour for all");
+            continue;
+        }
+        for (name, back) in [
+            ("sidebar", t.sidebar),
+            ("background", t.background),
+            ("menu", t.popover),
+            ("chosen row", t.list_active),
+        ] {
+            let colours = colours.iter().flatten();
+            let pairs = colours.map(|colour| (name, *colour, back)).collect();
+            assert_contrast(palette.name, pairs, 3.);
+        }
     }
 }
 

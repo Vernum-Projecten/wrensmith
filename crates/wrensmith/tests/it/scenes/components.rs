@@ -337,8 +337,7 @@ fn select_things(
     choose("valued.bsn", window, cx);
     wait_for("the picture", cx, draws("valued.bsn"));
     let first = |window: &Window| {
-        let rows = rows_of_the_scene(window);
-        let row = rows.iter().find(|row| row.label() == Some("Post"));
+        let row = row_of("Post", window);
         row.map(|row| row.bounds().center())
     };
     wait_for("the tree", cx, move |window| first(window).is_some());
@@ -444,8 +443,7 @@ fn a_busy_view_holds_up_no_component(cx: &mut TestAppContext) {
 }
 
 fn has_row(name: &str, window: &Window) -> bool {
-    let rows = rows_of_the_scene(window);
-    rows.iter().any(|row| row.label() == Some(name))
+    row_of(name, window).is_some()
 }
 
 /// The view says what was clicked on a moment later, and the window is for that and not for the one before.

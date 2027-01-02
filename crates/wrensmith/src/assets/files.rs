@@ -14,16 +14,16 @@ use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, Focusable, Hsla, InteractiveElement, IntoElement,
+    AnyElement, App, ClickEvent, Context, Div, Focusable, InteractiveElement, IntoElement,
     KeyDownEvent, MouseButton, ParentElement, Pixels, Role, ScrollStrategy, SharedString, Stateful,
     StatefulInteractiveElement, Styled, WeakEntity, Window, div, uniform_list,
 };
-use wrensmith_project::assets::AssetKind;
-use wrensmith_project::scenes::{ASSETS, FileKind};
+use wrensmith_project::scenes::ASSETS;
 
 use super::AssetsPanel;
 use super::states::{how_many, kind_of, says_folder};
-use super::stock::{Item, Order, Stock, TOP, for_the_screen, icon_of, is_of_blender, word_of};
+use super::stock::{Item, Order, Stock, TOP, for_the_screen};
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::messages;
 use crate::moments::{self, Words};
@@ -298,7 +298,7 @@ impl AssetsPanel {
         window: &Window,
         cx: &App,
     ) -> Stateful<Div> {
-        let (icon, colour) = look(item, stock, cx);
+        let icon = look(item, stock, cx);
         let name = stock.name(item).cloned().unwrap_or_default();
         // The same name can stand in many folders.
         let says = self
@@ -323,7 +323,7 @@ impl AssetsPanel {
                 h_flex()
                     .size(scaled(56., cx))
                     .justify_center()
-                    .child(Icon::new(icon).size(scaled(32., cx)).text_color(colour)),
+                    .child(icon.size(scaled(32., cx))),
             )
             .child(
                 div()
@@ -351,7 +351,7 @@ impl AssetsPanel {
     }
 
     fn as_row(&self, part: Stateful<Div>, item: &Item, stock: &Stock, cx: &App) -> Stateful<Div> {
-        let (icon, colour) = look(item, stock, cx);
+        let icon = look(item, stock, cx);
         let muted = cx.theme().muted_foreground;
         let name = match item {
             // It says the folder that the person is in, as the way at the top does in a large panel.
@@ -365,7 +365,7 @@ impl AssetsPanel {
             .items_center()
             .px_2()
             .gap_2()
-            .child(Icon::new(icon).small().flex_shrink_0().text_color(colour))
+            .child(icon.small().flex_shrink_0())
             .child(div().flex_1().min_w_0().truncate().children(name));
         let folder = self.folder_of(item, stock);
         if self.is_small(cx) {
@@ -384,7 +384,7 @@ impl AssetsPanel {
                 let file = stock.file(*place);
                 (
                     file.map(|file| file.facts),
-                    file.map(|file| word_of(file).into()),
+                    file.map(|file| Kind::of_file(&file.path).of_a_file().into()),
                 )
             }
         };
@@ -655,25 +655,19 @@ fn changed_at(moment: SystemTime, cx: &App) -> SharedString {
     }
 }
 
-fn look(item: &Item, stock: &Stock, cx: &App) -> (IconName, Hsla) {
-    let theme = cx.theme();
-    let place = match item {
-        Item::Up => return (IconName::ArrowUp, theme.muted_foreground),
-        Item::Folder(_) => return (IconName::Folder, theme.yellow),
-        Item::File(place) => place,
+fn look(item: &Item, stock: &Stock, cx: &App) -> Icon {
+    let kind = match item {
+        Item::Up => {
+            return Icon::new(IconName::ArrowUp).text_color(cx.theme().muted_foreground);
+        }
+        Item::Folder(path) if path == TOP => Kind::Assets,
+        Item::Folder(_) => Kind::Folder,
+        Item::File(place) => {
+            let file = stock.file(*place);
+            file.map_or(Kind::File, |file| Kind::of_file(&file.path))
+        }
     };
-    let file = stock.file(*place);
-    if file.is_some_and(is_of_blender) {
-        return (IconName::Box, theme.warning);
-    }
-    let kind = file.map_or(AssetKind::Other, |it| it.kind);
-    let colour = match kind {
-        AssetKind::Scene | AssetKind::Read(FileKind::Model) => theme.blue,
-        AssetKind::Read(FileKind::Picture) => theme.cyan,
-        AssetKind::Read(FileKind::Sound) => theme.green,
-        _ => theme.muted_foreground,
-    };
-    (icon_of(kind), colour)
+    kind.icon(cx)
 }
 
 /// Lets the arrow down leave the search field.

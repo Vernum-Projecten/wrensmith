@@ -210,7 +210,7 @@ fn items(files: &[File]) -> impl Iterator<Item = CommandItem> {
     files.iter().map(|file| {
         CommandItem::new()
             .label(file.label())
-            .icon(file.icon())
+            .icon(file.sign())
             .keywords([SharedString::from(Text::new("add.from_project"))])
     })
 }

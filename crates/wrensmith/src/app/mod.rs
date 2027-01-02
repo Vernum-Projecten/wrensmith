@@ -29,6 +29,7 @@ use crate::{
 };
 
 pub use icons::Icons;
+pub(crate) use icons::OwnIcon;
 
 pub(crate) use help::{OpenLicence, OpenLicences, OpenSource, OpenWebsite};
 

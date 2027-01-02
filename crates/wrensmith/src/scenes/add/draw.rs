@@ -18,7 +18,7 @@ use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Focusable, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
+    AnyElement, App, Context, Div, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window,
     div, img, rems, rgb, uniform_list,
 };
@@ -179,7 +179,7 @@ impl Browser {
         let rows = self.groups().enumerate().map(|(row, group)| {
             let is_open = group == self.group;
             let name = SharedString::from(group.name());
-            self.row(row, is_open, (group.icon(), group.colour(cx)), name, cx)
+            self.row(row, is_open, group.icon(cx), name, cx)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_group(group, window, cx);
                 }))
@@ -228,14 +228,8 @@ impl Browser {
 
     fn row_of_the_empty_thing(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (empty, last) = (Chosen::Empty, self.groups().count());
-        self.row(
-            last,
-            false,
-            (empty.icon(), empty.colour(cx)),
-            empty.name(),
-            cx,
-        )
-        .on_click(cx.listener(|this, _, window, cx| this.take(Chosen::Empty, window, cx)))
+        self.row(last, false, empty.icon(cx), empty.name(), cx)
+            .on_click(cx.listener(|this, _, window, cx| this.take(Chosen::Empty, window, cx)))
     }
 
     /// What a flat scene gets.
@@ -253,7 +247,7 @@ impl Browser {
         &self,
         row: usize,
         is_open: bool,
-        (icon, colour): (IconName, Hsla),
+        icon: Icon,
         name: SharedString,
         cx: &App,
     ) -> impl StatefulInteractiveElement + IntoElement + use<> {
@@ -286,14 +280,14 @@ impl Browser {
                 it.hover(|style| style.bg(under_the_mouse(cx)))
             })
             .edge_of_choice(is_chosen, cx)
-            .child(Icon::new(icon).small().flex_shrink_0().text_color(colour))
+            .child(icon.small().flex_shrink_0())
             .child(div().flex_1().min_w_0().truncate().child(name))
     }
 
     fn small(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
         let name = SharedString::from(self.group.name());
         let opener = button("add-group", name.clone())
-            .icon(Icon::new(self.group.icon()).text_color(self.group.colour(cx)))
+            .icon(self.group.icon(cx))
             .dropdown_caret(true)
             .track_focus(&self.on_groups)
             .accessibility_label(Text::new("add.group").with(&[("name", &name)]));
@@ -516,9 +510,8 @@ impl Browser {
             let drawn = img(picture).id(("drawn", at)).test_support().size_full();
             return room.when(is_file, |it| it.bg(rgb(BEHIND))).child(drawn);
         }
-        let icon = Icon::new(chosen.icon()).size(scaled(28., cx));
         room.when(is_file, |it| it.bg(cx.theme().secondary))
-            .child(icon.text_color(chosen.colour(cx)))
+            .child(chosen.icon(cx).size(scaled(28., cx)))
     }
 
     /// The list while somebody types. It has the same field at its top.
@@ -526,7 +519,7 @@ impl Browser {
         let typed = self.field.read(cx).value();
         let groups = self.sections.iter().map(|found| {
             let rows = found.found.iter();
-            let items = rows.map(|chosen| self.item(chosen, typed.clone(), cx));
+            let items = rows.map(|chosen| self.item(chosen, typed.clone()));
             CommandGroup::new()
                 .label(found.group.name())
                 .items(items.collect::<Vec<_>>())
@@ -598,8 +591,8 @@ impl Browser {
         }
     }
 
-    fn item(&self, chosen: &Chosen, typed: SharedString, cx: &App) -> CommandItem {
-        let (name, icon, colour) = (chosen.name(), chosen.icon(), chosen.colour(cx));
+    fn item(&self, chosen: &Chosen, typed: SharedString) -> CommandItem {
+        let (name, sign) = (chosen.name(), chosen.clone());
         let picture = match chosen {
             Chosen::Thing(thing) => of_shape(*thing),
             _ => None,
@@ -621,10 +614,7 @@ impl Browser {
                         .justify_center()
                         .child(match picture.clone() {
                             Some(picture) => img(picture).size_full().into_any_element(),
-                            None => Icon::new(icon)
-                                .small()
-                                .text_color(colour)
-                                .into_any_element(),
+                            None => sign.icon(cx).small().into_any_element(),
                         }),
                 )
                 .child(Label::new(name.clone()).highlights(typed.clone()).min_w_0())

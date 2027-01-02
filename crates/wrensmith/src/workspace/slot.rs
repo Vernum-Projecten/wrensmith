@@ -3,14 +3,13 @@
 
 use std::rc::Rc;
 
-use gpui_kit::assets;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, PanelState};
 use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::component::{ActiveTheme, IconName, Selectable, Sizable, h_flex};
+use gpui_kit::component::{ActiveTheme, Icon, IconName, Selectable, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, App, Axis, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
@@ -20,6 +19,7 @@ use gpui_kit::{
 
 use super::Workspace;
 use super::tree::Abilities;
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::layouts::shape;
 use crate::panels::documents::{BeforeClose, DOCUMENT_CONTEXT, SetSeen, Shown, Tab};
@@ -201,11 +201,11 @@ impl Slot {
         self.abilities.has_title
     }
 
-    pub(super) fn icon(&self) -> Option<assets::IconName> {
+    pub(super) fn icon(&self, cx: &App) -> Option<Icon> {
         match &self.what {
-            What::Panel(kind) => Some(kind.its_icon()),
+            What::Panel(kind) => Some(kind.its_icon().into()),
             // Only scenes open in tabs until there is an editor for code.
-            What::Document(_) => Some(assets::IconName::Mountain),
+            What::Document(_) => Some(Kind::Scene.icon(cx)),
             What::Gone(_) => None,
         }
     }

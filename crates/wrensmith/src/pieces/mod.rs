@@ -281,7 +281,7 @@ pub(crate) fn at_start(part: impl IntoElement, cx: &App) -> Div {
 /// Makes the same button with a picture before its name.
 pub(crate) fn button_with_icon(
     id: impl Into<ElementId>,
-    icon: IconName,
+    icon: impl Into<Icon>,
     name: impl Into<SharedString>,
     cx: &App,
 ) -> Button {

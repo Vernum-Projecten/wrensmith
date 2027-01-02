@@ -517,6 +517,57 @@ next one closes. An open menu closes when the palette opens.
 undo and redo with the checkpoints beside them, playing, finding, Export… and the cog. At the bottom stand work, saving,
 errors, warnings and the MCP button.
 
+### Icons of files and things
+
+One place in the code says which icon and which colour each kind has (`crates/wrensmith/src/kinds.rs`), and every list
+asks it: the assets, the scene and its tab, the window "Add something", the components and the inspector. The designs are
+`design/kinds.jpg` and `design/code-kinds.jpg`. The second one comes with the code editor.
+
+- The shape says what something is. The colour only helps, so two kinds beside each other never differ by colour alone.
+  In a strong contrast every icon has the colour of the text beside it.
+- Each colour stands for a family: amber for folders, yellow for lights, cyan for what you see, green for what you hear,
+  blue for scenes and models, orange for code, violet for how something looks or moves, and grey for everything else.
+- A file says its kind in the list. A screen reader also says it behind the name of a thing in a scene, such as "Kestrel
+  41, Model", unless the name says it already.
+- The icons are from Lucide. Four are our own: the crab, the mountains with a sun, the surface light and the folder assets.
+
+| Kind | Icon | Family |
+| --- | --- | --- |
+| Rust code | Crab, ours | Code |
+| `Cargo.toml` | `package` | Code |
+| `Cargo.lock` | `file-lock` | Code |
+| Other TOML | `sliders-horizontal` | Others |
+| Scene, and a thing from another scene | Mountains with a sun, ours | Scenes |
+| Model | `chess-knight` | Scenes |
+| File of Blender | `file-box` | Scenes |
+| Shader | `blend` | How it looks |
+| Picture | `image` | What you see |
+| Film | `film` | What you see |
+| Sound | `volume-2` | What you hear |
+| Font | `case-sensitive` | Others |
+| Text, Markdown | `file-text` | Others |
+| JSON, RON | `braces` | Others |
+| Licence | `scale` | Others |
+| File for AI tools, such as `AGENTS.md` | `bot` | Others |
+| File for Git | `git-branch` | Others |
+| Any other file | `file` | Others |
+| The folder `assets` | Folder with two signs, ours | Folders |
+| Any other folder, and a thing that only holds others | `folder` | Folders |
+| Empty thing | `square-dashed` | Others |
+| Thing or component from your code | `code-xml` | Code |
+| Sun | `sun` | Lights |
+| Lamp | `lightbulb` | Lights |
+| Spotlight | `spotlight` | Lights |
+| Surface light | Ours | Lights |
+| Sky | `cloud-sun` | What you see |
+| Camera | `video` | What you see |
+| Text | `type` | Others |
+| Button, panel | `panel-top` | Others |
+| Cube, ball, capsule | `box`, `circle`, `pill` | Others |
+| Cylinder, cone, ring | `cylinder`, `cone`, `torus` | Others |
+| Floor, stairs | `square`, `chart-no-axes-column-increasing` | Others |
+| Animation | `spline` | How it looks |
+
 ### The places
 
 The bars at both sides are in the app, with Scene as the first place, its dot, the panels and "Show names"

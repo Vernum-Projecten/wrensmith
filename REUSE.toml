@@ -11,6 +11,7 @@ path = [
     "crates/wrensmith/src/scenes/add/all.bsn",
     "crates/wrensmith_loader/src/tests/rock.gltf",
     "crates/wrensmith/src/scenes/manage/*.bsn",
+    "crates/wrensmith/icons/*.svg",
     ".claude/settings.json",
     ".mcp.json",
     "CHANGELOG.md",
@@ -58,9 +59,10 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013 Cole Bemis"]
 SPDX-License-Identifier = "ISC AND MIT"
 
-# The icon of each kind of thing: most are from Lucide, some of those from Feather, and a few are ours.
+# The icon of each kind of thing: most are from Lucide, some of those from Feather, and a few are ours. The folder with
+# two signs of ours is the one of Lucide.
 [[annotations]]
-path = "scripts/design/icons-kinds.html"
+path = ["crates/wrensmith/icons/folder-assets.svg", "scripts/design/icons-kinds.html"]
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013 Cole Bemis", "2026 Wrensmith contributors"]
 SPDX-License-Identifier = "ISC AND MIT AND (MIT OR Apache-2.0)"

@@ -31,6 +31,7 @@ use super::manage::name::Problem;
 use super::open::FilesChanged;
 use super::things::{Delete, DeleteFromMenu, Duplicate, Rename, RenameFromMenu};
 use super::{SCENE, manage, name};
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::panels::documents::{self, Open};
 use crate::pieces::{WithTip, at_start, button, button_with_icon, mark, muted, spoken, text};
@@ -759,12 +760,7 @@ impl ListDelegate for Rows {
                         .w_full()
                         .items_start()
                         .gap_2()
-                        .child(
-                            Icon::new(IconName::Mountain)
-                                .small()
-                                .mt(rems(0.125))
-                                .flex_shrink_0(),
-                        )
+                        .child(Kind::Scene.icon(cx).small().mt(rems(0.125)).flex_shrink_0())
                         .child(words)
                         .children(dot),
                 ),

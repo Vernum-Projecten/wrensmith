@@ -8,7 +8,6 @@
 //! `Sidebar` of GPUI Kit 1.2.0 folds to 48 pixels at every text size, so these are its buttons in its
 //! `Toolbar`.
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt, Toolbar};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::ShowContextMenu;
@@ -23,6 +22,7 @@ use gpui_kit::{
     Styled, Subscription, Window, actions, deferred, div, rems,
 };
 
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::menus::{self, Menus, Place, State};
 use crate::panels::Side;
@@ -140,7 +140,7 @@ struct Item {
     /// Never changes, and is the permanent name of a panel.
     id: SharedString,
     name: SharedString,
-    icon: IconName,
+    icon: Icon,
     /// The chosen place, or a panel that is open.
     is_open: bool,
     /// The person works there now.
@@ -197,7 +197,7 @@ impl SideBar {
             .map(|(kind, is_open)| Item {
                 id: kind.name().into(),
                 name: kind.title().into(),
-                icon: kind.its_icon(),
+                icon: kind.its_icon().into(),
                 is_open,
                 has_work: works_in.is_some_and(|name| name == kind.name()),
                 is_unsaved: false,
@@ -258,7 +258,7 @@ impl SideBar {
                     .items_center()
                     .max_w_full()
                     .gap_0p5()
-                    .child(Icon::new(item.icon).size(scaled(ICON, cx)))
+                    .child(item.icon.clone().size(scaled(ICON, cx)))
                     .when(shows_names, |it| {
                         let name = div().max_w_full().truncate().text_small();
                         it.child(name.child(item.name.clone()))
@@ -310,7 +310,7 @@ impl Render for SideBar {
         let place = is_left.then(|| Item {
             id: PLACE.into(),
             name: Text::new("places.scene").into(),
-            icon: IconName::Mountain,
+            icon: Icon::new(Kind::Scene),
             is_open: true,
             has_work: works_in.is_none(),
             is_unsaved: self.has_unsaved(cx),

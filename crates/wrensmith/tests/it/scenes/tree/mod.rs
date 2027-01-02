@@ -137,9 +137,7 @@ fn place(
     cx: &mut TestAppContext,
 ) -> Point<Pixels> {
     let bounds = look(window, cx, |window| {
-        let rows = rows_of_the_scene(window);
-        let found = rows.iter().find(|it| it.label() == Some(row));
-        found.map(gpui_kit::test::ElementSnapshot::bounds)
+        row_of(row, window).map(|row| row.bounds())
     });
     let bounds = bounds.flatten().unwrap_or_else(|| panic!("{row}"));
     point(

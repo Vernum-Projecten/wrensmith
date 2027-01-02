@@ -10,7 +10,7 @@ use gpui_kit::base::{LayoutDirection, LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dock::{DragPanel, PanelHandle, PanelId, TabGroupContext};
 use gpui_kit::component::tab::{Tab, TabBar, TabVariant};
-use gpui_kit::component::{ActiveTheme, Icon, IconName, Selectable, Sizable, h_flex};
+use gpui_kit::component::{ActiveTheme, IconName, Selectable, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, FontWeight, InteractiveElement,
@@ -184,8 +184,8 @@ fn tab(
     let (select, of_menu, onto) = (group.clone(), group.clone(), group.clone());
     let menu = slot.clone();
     let part = |id| div().id(id).test_support().flex_shrink_0();
-    let icon = slot.read(cx).icon();
-    let icon = icon.map(|icon| part("tab-icon").child(Icon::new(icon).small()));
+    let icon = slot.read(cx).icon(cx);
+    let icon = icon.map(|icon| part("tab-icon").child(icon.small()));
     let words = h_flex()
         .flex_row_dir(cx)
         .gap(theme::scaled(6., cx))

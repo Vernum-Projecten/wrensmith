@@ -9,7 +9,7 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::command::CommandState;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::component::{Icon, IndexPath, Side};
+use gpui_kit::component::{IndexPath, Side};
 use gpui_kit::{
     App, AppContext, Context, DismissEvent, Entity, FocusHandle, Focusable, ParentElement,
     ScrollStrategy, SharedString, Styled, Subscription, UniformListScrollHandle, WeakEntity,
@@ -547,7 +547,7 @@ impl Browser {
             let menu = groups.into_iter().fold(menu, |menu, group| {
                 let this = this.clone();
                 let item = PopupMenuItem::new(group.name())
-                    .icon(Icon::new(group.icon()).text_color(group.colour(cx)))
+                    .icon(group.icon(cx))
                     .checked(group == open);
                 menu.item(item.on_click(move |_, window, cx| {
                     // Fails when the window closed in the meantime.
@@ -557,8 +557,7 @@ impl Browser {
                     }));
                 }))
             });
-            let empty = PopupMenuItem::new(Chosen::Empty.name())
-                .icon(Icon::new(Chosen::Empty.icon()).text_color(Chosen::Empty.colour(cx)));
+            let empty = PopupMenuItem::new(Chosen::Empty.name()).icon(Chosen::Empty.icon(cx));
             menu.separator().item(empty.on_click(move |_, window, cx| {
                 drop(this.update(cx, |this, cx| this.take(Chosen::Empty, window, cx)));
             }))

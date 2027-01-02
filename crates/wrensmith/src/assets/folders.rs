@@ -19,6 +19,7 @@ use gpui_kit::{
 use super::AssetsPanel;
 use super::states::{how_many, says_folder};
 use super::stock::{Item, Stock, TOP};
+use crate::kinds::Kind;
 use crate::theme::{TextSizes, scaled};
 
 /// What the rows were made from.
@@ -116,6 +117,12 @@ fn row(panel: &Entity<AssetsPanel>, entry: &TreeEntry, cx: &App) -> ListItem {
     let count = folder.and_then(|(folder, missing)| how_many(folder, missing));
     let theme = cx.theme();
     let depth = u16::try_from(entry.depth()).unwrap_or(u16::MAX);
+    let folder_icon = if path == TOP {
+        Kind::Assets
+    } else {
+        Kind::Folder
+    };
+    let folder_icon = folder_icon.icon(cx);
     let content = h_flex()
         .flex_row_dir(cx)
         .w_full()
@@ -126,12 +133,7 @@ fn row(panel: &Entity<AssetsPanel>, entry: &TreeEntry, cx: &App) -> ListItem {
         .text_normal()
         .child(div().flex_shrink_0().w(rems(f32::from(depth))))
         .child(arrow(panel, entry))
-        .child(
-            Icon::new(IconName::Folder)
-                .small()
-                .flex_shrink_0()
-                .text_color(theme.yellow),
-        )
+        .child(folder_icon.small().flex_shrink_0())
         .child(div().flex_1().min_w_0().truncate().child(name))
         .child(
             div()

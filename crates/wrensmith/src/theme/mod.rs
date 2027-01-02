@@ -14,6 +14,7 @@
 mod chosen;
 mod colours;
 mod commands;
+mod family;
 mod fonts;
 mod look;
 mod palette;
@@ -38,6 +39,7 @@ use chosen::Strength;
 pub(crate) use commands::{
     Dark, FollowSystem, Larger, Light, NormalSize, Smaller, StrongContrast, add_items, why_not,
 };
+pub(crate) use family::Family;
 pub use look::{Brightness, Contrast, InterfaceSize, Look};
 pub(crate) use system::follow;
 pub(crate) use tints::{TINTS, tint};

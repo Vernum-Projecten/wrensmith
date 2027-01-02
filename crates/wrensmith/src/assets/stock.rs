@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use gpui_kit::SharedString;
-use gpui_kit::assets::IconName;
 use wrensmith_project::Foreign;
 use wrensmith_project::assets::{AssetFacts, AssetKind, Assets};
 use wrensmith_project::scenes::FileKind;
@@ -167,34 +166,6 @@ pub(super) const fn words_of(kind: AssetKind) -> Text {
         AssetKind::Read(FileKind::Sound) => Text::new("assets.kind.sounds"),
         AssetKind::Read(FileKind::Font) => Text::new("assets.kind.fonts"),
         _ => Text::new("assets.kind.others"),
-    }
-}
-
-pub(super) fn is_of_blender(file: &File) -> bool {
-    Path::new(&file.small).extension() == Some("blend".as_ref())
-}
-
-/// Says what one file is.
-pub(super) fn word_of(file: &File) -> Text {
-    match file.kind {
-        AssetKind::Scene => Text::new("assets.is.scene"),
-        AssetKind::Read(FileKind::Model) => Text::new("assets.is.model"),
-        AssetKind::Read(FileKind::Picture) => Text::new("assets.is.picture"),
-        AssetKind::Read(FileKind::Sound) => Text::new("assets.is.sound"),
-        AssetKind::Read(FileKind::Font) => Text::new("assets.is.font"),
-        _ if is_of_blender(file) => Text::new("assets.is.blender"),
-        _ => Text::new("assets.is.unknown"),
-    }
-}
-
-pub(super) const fn icon_of(kind: AssetKind) -> IconName {
-    match kind {
-        AssetKind::Scene => IconName::Mountain,
-        AssetKind::Read(FileKind::Model) => IconName::Box,
-        AssetKind::Read(FileKind::Picture) => IconName::Image,
-        AssetKind::Read(FileKind::Sound) => IconName::Volume2,
-        AssetKind::Read(FileKind::Font) => IconName::Type,
-        _ => IconName::File,
     }
 }
 

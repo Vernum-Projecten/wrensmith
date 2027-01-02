@@ -14,6 +14,7 @@ mod editor_settings;
 mod engine;
 mod home;
 mod inspector;
+mod kinds;
 mod language;
 mod layouts;
 pub mod menus;

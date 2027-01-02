@@ -10,12 +10,13 @@ use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels,
-    ScrollHandle, SharedString, Styled, div, px,
+    ScrollHandle, SharedString, Styled, div, px, rems,
 };
 use wrensmith_link::message::PathInProject;
 use wrensmith_project::Foreign;
 
 use super::How;
+use crate::kinds::Kind;
 use crate::language::Text;
 use crate::pieces::{mark, muted, text};
 use crate::scenes::name;
@@ -84,8 +85,10 @@ pub(super) fn draw<B: IntoElement>(
         How::Waits if says_gone => mark(IconName::TriangleAlert)
             .text_color(theme.warning)
             .into_any_element(),
-        How::Waits => mark(IconName::Mountain)
-            .text_color(theme.muted_foreground)
+        How::Waits => Kind::Scene
+            .icon(cx)
+            .size(rems(1.25))
+            .flex_shrink_0()
             .into_any_element(),
         How::IsSaving => div()
             .flex_shrink_0()

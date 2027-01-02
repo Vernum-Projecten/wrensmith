@@ -398,9 +398,7 @@ fn a_wrong_value_and_escape_change_nothing(cx: &mut TestAppContext) {
 
 fn click_in_the_tree(row: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     let at = look(window, cx, |window| {
-        let rows = rows_of_the_scene(window);
-        let row = rows.iter().find(|it| it.label() == Some(row));
-        row.map(|it| it.bounds().center())
+        row_of(row, window).map(|row| row.bounds().center())
     });
     click_at(window, at.flatten().unwrap(), cx);
 }

@@ -21,6 +21,7 @@ use gpui_kit::{
 
 use super::{Target, choose};
 use crate::bevy_names::{self, PartName};
+use crate::kinds;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::palette::{self, search};
@@ -178,25 +179,11 @@ fn split(name: &str) -> String {
     words
 }
 
-fn icon(group: &str) -> IconName {
-    match group {
-        LATELY => IconName::Clock,
-        "place" => IconName::Move,
-        "look" => IconName::Box,
-        "light" => IconName::Sun,
-        "camera" => IconName::Video,
-        "effects" => IconName::Eye,
-        "sound" => IconName::Volume2,
-        "animation" => IconName::Spline,
-        "text" => IconName::Type,
-        "menus" => IconName::PanelTop,
-        "controls" => IconName::SlidersHorizontal,
-        "input" => IconName::MousePointer2,
-        "states" => IconName::Play,
-        "scenes" => IconName::File,
-        "tests" => IconName::Search,
-        _ => IconName::Settings,
+fn icon(group: &str, cx: &App) -> Icon {
+    if group == LATELY {
+        return Icon::new(IconName::Clock).text_color(cx.theme().muted_foreground);
     }
+    kinds::of_a_group(group, cx)
 }
 
 impl PartList {
@@ -347,7 +334,7 @@ impl PartList {
             Some(reason) => format!("{name}, {of_bevy}. {reason}").into(),
             None => SharedString::from(format!("{name}, {of_bevy}")),
         };
-        let (icon, why_not) = (icon(&entry.part.group), entry.why_not);
+        let (kind, why_not) = (entry.kind, entry.why_not);
         let name = SharedString::from(name.clone());
         let selected = Rc::clone(&self.selected);
         // A row that GPUI Kit calls disabled is out of reach for the arrow keys.
@@ -364,7 +351,7 @@ impl PartList {
                 .when(selected.get() == at, |row| {
                     row.child(palette::chosen_row(cx))
                 })
-                .child(Icon::new(icon).small().flex_shrink_0())
+                .child(kinds::of_a_part(kind, cx).small().flex_shrink_0())
                 .child(
                     h_flex()
                         .flex_row_dir(cx)
@@ -470,7 +457,7 @@ impl PartList {
             // GPUI Kit 1.2.0 cuts the ring of the focus off here.
             row.style().overflow.x = Some(Overflow::Visible);
             row.id(SharedString::from(format!("group-{key}")))
-                .icon(icon(key))
+                .icon(icon(key, cx))
                 .active(key == self.group && !finds)
                 .suffix(move |_, cx| {
                     div()

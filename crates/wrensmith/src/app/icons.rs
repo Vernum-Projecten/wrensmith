@@ -12,8 +12,13 @@ icon_assets!(
     Own,
     [
         ArrowDownToLine,
+        Blend,
+        Bot,
         Box,
+        Braces,
+        CaseSensitive,
         ChartNoAxesColumnIncreasing,
+        ChessKnight,
         Circle,
         CircleQuestionMark,
         Clock,
@@ -25,9 +30,13 @@ icon_assets!(
         Cylinder,
         Eye,
         EyeOff,
-        Focus,
-        Flag,
         File,
+        FileBox,
+        FileLock,
+        FileText,
+        Film,
+        Flag,
+        Focus,
         Folder,
         FolderX,
         Gamepad2,
@@ -36,19 +45,18 @@ icon_assets!(
         House,
         Image,
         Keyboard,
-        Lock,
-        LockOpen,
         Lightbulb,
         ListChecks,
         ListTree,
         Loader,
         Lock,
+        LockOpen,
         Magnet,
         Merge,
         MousePointer2,
-        Mountain,
         Move,
         MoveDiagonal,
+        Package,
         Palette,
         PanelTop,
         Pill,
@@ -56,9 +64,12 @@ icon_assets!(
         RotateCcw,
         RotateCw,
         Save,
+        Scale,
         SlidersHorizontal,
         Spline,
         Spotlight,
+        Square,
+        SquareDashed,
         SquareTerminal,
         Sun,
         Terminal,
@@ -71,12 +82,46 @@ icon_assets!(
     ]
 );
 
+/// A drawing of ours, for what Lucide has no icon for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum OwnIcon {
+    Rust,
+    Scene,
+    FolderAssets,
+    AreaLight,
+}
+
+impl OwnIcon {
+    const ALL: [Self; 4] = [Self::Rust, Self::Scene, Self::FolderAssets, Self::AreaLight];
+
+    pub(crate) const fn path(self) -> &'static str {
+        match self {
+            Self::Rust => "icons/own/rust.svg",
+            Self::Scene => "icons/own/scene.svg",
+            Self::FolderAssets => "icons/own/folder-assets.svg",
+            Self::AreaLight => "icons/own/area-light.svg",
+        }
+    }
+
+    const fn drawing(self) -> &'static [u8] {
+        match self {
+            Self::Rust => include_bytes!("../../icons/rust.svg"),
+            Self::Scene => include_bytes!("../../icons/scene.svg"),
+            Self::FolderAssets => include_bytes!("../../icons/folder-assets.svg"),
+            Self::AreaLight => include_bytes!("../../icons/area-light.svg"),
+        }
+    }
+}
+
 /// The icons of the app. A program that opens its windows gives them to GPUI.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Icons;
 
 impl AssetSource for Icons {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if let Some(own) = OwnIcon::ALL.into_iter().find(|own| own.path() == path) {
+            return Ok(Some(Cow::Borrowed(own.drawing())));
+        }
         match Own.load(path)? {
             Some(icon) => Ok(Some(icon)),
             None => Assets.load(path),
@@ -85,6 +130,11 @@ impl AssetSource for Icons {
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         let mut icons = Own.list(path)?;
+        let own = OwnIcon::ALL.map(OwnIcon::path).into_iter();
+        icons.extend(
+            own.filter(|own| own.starts_with(path))
+                .map(SharedString::from),
+        );
         icons.extend(Assets.list(path)?);
         Ok(icons)
     }
