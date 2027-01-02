@@ -42,6 +42,7 @@ Set `CHROME` to the path of the program when the script does not find the browse
 | `canvas.json` | The place and the title of each board in Claude Design. |
 | `pictures.json` | The names that the pictures have in Claude Design. |
 | `scene.html` | Draws the island of the 3D views. |
+| `social.html` | The picture for links to the project, `docs/design/brand/social-preview.jpg`. `board.py --social` draws it, with `scene.jpg` inside. |
 
 A line break followed by tabs is only there for the reader. The script takes it out, so it never adds a space to a
 screen. A space at the end of a line counts.

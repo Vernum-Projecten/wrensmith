@@ -115,16 +115,27 @@ def browser():
 
 
 def draw(chrome, name, page, picture):
-    from PIL import Image
-
     PAGES.mkdir(parents=True, exist_ok=True)
     file = PAGES / f"{name}.html"
     file.write_text(still(page), encoding="utf-8", newline="\n")
     out = PICTURES / f"{picture}.jpg" if picture else PAGES / f"{name}.jpg"
+    # Without the outer line of the window.
+    return shoot(chrome, name, file, out, "1600,1100", (2, 2, 1600, 1000), 70)
+
+
+def social(chrome):
+    out = PICTURES / "brand" / "social-preview.jpg"
+    return shoot(chrome, "social", HERE / "social.html", out, "1290,760", (1, 1, 1281, 641), 88)
+
+
+def shoot(chrome, name, file, out, window, part, quality):
+    """Draws a page in the browser and keeps this part of it."""
+    from PIL import Image
+
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         shot = Path(folder) / "shot.png"
         command = [chrome, "--headless=new", "--hide-scrollbars", "--allow-file-access-from-files"]
-        command += [f"--user-data-dir={folder}/profile", "--window-size=1600,1100", "--virtual-time-budget=3000"]
+        command += [f"--user-data-dir={folder}/profile", f"--window-size={window}", "--virtual-time-budget=3000"]
         command += [f"--screenshot={shot}", file.as_uri()]
         try:
             subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120, check=False)
@@ -132,8 +143,7 @@ def draw(chrome, name, page, picture):
             sys.exit(f"{name}: the browser did not finish within two minutes")
         if not shot.exists():
             sys.exit(f"{name}: the browser made no picture")
-        # Without the outer line of the window.
-        Image.open(shot).convert("RGB").crop((2, 2, 1600, 1000)).save(out, quality=70)
+        Image.open(shot).convert("RGB").crop(part).save(out, quality=quality)
     return f"{name}: {out.relative_to(ROOT)}"
 
 
@@ -209,6 +219,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("names", nargs="*", help="boards to draw, such as Main")
     parser.add_argument("--all", action="store_true", help="draw every board that has a picture in docs/design")
+    parser.add_argument("--social", action="store_true", help="draw the picture for links to the project")
     parser.add_argument("--check", action="store_true", help="look for faults in all boards")
     parser.add_argument("--online", type=Path, metavar="FOLDER", help="write all boards as Claude Design holds them")
     asked = parser.parse_args()
@@ -226,6 +237,9 @@ def main():
             (asked.online / "project" / name).write_bytes(text.encode())
             lines.append(f"{hashlib.sha256(text.encode()).hexdigest()}  project/{name}\n")
         (asked.online / "sha256.txt").write_text("".join(lines), encoding="utf-8", newline="\n")
+        return
+    if asked.social:
+        print(social(browser()))
         return
     if not asked.names and not asked.all:
         parser.error("name a board, such as Main")
