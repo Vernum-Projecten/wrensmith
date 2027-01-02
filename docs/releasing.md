@@ -49,6 +49,13 @@
    The workflow [Release](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/release.yml) takes the packages of that run, checks where
    they come from, waits for one approval, signs them for installed apps and publishes. It builds nothing. The apps hear of it within a day.
 
+   After a week the packages are gone, and the script stops before it makes a tag. This builds the same commit again, for
+   [30 days after the first run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs):
+
+   ```sh
+   gh run rerun <the run on main>
+   ```
+
 5. Within the hour after the release is public, close its last issues and then its milestone. A test version closes none:
 
    ```sh

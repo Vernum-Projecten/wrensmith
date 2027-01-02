@@ -36,7 +36,8 @@ yet, so there is no old way to support.
    - **The tag stands on the same commit.** It finds the green run of that commit, takes its five packages and holds each against the
      proof: our workflow, this commit, `main`. Without such a run, or with any other file, it stops. After one more approval it
      signs them for installed apps. Then [`gh release create`](https://cli.github.com/manual/gh_release_create) uploads all files and publishes.
-   - **So people get exactly the files that were tried.** GitHub keeps them for a week. After that a new run has to build them.
+   - **So people get exactly the files that were tried.** GitHub keeps them for a week. After that the tag stops before it is made, and
+     the same run has to build them again, which GitHub allows for 30 days.
    - A release of ours is
      [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), so nobody can change a file
      after that.

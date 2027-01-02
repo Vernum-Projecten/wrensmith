@@ -4,7 +4,7 @@
 # Makes a release of the version in Cargo.toml, and docs/releasing.md says how.
 #   release.sh tag             look at the commit that is here, and send a signed tag for it after one answer
 #   release.sh check           is the commit that is here right for a release?
-#   release.sh built           print the number of the run on main that built the packages of this commit
+#   release.sh built           print the number of the run on main that built the packages of this commit, while GitHub has them
 #   release.sh text            print the text of the release, which the app shows too
 #   release.sh tool <folder>   fetch minisign by its hash, and print where it is
 #   release.sh sign <folder>   sign the packages there with the key in UPDATE_PACKAGES_KEY. MINISIGN names the program
@@ -49,11 +49,14 @@ check() {
 }
 
 built() {
-  local commit run
+  local commit run there
   commit="$(git rev-parse HEAD)"
   run="$(gh api --method GET "repos/{owner}/{repo}/actions/workflows/release.yml/runs" -f branch=main -f event=workflow_dispatch \
     -f status=success -f head_sha="$commit" --jq '.workflow_runs[0].id // empty')"
   [[ -n "$run" ]] || fail "no green run on main built $commit. This starts one for the newest commit: gh workflow run release.yml --ref main"
+  there="$(gh api --method GET "repos/{owner}/{repo}/actions/runs/$run/artifacts" -f name=packages \
+    --jq '[.artifacts[] | select(.expired | not)] | length')"
+  [[ "$there" -gt 0 ]] || fail "GitHub has no packages of run $run any more. This builds the same commit again: gh run rerun $run"
   echo "$run"
 }
 
