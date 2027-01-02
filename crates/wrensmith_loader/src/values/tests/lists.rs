@@ -5,7 +5,10 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
+use bevy::reflect::TypeRegistration;
+
 use super::*;
+use crate::values::lists::has_no_order;
 
 const MANY: &str = "wrensmith_loader::values::tests::lists::Many";
 
@@ -27,6 +30,7 @@ struct Many {
     pair: (f32, u8),
     corners: [(u8, Vec<u8>); 1],
     best: Option<(u8, u8)>,
+    trios: Vec<(u8, f32, String)>,
 }
 
 impl Default for Many {
@@ -47,6 +51,7 @@ impl Default for Many {
             pair: (1.0, 2),
             corners: [(1, vec![1, 2])],
             best: None,
+            trios: Vec::new(),
         }
     }
 }
@@ -150,6 +155,7 @@ fn a_list_that_is_written_reads_the_same() {
         deep: vec![vec![], vec![7]],
         maybe: Some(vec![]),
         stops: vec![(0.5, Choice::Both(1.5, 2))],
+        trios: vec![(1, 2.5, "c".to_owned()), (4, 5.0, String::new())],
         prices: ["egg", "hen", "cow"]
             .map(|name| (name.to_owned(), 1.5))
             .into(),
@@ -181,4 +187,73 @@ fn the_layers_of_a_camera_read_and_write() {
     let layers = RenderLayers::from_layers(&[0, 3, 70]);
     let written = write(&registry, &files(&app), &layers).expect("it can be written");
     assert_eq!(make(&app, &[&written]), (Some(layers), vec![]), "{written}");
+}
+
+/// Bevy's reader refuses the whole file for a range or a letter in it, and makes no new `IndexSet`.
+#[test]
+fn a_list_that_nobody_could_read_again_is_not_written() {
+    let mut app = app();
+    app.register_type::<Vec<Strict>>()
+        .register_type::<Vec<Range<f32>>>()
+        .register_type::<Vec<char>>();
+    let registry = app.world().resource::<AppTypeRegistry>();
+    // Bevy registers an `IndexSet` like this, without a way to make one.
+    let closed = TypeRegistration::of::<HashSet<i8>>();
+    registry.write().add_registration(closed);
+    let registry = registry.read();
+    let text = |list: &dyn Reflect| write(&registry, &files(&app), list.as_partial_reflect());
+
+    let strict = Strict {
+        size: 1.0,
+        count: 2,
+    };
+    assert_eq!(text(&HashSet::from([1_i8])), None);
+    assert!(text(&vec![strict]).is_some());
+    assert_eq!(text(&vec![0.0_f32..1.0]), None);
+    assert_eq!(text(&vec!['a']), None);
+}
+
+/// A file would change without an edit, or lose the order that a person gave it.
+#[test]
+fn only_a_type_without_an_order_gets_one() {
+    for (name, is_so) in [
+        ("HashMap<String, f32>", true),
+        ("EntityHashSet", true),
+        ("BTreeMap<HashSet<u8>, u8>", false),
+        ("IndexMap<String, HashSet<u8>>", false),
+        ("IndexSet<u8, FixedHasher>", false),
+    ] {
+        assert_eq!(has_no_order(name), is_so, "{name}");
+    }
+}
+
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+struct Branch {
+    #[reflect(default)]
+    more: Vec<Branch>,
+}
+
+/// The threads of Bevy that load a scene have 2 MB.
+#[test]
+fn lists_as_deep_as_a_file_can_have_them_fit_a_small_thread() {
+    let work = || {
+        let mut app = app();
+        app.register_type::<Branch>();
+        let name = "wrensmith_loader::values::tests::lists::Branch";
+        let (open, close) = (
+            format!("{name} {{ more: wrensmith_loader::List("),
+            ") }".to_owned(),
+        );
+        // Each has two brackets.
+        let times = (0..Limits::default().depth).step_by(2).count();
+        let text = open.repeat(times) + &close.repeat(times);
+        let (made, misfits) = make::<Branch>(&app, &[&text]);
+        assert_eq!(misfits, [""; 0]);
+        let made = made.expect("a branch");
+        let registry = app.world().resource::<AppTypeRegistry>().read();
+        assert_eq!(write(&registry, &files(&app), &made), Some(text));
+    };
+    let thread = std::thread::Builder::new().stack_size(2 << 20).spawn(work);
+    thread.expect("a thread").join().expect("it fits");
 }

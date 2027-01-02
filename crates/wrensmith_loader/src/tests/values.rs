@@ -3,6 +3,8 @@
 
 //! Values that Bevy cannot copy or compare, and what hooks of a game write, when a file is read again.
 
+use std::collections::HashMap;
+
 use bevy::ecs::lifecycle::HookContext;
 use bevy::ecs::world::DeferredWorld;
 
@@ -204,15 +206,19 @@ fn many_scenes_of_one_file_keep_their_code_apart() -> Answer {
 struct Way {
     points: Vec<f32>,
     passes: Vec<Entity>,
+    waits: HashMap<Entity, u8>,
 }
 
 /// Bevy keeps the last rows when it puts a shorter list over a longer one.
 #[test]
 fn a_list_that_gets_shorter_in_the_file_is_shorter_in_the_game() -> Answer {
     const LIST: &str = "wrensmith_loader::List";
+    const PAIR: &str = "wrensmith_loader::Pair";
     let way = name("Way");
-    let walker =
-        format!("#Walker {way} {{ points: {LIST}(1, 2, 3), passes: {LIST}(#Bridge, #Well) }}");
+    let walker = format!(
+        "#Walker {way} {{ points: {LIST}(1, 2, 3), passes: {LIST}(#Bridge, #Well), \
+                 waits: {LIST}({PAIR}(#Bridge, 1), {PAIR}(#Well, 2)) }}"
+    );
     let text = |walker: &str| {
         format!(
             "#Top {} [ {walker} -- #Bridge -- #Well ]",
@@ -229,6 +235,8 @@ fn a_list_that_gets_shorter_in_the_file_is_shorter_in_the_game() -> Answer {
         (now.points, now.passes),
         (vec![1.0, 2.0, 3.0], vec![bridge, well])
     );
+    assert_eq!(now.waits, HashMap::from([(bridge, 1), (well, 2)]));
+    assert_eq!(game.notes("a.bsn"), []);
     let shorter = format!("#Walker {way} {{ points: {LIST}(4), passes: {LIST}(#Well) }}");
     save(&mut game, top, &text(&shorter))?;
     let now = game.get::<Way>(walker).ok_or("a way")?;

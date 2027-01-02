@@ -16,16 +16,42 @@ use bevy::reflect::{
 use serde::Serialize as _;
 use wrensmith_bsn::{Limits, is_name, quote, read_value};
 
+use super::Maker;
 use super::files::Files;
 use super::leaf;
 use super::lists::write_list;
 
 /// Writes a value whole, with the name of each type. Returns nothing for one that a scene file
-/// cannot hold, such as the number of an entity.
+/// cannot hold, such as the number of an entity, and for one that nobody could read again.
 pub fn write(registry: &TypeRegistry, files: &Files, value: &dyn PartialReflect) -> Option<String> {
     let mut out = String::new();
     write_into(registry, files, value, &mut out)?;
-    Some(out)
+    // One value alone is right when it is written.
+    (!out.contains(['(', '{']) || reads_back(registry, files, value, &out)).then_some(out)
+}
+
+fn reads_back(
+    registry: &TypeRegistry,
+    files: &Files,
+    value: &dyn PartialReflect,
+    text: &str,
+) -> bool {
+    let Ok(read) = read_value(text, Limits::default()) else {
+        return false;
+    };
+    // Nothing is loaded for this, and a thing is never in such a text.
+    let (files, nobody) = (files.only_names(), |_: &str| None);
+    let mut maker = Maker::new(registry, &files, &nobody);
+    // A game puts it over the value that is there. Not each of these types can be made from nothing.
+    let is_read = match value.reflect_clone() {
+        Ok(mut there) => maker
+            .write_value(there.as_partial_reflect_mut(), &read)
+            .is_ok(),
+        Err(_no_copy) => value
+            .get_represented_type_info()
+            .is_some_and(|info| maker.make_value(info.type_id(), &read).is_ok()),
+    };
+    is_read && maker.misfits.is_empty()
 }
 
 pub(super) fn write_into(
@@ -112,7 +138,7 @@ fn write_named<'v>(
     Some(())
 }
 
-pub(super) fn write_listed<'v>(
+fn write_listed<'v>(
     registry: &TypeRegistry,
     files: &Files,
     fields: impl Iterator<Item = Option<&'v dyn PartialReflect>>,

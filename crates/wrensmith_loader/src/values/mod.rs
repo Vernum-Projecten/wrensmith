@@ -36,7 +36,7 @@ use bevy::reflect::{
 use wrensmith_bsn::{Fields, LIST, ListedValue, NamedValue, PAIR, Path, Value, ValueKind};
 
 pub use files::Files;
-use lists::{is_list, put};
+use lists::{is_list, put, tuple_values};
 pub use texts::texts_in;
 pub use types::{find_type, split};
 pub use write::write;
@@ -174,10 +174,11 @@ impl<'a> Maker<'a> {
             let made = self.make_value(kind.type_id(), value)?;
             return put(target, made);
         }
-        if let (Some((first, second)), TypeInfo::Tuple(info)) = (value.pair(), info) {
-            check_count(2, info.field_len())?;
-            let pair = [first.clone(), second.clone()];
-            self.write_listed(&pair, &mut target.reflect_mut());
+        if let TypeInfo::Tuple(info) = info
+            && let Some(values) = tuple_values(value, info.field_len())
+        {
+            check_count(values.len(), info.field_len())?;
+            self.write_listed(&values, &mut target.reflect_mut());
             return Ok(());
         }
         match (&value.kind, info) {
@@ -301,8 +302,10 @@ impl<'a> Maker<'a> {
         if is_list(kind) {
             return self.make_list(kind, value);
         }
-        if let (Some((first, second)), TypeInfo::Tuple(_)) = (value.pair(), kind.type_info()) {
-            return self.make_tuple(kind, &[first.clone(), second.clone()], value.text);
+        if let TypeInfo::Tuple(info) = kind.type_info()
+            && let Some(values) = tuple_values(value, info.field_len())
+        {
+            return self.make_tuple(kind, &values, value.text);
         }
         match &value.kind {
             ValueKind::Type { path, fields } => self.make_from_default(kind, path, fields),

@@ -13,10 +13,10 @@ use bevy::reflect::set::DynamicSet;
 use bevy::reflect::{
     PartialReflect, ReflectMut, ReflectOwned, ReflectRef, TypeInfo, TypeRegistration, TypeRegistry,
 };
-use wrensmith_bsn::{LIST, PAIR, Value};
+use wrensmith_bsn::{LIST, Limits, ListedValue, NotYet, PAIR, Value, not_yet};
 
 use super::files::Files;
-use super::write::{write_into, write_listed};
+use super::write::write_into;
 use super::{Maker, Misfit, check_count, misfit, whole};
 
 /// Whether a type has rows, and a file says all of them or none.
@@ -25,6 +25,16 @@ pub(super) fn is_list(kind: &TypeRegistration) -> bool {
         kind.type_info(),
         TypeInfo::List(_) | TypeInfo::Array(_) | TypeInfo::Map(_) | TypeInfo::Set(_)
     )
+}
+
+/// Returns the values of a tuple in the form of a file: a pair, or a list for any other number.
+pub(super) fn tuple_values<'t>(value: &Value<'t>, count: usize) -> Option<Vec<ListedValue<'t>>> {
+    if count == 2 {
+        let (first, second) = value.pair()?;
+        Some(vec![first.clone(), second.clone()])
+    } else {
+        value.rows().map(<[_]>::to_vec)
+    }
 }
 
 impl Maker<'_> {
@@ -100,7 +110,7 @@ impl Maker<'_> {
 
     fn each_row(
         &mut self,
-        rows: &[wrensmith_bsn::ListedValue<'_>],
+        rows: &[ListedValue<'_>],
         mut take: impl FnMut(&mut Self, &Value<'_>) -> Result<(), Misfit>,
     ) {
         for (at, row) in rows.iter().enumerate() {
@@ -149,7 +159,8 @@ pub(super) fn put(
     }
 }
 
-/// Writes a list with all of its rows. Returns nothing when it has none or one of them has no text.
+/// Writes a list with all of its rows. Returns nothing when one of them has no text, or when Bevy's reader would refuse
+/// the file for it.
 pub(super) fn write_list(
     registry: &TypeRegistry,
     files: &Files,
@@ -164,27 +175,39 @@ pub(super) fn write_list(
     let rows: Vec<String> = match value.reflect_ref() {
         ReflectRef::List(list) => list.iter().map(row).collect::<Option<_>>()?,
         ReflectRef::Array(array) => array.iter().map(row).collect::<Option<_>>()?,
-        ReflectRef::Set(set) => in_order(set.iter().map(row).collect::<Option<_>>()?),
+        ReflectRef::Set(set) => in_order(value, set.iter().map(row).collect::<Option<_>>()?),
         ReflectRef::Map(map) => {
             let rows = map.iter().map(|(key, value)| {
                 let (key, value) = (row(key)?, row(value)?);
                 Some(format!("{PAIR}({key}, {value})"))
             });
-            in_order(rows.collect::<Option<_>>()?)
+            in_order(value, rows.collect::<Option<_>>()?)
         }
         _ => return None,
     };
-    out.push_str(LIST);
-    out.push('(');
-    out.push_str(&rows.join(", "));
-    out.push(')');
-    Some(())
+    let list = format!("{LIST}({})", rows.join(", "));
+    is_for_bevy(&list).then(|| out.push_str(&list))
 }
 
-/// Most of these types have another order in each run, and a file would change without an edit.
-fn in_order(mut rows: Vec<String>) -> Vec<String> {
-    rows.sort_unstable();
+/// Whether Bevy's reader takes a list. For the four here it has a repair that is not merged yet, and they are in nearly
+/// every scene.
+fn is_for_bevy(list: &str) -> bool {
+    use NotYet::{Exponent, HexEscape, NameLikeBool, NegativeNumber};
+    let waits = |it: &NotYet| matches!(it, NegativeNumber | Exponent | NameLikeBool | HexEscape);
+    not_yet(list, Limits::default()).is_ok_and(|all| all.keys().all(waits))
+}
+
+/// Gives the rows an order when their type has another one in each run, because a file would change without an edit.
+fn in_order(of: &dyn PartialReflect, mut rows: Vec<String>) -> Vec<String> {
+    if has_no_order(of.reflect_short_type_path()) {
+        rows.sort_unstable();
+    }
     rows
+}
+
+pub(super) fn has_no_order(name: &str) -> bool {
+    let name = name.split('<').next().unwrap_or(name);
+    name.ends_with("HashMap") || name.ends_with("HashSet")
 }
 
 /// Writes one row. Bevy reads no `(a, b)` in a file.
@@ -194,11 +217,17 @@ fn write_row(
     value: &dyn PartialReflect,
     out: &mut String,
 ) -> Option<()> {
-    if let ReflectRef::Tuple(pair) = value.reflect_ref()
-        && pair.field_len() == 2
-    {
-        out.push_str(PAIR);
-        return write_listed(registry, files, pair.iter_fields().map(Some), out);
+    let ReflectRef::Tuple(tuple) = value.reflect_ref() else {
+        return write_into(registry, files, value, out);
+    };
+    out.push_str(if tuple.field_len() == 2 { PAIR } else { LIST });
+    out.push('(');
+    for (at, value) in tuple.iter_fields().enumerate() {
+        if at > 0 {
+            out.push_str(", ");
+        }
+        write_row(registry, files, value, out)?;
     }
-    write_into(registry, files, value, out)
+    out.push(')');
+    Some(())
 }

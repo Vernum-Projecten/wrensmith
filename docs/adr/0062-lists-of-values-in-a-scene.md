@@ -30,15 +30,20 @@ this can change. The facts are in [research.md](../research.md#lists-of-values-i
    Bevy's reader takes that as any other type with values, and a test holds it against ours. There is no such type in
    Rust. The library knows the two names.
 2. **The same form is for every type with rows in Bevy's reflection:** lists, arrays, sets and maps. A map has a pair in
-   each row. What has no order in Rust is written in the order of its text, so a file does not change by itself.
-3. **A file says all rows or none.** The list of a file takes the place of the whole list that was there, also over that
+   each row. A row with three values or more is a list itself. A `HashMap` and a `HashSet` are written in the order of
+   their text, so a file does not change by itself. Every other type keeps its own order.
+3. **The app writes only what can be read again.** That leaves out a list of ranges or of letters, because Bevy's reader
+   refuses the whole file for one, and a list of things. It also leaves out an `IndexSet`, which Bevy cannot make from a
+   file. Such a list stays locked in the inspector.
+4. **A file says all rows or none.** The list of a file takes the place of the whole list that was there, also over that
    of another scene. Single rows have no name that would hold when somebody adds one.
-4. **A row that does not fit is left out, and the log names its place.** An array needs all of its rows, so there the
+5. **A row that does not fit is left out, and the log names its place.** An array needs all of its rows, so there the
    whole array is left out.
-5. **Only our library makes a list of it.** A game without the library, or with an older one, leaves the list out and says
+6. **Only our library makes a list of it.** A game without the library, or with an older one, leaves the list out and says
    so. Before the app writes the first list into a project, it offers the newer library
-   ([#443](https://github.com/Vernum-Projecten/wrensmith/issues/443)).
-6. **When Bevy gets a form of its own, that one is written.** The library then reads both, and the app rewrites the lists
+   ([#443](https://github.com/Vernum-Projecten/wrensmith/issues/443)). Until it does, an edit that would write a list
+   along with the value beside it is refused.
+7. **When Bevy gets a form of its own, that one is written.** The library then reads both, and the app rewrites the lists
    in the step that moves a project to that version of Bevy.
 
 ## Consequences

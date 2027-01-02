@@ -147,8 +147,9 @@ impl Flat {
     fn make_values(&mut self, registry: &TypeRegistry) {
         let mut things = std::mem::take(&mut self.things);
         let mut left_out = std::mem::take(&mut self.left_out);
-        // The things have no entities yet, and any one shows whether the rest fits.
-        let nobody = |_: usize| Some(Entity::PLACEHOLDER);
+        // The things have no entities yet, and any one shows whether the rest fits. Each has its own, because a list
+        // can have one of them only once.
+        let nobody = |at: usize| Entity::from_raw_u32(u32::try_from(at).ok()?);
         for component in things.iter_mut().flat_map(|thing| &mut thing.components) {
             let made = self.make(registry, component, &self.loads, &nobody, &mut left_out);
             let mut parts = component.layers.iter().flat_map(|layer| &layer.parts);
