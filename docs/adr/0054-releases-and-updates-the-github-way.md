@@ -31,6 +31,8 @@ yet, so there is no old way to support.
    everything again that a trial on `main` had built before, which took more than an hour each time.
    - **Somebody starts `release.yml` by hand on `main`.** It builds and tries the packages, waits for an approval, signs them
      for macOS and Windows, makes the proof and plays a game with each.
+   - **The games are built beside the packages,** because nearly all of a game is Bevy. The app builds only what is left, and that a game
+     builds from nothing is tried each night.
    - **The tag stands on the same commit.** It finds the green run of that commit, takes its five packages and holds each against the
      proof: our workflow, this commit, `main`. Without such a run, or with any other file, it stops. After one more approval it
      signs them for installed apps. Then [`gh release create`](https://cli.github.com/manual/gh_release_create) uploads all files and publishes.
