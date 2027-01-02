@@ -34,7 +34,7 @@ pub(crate) struct Flat {
     pub(crate) needs: Vec<AssetPath<'static>>,
     /// The scenes in it that are not there.
     pub(crate) missing: Vec<AssetPath<'static>>,
-    /// Nothing at all stands in its own file.
+    /// Its own file has no bytes now.
     pub(crate) is_blank: bool,
     /// The scenes in it that are empty or no scenes now, so somebody can be in the middle of writing them.
     pub(crate) unfinished: Vec<AssetPath<'static>>,

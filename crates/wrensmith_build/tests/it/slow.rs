@@ -155,30 +155,39 @@ fn report(template: &Template, begun: Instant, steps: usize) {
     eprintln!("{}: {seconds} seconds, {steps} steps", template.id());
 }
 
+/// Saves a scene, and then one inside it, until the running game shows each.
+fn follows(game: &RunningGame, scenes: &Path) -> Answer {
+    let (first, inner) = (scenes.join("first.bsn"), scenes.join("inner.bsn"));
+    let text = std::fs::read_to_string(&first)?;
+    std::fs::write(&inner, "#Inner\n")?;
+    let with_inner = format!("{text}\n--\n:\"scenes/inner.bsn\"\n");
+    for (file, text) in [(&first, with_inner.as_str()), (&inner, "#Inner\n")] {
+        // The loader writes this into the log each time when the first scene shows something new.
+        let count = || {
+            let says = "first.bsn changed, and shows in 1 places";
+            game.details().raw().matches(says).count()
+        };
+        let (before, begun) = (count(), Instant::now());
+        let mut more = String::new();
+        while count() == before {
+            if let Some(end) = game.wait(Duration::ZERO) {
+                return Err(format!("{end:?}: {}", game.details()).into());
+            }
+            assert!(begun.elapsed() < SHOWS, "{}", game.details());
+            // Nobody knows when the game has read the scene for the first time.
+            more.push('\n');
+            std::fs::write(file, format!("{text}{more}"))?;
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    }
+    Ok(())
+}
+
 /// Starts the game as the app does, and sees that it shows a changed scene and goes on without a mistake.
 fn plays(programs: &Arc<Programs>, project: &TrustedProject) -> Answer {
     let folder = project.root().folder();
     let game = RunningGame::start(programs, project, &the_game(folder)?)?;
-    let scene = folder.join("assets/scenes/first.bsn");
-    let text = std::fs::read_to_string(&scene)?;
-    // The loader writes this into the log when a changed file shows.
-    let shows = || {
-        game.details()
-            .raw()
-            .contains("first.bsn changed, and shows in 1 places")
-    };
-    let begun = Instant::now();
-    let mut more = String::new();
-    while !shows() && begun.elapsed() < SHOWS {
-        // Nobody knows when the game has read the scene for the first time.
-        more.push('\n');
-        std::fs::write(&scene, format!("{text}{more}"))?;
-        std::thread::sleep(Duration::from_secs(2));
-        if let Some(end) = game.wait(Duration::ZERO) {
-            return Err(format!("{end:?}: {}", game.details()).into());
-        }
-    }
-    assert!(shows(), "{}", game.details());
+    follows(&game, &folder.join("assets/scenes"))?;
     let ended = game.wait(PLAYED);
     let words = game.details().raw().clone();
     if let Some(end) = ended {

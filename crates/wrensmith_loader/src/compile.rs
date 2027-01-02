@@ -28,7 +28,7 @@ pub(crate) struct Source {
     pub(crate) is_missing: bool,
     /// The file is there and is no scene now.
     pub(crate) has_mistake: bool,
-    /// Nothing at all stands in the file.
+    /// The file has no bytes, as one that a program is about to write. A scene that somebody emptied has an empty line.
     pub(crate) is_blank: bool,
 }
 
@@ -99,7 +99,7 @@ impl Source {
             registry,
             files,
             source: Self {
-                is_blank: text.trim().is_empty(),
+                is_blank: text.is_empty(),
                 ..Self::default()
             },
         };

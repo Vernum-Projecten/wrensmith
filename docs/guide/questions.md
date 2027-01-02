@@ -62,6 +62,11 @@ Consoles, Apple TV and visionOS are not planned. Bevy does not support them.
 You can build scenes without code. The rules of a game are Rust code, written by you or by an
 AI tool. A visual programming language is not planned.
 
+## Does my running game show a scene that I save?
+
+Yes, at once, when Wrensmith started the game. Models and pictures do the same. When you start the game in a terminal, use
+`WRENSMITH_FOLLOW=1 cargo run`, or `$env:WRENSMITH_FOLLOW = 1; cargo run` in PowerShell. Nothing is built again for it.
+
 ## How is it different from Unreal Engine, Unity or Godot?
 
 The [comparison](../comparison.md) puts them side by side, including what Wrensmith will not

@@ -192,7 +192,7 @@ impl Follows {
             *path.source() == AssetSourceId::Default && keys.contains(&key(path.path()))
         };
         // What failed before can work now, such as a scene whose inner one had it inside again.
-        let mut again: HashSet<AssetPath<'static>> = self.failed.drain().collect();
+        let mut again = std::mem::take(&mut self.failed);
         again.extend(changed.into_iter().map(AssetPath::from));
         // Bevy notes which file is made of which others only while it watches.
         for (id, patch) in world.resource::<Assets<ScenePatch>>().iter() {

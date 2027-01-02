@@ -253,7 +253,7 @@ fn a_file_that_is_empty_for_a_moment_keeps_what_it_showed() -> Answer {
     let top = game.spawn("a.bsn")?;
     let own = game.app.world_mut().spawn(ChildOf(top)).id();
     let file = game.load("a.bsn");
-    game.change("a.bsn", " \n", |world| {
+    game.change("a.bsn", "", |world| {
         let patches = world.resource::<Assets<ScenePatch>>();
         let scene = patches.get(&file).and_then(LoadedScene::of);
         scene.is_some_and(|scene| scene.name().is_none())
@@ -264,6 +264,30 @@ fn a_file_that_is_empty_for_a_moment_keeps_what_it_showed() -> Answer {
     assert_eq!(game.named("Top"), top);
     change_until_lamp(&mut game, "#Top LAMP", top)?;
     assert_eq!(game.children(top), [own]);
+    Ok(())
+}
+
+/// Wrensmith writes this when somebody removes everything from a scene and saves.
+#[test]
+fn a_scene_that_somebody_emptied_is_empty_in_the_game_too() -> Answer {
+    let files = [
+        (
+            "top.bsn",
+            "#Top HOUSE { rooms: 1 } CHILDREN [ :\"inner.bsn\" #Inner ]",
+        ),
+        ("inner.bsn", "LAMP"),
+    ]
+    .map(|(name, text)| (name, scene(text)));
+    let files = [0, 1].map(|at: usize| (files[at].0, &*files[at].1));
+    let mut game = Game::new(&files)?;
+    let top = game.spawn("top.bsn")?;
+    let inner = game.named("Inner");
+    game.change("inner.bsn", "\n", |world| {
+        world.get::<Lamp>(inner).is_none()
+    })?;
+    assert_eq!(rooms(&mut game, top)?, 1);
+    game.change("top.bsn", "\n", |world| world.get::<House>(top).is_none())?;
+    assert!(game.app.world().get_entity(inner).is_err());
     Ok(())
 }
 

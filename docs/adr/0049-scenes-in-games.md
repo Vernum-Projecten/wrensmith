@@ -62,8 +62,8 @@ has no date.
 | A file that nothing in the program loads | The value is left out, and a warning in the log names the file |
 | `ChildOf(#Door)` as a component | It is left out, as in the view. It could make a circle, and Bevy follows a circle for ever |
 | A changed file, while somebody works on the game | What changed in the file comes from the file. Everything else stays as the game has it, and so does what Rust code put over the file |
-| A changed file with nothing in it | What is there stays. Many programs empty a file before they write it |
-| A scene inside another one that is empty or has a mistake now | The outer one stays as it is, also with its own changes, until the inner one is right. The log names it. A new start shows it without the inner one |
+| A changed file of zero bytes | What is there stays. Many programs empty a file before they write it. A scene that somebody emptied in Wrensmith has an empty line, and it is empty in the game too |
+| A scene inside another one that has zero bytes or a mistake now | The outer one stays as it is, also with its own changes, until the inner one is right. The log names it. A new start shows it without the inner one |
 | A missing scene in a scene that comes later | It shows, while somebody works on the game |
 
 ### How a game hears of a changed file
@@ -83,7 +83,8 @@ When only parts of a model are in use, the whole model is loaded and kept. Bevy 
 last export left out.
 
 What this does not see: a change that leaves time and size the same, a folder behind a link, files in a pack, and a `.bin` of a
-model that changes without its `.gltf`. Parts of a model show when Bevy lists their kind, such as meshes, pictures and materials.
+model that changes without its `.gltf`. A name with an umlaut that is written in two parts on the disk and as one letter in
+the scene is not the same here. Parts of a model show when Bevy lists their kind, such as meshes, pictures and materials.
 
 ### What hot reload keeps
 
