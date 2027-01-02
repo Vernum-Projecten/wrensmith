@@ -14,11 +14,12 @@ use async_channel::Receiver;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::dialog::DialogFooter;
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::{ActiveTheme, WindowExt, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, AppContext, AsyncApp, Entity, FocusHandle, FutureExt as _, ParentElement, SharedString,
-    Styled, Window,
+    App, AppContext, AsyncApp, Entity, FocusHandle, FutureExt as _, IntoElement, ParentElement,
+    ScrollHandle, SharedString, Styled, Window, div,
 };
 use wrensmith_project::trust::TrustEnded;
 
@@ -28,8 +29,9 @@ use crate::layouts::give_back;
 use crate::pieces::{WithTip, button, text};
 use crate::projects;
 use crate::scenes::open::LeftWork;
-use crate::scenes::unsaved::Left;
+use crate::scenes::unsaved::{Left, words_of_a_question};
 use crate::theme::scaled;
+use crate::window::reading;
 
 /// Why everything of the project stopped.
 #[derive(Clone, Copy)]
@@ -149,6 +151,9 @@ pub(super) fn show(
     let before = window.focused(cx);
     let is_new = Cell::new(true);
     let project = project.clone();
+    let scroll = left
+        .as_ref()
+        .map_or_else(ScrollHandle::new, |left| left.read(cx).scroll().clone());
     window.open_dialog(cx, move |dialog, window, cx| {
         if is_new.replace(false) {
             let first = left.as_ref().map(|left| left.read(cx).next().clone());
@@ -193,24 +198,40 @@ pub(super) fn show(
                 close(window, cx);
             });
         let stays = left.clone();
-        let what = what.into_iter().enumerate();
+        let news = left.as_ref().map(|left| left.read(cx).news());
+        let (work, place) = (left.clone(), scroll.clone());
+        let words = move |cx: &App| {
+            let what = what.iter().enumerate();
+            let words = v_flex()
+                .flex_shrink_0()
+                .w_full()
+                .gap_3()
+                // It is there without words too, so that a screen reader hears them when they come.
+                .children(news.map(|news| {
+                    LiveRegion::new("news", news.map_or_default(SharedString::from))
+                        .assertive()
+                        .when(news.is_none(), Styled::absolute)
+                }))
+                .children(what.map(|(place, words)| text(("what", place), *words)))
+                .child(
+                    text("folder", folder.clone()).font_family(cx.theme().mono_font_family.clone()),
+                )
+                .children(work.clone());
+            words_of_a_question("folder-question", &place, words.into_any_element(), cx)
+        };
         dialog
             .title(SharedString::from(title))
             .width(scaled(560., cx))
-            .child(
-                v_flex()
-                    .gap_3()
-                    .children(what.map(|(place, words)| text(("what", place), words)))
-                    .child(text("folder", folder).font_family(cx.theme().mono_font_family.clone()))
-                    .children(left.clone()),
-            )
+            .content(move |content, _, cx| content.min_h_0().child(words(cx)))
             .footer(
-                DialogFooter::new()
-                    .flex_row_dir(cx)
-                    .flex_wrap()
-                    .justify_between()
-                    .child(closes)
-                    .children(look),
+                reading::scrolls_with_keys(div(), &scroll).child(
+                    DialogFooter::new()
+                        .flex_row_dir(cx)
+                        .flex_wrap()
+                        .justify_between()
+                        .child(closes)
+                        .children(look),
+                ),
             )
             // It comes by itself, and then a click that was meant for the window lies beside it.
             .overlay_closable(false)

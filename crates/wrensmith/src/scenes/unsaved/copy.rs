@@ -227,6 +227,7 @@ impl Question {
                     }
                     if this.is_safe() {
                         this.news = Some(Text::new("unsaved.safe"));
+                        this.scroll.set_offset(gpui_kit::Point::default());
                     }
                     this.decides(window, cx);
                 }

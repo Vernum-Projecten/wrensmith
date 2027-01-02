@@ -9,7 +9,7 @@ use wrensmith_scene::file::Recovery;
 
 use super::inspector::{self, type_in};
 use super::kept::keep_work;
-use super::tools::can_undo;
+use super::unsaved::is_above;
 use super::*;
 use crate::another_folder::{has, rename, replace, wait_question};
 
@@ -96,6 +96,36 @@ fn work_of_a_folder_that_was_replaced_can_be_saved_elsewhere(cx: &mut TestAppCon
     wait_words("Another project is in this folder now", cx);
 }
 
+/// As in the question before something closes.
+#[gpui_kit::test]
+fn the_keyboard_reaches_every_scene_of_a_folder_that_was_replaced(cx: &mut TestAppContext) {
+    let (desk, _folder, window) = replaced(cx);
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    size_text(200, &desk, window, cx);
+    for _ in 0..4 {
+        press(window, "pageup", cx);
+    }
+    assert!(!is_above("close-project", ("unsaved", 1_usize), window, cx));
+    wait_so("the last scene", cx, |cx| {
+        press(window, "pagedown", cx);
+        is_above("close-project", ("unsaved", 1_usize), window, cx)
+    });
+    // What the question says at the end stands above everything.
+    for name in ["a.bsn", "b.bsn"] {
+        press(window, "enter", cx);
+        wait_so("the window of the system", cx, |cx| {
+            cx.did_prompt_for_new_path()
+        });
+        let file = desk.path(name);
+        cx.simulate_new_path_selection(|_| Some(file.clone()));
+        wait_words(&format!("{name}."), cx);
+    }
+    wait_words("Everything is safe now.", cx);
+    wait_so("the words", cx, |cx| {
+        is_above("close-project", ("what", 0_usize), window, cx)
+    });
+}
+
 /// The person closes the question, and their own folder has another name since.
 #[gpui_kit::test]
 fn work_of_a_folder_that_moved_is_in_its_new_place(cx: &mut TestAppContext) {
@@ -174,7 +204,10 @@ fn a_project_that_opens_at_its_new_place_has_one_window(cx: &mut TestAppContext)
     press(old, keys("cmd-shift-a", "ctrl-shift-a"), cx);
     wait_id("add", cx);
     press(old, "enter", cx);
-    wait_so("the edit", cx, |cx| look(old, cx, can_undo) == Some(true));
+    // The kept work can be undone already, so only the selection says that the edit came.
+    wait_so("the edit", cx, |_| {
+        fs::read_to_string(desk.path("programs/selected")).is_ok_and(|it| it.contains("Things"))
+    });
     let moved = folder.with_file_name("moved");
     rename(&folder, &moved);
     open_at(&moved, old, cx);

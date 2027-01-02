@@ -10,6 +10,7 @@
 mod buttons;
 mod copy;
 mod left;
+mod rows;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -22,35 +23,33 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::dialog::DialogId;
 use gpui_kit::component::live_region::LiveRegion;
-use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, AsyncWindowContext, Context, Entity, FocusHandle,
-    FutureExt as _, Global, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    Styled, Task, WeakEntity, Window, div,
+    FutureExt as _, Global, InteractiveElement, IntoElement, ParentElement, Point, Render,
+    ScrollHandle, SharedString, Styled, Task, WeakEntity, Window,
 };
 use wrensmith_desk::{DeskError, UnsavedScene};
-use wrensmith_link::message::{PathInProject, Refusal, SceneFile};
-use wrensmith_project::Foreign;
+use wrensmith_link::message::{PathInProject, Refusal, SceneFile, SceneState};
 
 use super::gone;
-use super::name;
 use super::open::{Deciding, NotSaved, OpenScenes, Opened, send_typed, until_done};
 use crate::engine::when_all_went;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::messages;
-use crate::pieces::{mark, muted, text};
+use crate::pieces::{mark, text};
 use crate::process;
 use crate::project::Project;
 use crate::projects;
-use crate::theme::{TextSizes, scaled};
+use crate::theme::scaled;
 use buttons::Buttons;
 use copy::Copy;
+use rows::{About, draw, folder_of, list};
 
 pub(crate) use left::Left;
+pub(crate) use rows::words_of_a_question;
 
 /// How long the work may take to go.
 const GOES: Duration = Duration::from_secs(5);
@@ -58,6 +57,9 @@ const GOES: Duration = Duration::from_secs(5);
 /// How long the last edits have to come into their scenes before the question. The answer about the work does not wait
 /// for a slow disk, and this does.
 const COMES: Duration = Duration::from_secs(2);
+
+/// The answer about one save.
+type Saved = Task<Result<SceneState, NotSaved>>;
 
 /// What happens when nothing unsaved is left.
 type Then = Box<dyn FnOnce(&mut Window, &mut App)>;
@@ -295,6 +297,7 @@ fn open(
             news: None,
             then: Some(then),
             save: cx.focus_handle(),
+            scroll: ScrollHandle::new(),
             dialog: None,
             work: None,
         }
@@ -424,7 +427,10 @@ fn show(question: &Entity<Question>, window: &mut Window, cx: &mut App) {
             .title(SharedString::from(question.read(cx).title()))
             .width(scaled(560., cx))
             .overlay_closable(false)
-            .child(question.clone())
+            .content({
+                let question = question.clone();
+                move |content, _, _| content.min_h_0().child(question.clone())
+            })
             .footer(buttons.clone())
             // The buttons say what they do. Enter elsewhere in the dialog does nothing.
             .on_ok(|_, _, _| false)
@@ -472,6 +478,8 @@ struct Question {
     news: Option<Text>,
     then: Option<Then>,
     save: FocusHandle,
+    /// Where the list and the words are. The arrow and page keys move them while the focus is on a button.
+    scroll: ScrollHandle,
     dialog: Option<DialogId>,
     /// Dropping it takes back what did not begin yet.
     work: Option<Task<()>>,
@@ -593,27 +601,45 @@ impl Question {
 
     fn save_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut on_their_way = Vec::new();
-        for row in &mut self.rows {
+        for row in &self.rows {
             let Some(asked) = self.asked.get(row.of) else {
                 continue;
             };
-            row.how = How::IsSaving;
             let scene = row.seen.scene().clone();
             let saved = asked
                 .scenes
                 .update(cx, |scenes, cx| scenes.save(&scene, cx));
             on_their_way.push((row.of, scene, saved));
         }
+        self.follow_the_saves(on_their_way, window, cx);
+    }
+
+    /// Goes on when everything is saved. Each scene says by itself when it is, because the disk of another one can take long.
+    fn follow_the_saves(
+        &mut self,
+        on_their_way: Vec<(usize, PathInProject, Saved)>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut waits = Vec::new();
+        for (of, scene, saved) in on_their_way {
+            let is_it = |row: &&mut Row| row.of == of && *row.seen.scene() == scene;
+            if let Some(row) = self.rows.iter_mut().find(is_it) {
+                row.how = How::IsSaving;
+            }
+            waits.push(cx.spawn(async move |this, cx| {
+                let saved = saved.await;
+                this.update(cx, |this, cx| {
+                    cx.notify();
+                    this.is_saved(of, &scene, saved.err().as_ref())
+                })
+            }));
+        }
         cx.notify();
         self.work = Some(cx.spawn_in(window, async move |this, cx| {
             let mut has_failed = false;
-            for (of, scene, saved) in on_their_way {
-                let saved = saved.await;
-                let is_safe = this.update(cx, |this, cx| {
-                    cx.notify();
-                    this.is_saved(of, &scene, saved.err().as_ref())
-                });
-                has_failed |= matches!(is_safe, Ok(false));
+            for is_safe in waits {
+                has_failed |= matches!(is_safe.await, Ok(false));
             }
             if has_failed {
                 drop(this.update_in(cx, |this, window, cx| {
@@ -738,6 +764,8 @@ impl Question {
 
     fn asks_again(&mut self, news: Text, window: &mut Window, cx: &mut Context<Self>) {
         (self.stage, self.news) = (Stage::Asks, Some(news));
+        // The news stands above everything.
+        self.scroll.set_offset(Point::default());
         self.save.focus(window, cx);
         cx.notify();
     }
@@ -817,88 +845,6 @@ impl Question {
     }
 }
 
-/// What a row says about a scene.
-struct About<'a> {
-    scene: &'a PathInProject,
-    folder: SharedString,
-    how: &'a How,
-    /// Its work is in another place too.
-    has_copy: bool,
-    /// Only the app still has it.
-    is_gone: bool,
-    says: Option<SharedString>,
-}
-
-/// Draws the row of one scene with unsaved work.
-fn draw<B: IntoElement>(
-    place: usize,
-    about: About<'_>,
-    button: Option<B>,
-    cx: &App,
-) -> impl IntoElement + use<B> {
-    let says_gone = about.is_gone && !about.has_copy;
-    let theme = cx.theme();
-    let sign = match about.how {
-        How::Waits if about.has_copy => mark(IconName::CircleCheck)
-            .text_color(theme.success)
-            .into_any_element(),
-        How::Waits if says_gone => mark(IconName::TriangleAlert)
-            .text_color(theme.warning)
-            .into_any_element(),
-        How::Waits => mark(IconName::Mountain)
-            .text_color(theme.muted_foreground)
-            .into_any_element(),
-        How::IsSaving => div()
-            .flex_shrink_0()
-            .child(Spinner::new().small())
-            .into_any_element(),
-        How::Failed(_) => mark(IconName::CircleX)
-            .text_color(theme.danger)
-            .into_any_element(),
-    };
-    h_flex()
-        .id(("unsaved", place))
-        .test_support()
-        .flex_row_dir(cx)
-        .w_full()
-        .items_start()
-        .gap_3()
-        .p_3()
-        .when(place > 0, |this| {
-            this.border_t_1().border_color(theme.border)
-        })
-        .child(sign)
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .child(text("name", name(about.scene)).font_semibold())
-                .child(muted("folder", about.folder, cx).text_small())
-                .children(says_gone.then(|| text("gone", Text::new("unsaved.gone")).text_small()))
-                .children(about.says.map(|says| text("says", says).text_small()))
-                .children(button),
-        )
-}
-
-/// Draws the rows in a frame, which scrolls when there are many.
-fn list(rows: impl IntoIterator<Item = impl IntoElement>, cx: &App) -> impl IntoElement {
-    v_flex()
-        .id("unsaved-list")
-        .w_full()
-        .max_h(scaled(260., cx))
-        .overflow_y_scrollbar()
-        .border_1()
-        .border_color(cx.theme().border)
-        .rounded(cx.theme().radius)
-        .children(rows)
-}
-
-/// Returns the folder of a scene inside its project, for a person.
-fn folder_of(scene: &PathInProject) -> String {
-    let folder = scene.as_str().rsplit_once('/');
-    Foreign::<String>::from(folder.map_or("", |(folder, _)| folder)).to_string()
-}
-
 fn reason(why: &NotSaved) -> SharedString {
     match why {
         NotSaved::Said(DeskError::Refused(Refusal::FileChanged)) => {
@@ -920,10 +866,8 @@ impl Render for Question {
         };
         let news = self.news.map_or_default(SharedString::from);
         let sentences = self.no_value.iter().chain(&self.not_taken);
-        v_flex()
-            .id("unsaved-question")
-            .test_support()
-            .text_normal()
+        let words = v_flex()
+            .flex_shrink_0()
             .w_full()
             .gap_3()
             // It stays without words too, so that a screen reader hears them when they come.
@@ -954,5 +898,7 @@ impl Render for Question {
             }))
             .children((!rows.is_empty()).then(|| list(rows, cx)))
             .children(about_games.map(|words: SharedString| text("game", words)))
+            .into_any_element();
+        words_of_a_question("unsaved-question", &self.scroll, words, cx)
     }
 }

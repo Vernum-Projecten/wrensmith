@@ -8,17 +8,17 @@ use std::path::PathBuf;
 
 use async_channel::Sender;
 use gpui_kit::component::StyledExt;
-use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::v_flex;
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, FocusHandle, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window,
+    Context, FocusHandle, IntoElement, ParentElement, Point, Render, ScrollHandle, Styled, Task,
+    Window,
 };
 use wrensmith_desk::SceneCopy;
 use wrensmith_link::message::PathInProject;
 
+use super::How;
 use super::copy::{self, Copy, choose};
-use super::{About, How, draw, folder_of, list};
+use super::rows::{About, draw, folder_of, list};
 use crate::language::Text;
 use crate::pieces::{WithTip, at_start, button, text};
 use crate::scenes::open::LeftWork;
@@ -50,6 +50,8 @@ pub(crate) struct Left {
     writes: Vec<Task<()>>,
     /// The person tried to leave, and some work would be gone.
     was_held: bool,
+    /// Where the words of the question are. The news stands above all of them.
+    scroll: ScrollHandle,
     _comes: Task<()>,
 }
 
@@ -96,6 +98,7 @@ impl Left {
             chosen: None,
             writes: Vec::new(),
             was_held: false,
+            scroll: ScrollHandle::new(),
             _comes: comes,
         }
     }
@@ -131,7 +134,24 @@ impl Left {
     /// Says that the question stays, because some work would be gone.
     pub(crate) fn holds(&mut self, cx: &mut Context<Self>) {
         self.was_held = true;
+        self.scroll.set_offset(Point::default());
         cx.notify();
+    }
+
+    pub(crate) const fn scroll(&self) -> &ScrollHandle {
+        &self.scroll
+    }
+
+    /// Returns what the question says above everything else.
+    pub(crate) fn news(&self) -> Option<Text> {
+        if self.rows.is_empty() {
+            None
+        } else if self.has_work() {
+            let is_held = self.was_held && self.can_be_lost();
+            is_held.then(|| Text::new("trust.ended.save_first"))
+        } else {
+            Some(Text::new("unsaved.safe"))
+        }
     }
 
     /// Gives up what has no copy, because the person said so.
@@ -193,6 +213,9 @@ impl Left {
                         this.work.is_settled(row.work.of().scene().clone());
                         this.stands(place, How::Waits, cx);
                         this.next().focus(window, cx);
+                        if !this.has_work() {
+                            this.scroll.set_offset(Point::default());
+                        }
                     }
                     // Another place has it already.
                     Err(_) if row.copy.is_some() => {}
@@ -278,24 +301,10 @@ impl Render for Left {
         }
         let rows = self.rows.iter().enumerate();
         let rows: Vec<_> = rows.map(|(place, row)| self.row(place, row, cx)).collect();
-        let is_safe = !self.has_work();
-        let news = if is_safe {
-            Some(Text::new("unsaved.safe"))
-        } else {
-            let is_held = self.was_held && self.can_be_lost();
-            is_held.then(|| Text::new("trust.ended.save_first"))
-        };
-        let has_news = news.is_some();
         v_flex()
             .w_full()
             .gap_3()
             .child(text("your-work", Text::new("trust.ended.your_work")).font_semibold())
-            // It is there without words too, so that a screen reader hears them when they come.
-            .child(
-                LiveRegion::new("news", news.map_or_default(SharedString::from))
-                    .assertive()
-                    .when(!has_news, Styled::absolute),
-            )
             .children(self.later().map(|words| text("later", words)))
             .child(list(rows, cx))
             .into_any_element()

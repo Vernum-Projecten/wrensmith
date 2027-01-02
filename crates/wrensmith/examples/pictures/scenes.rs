@@ -305,7 +305,20 @@ pub(crate) fn coming(to: &Path) -> Made {
     scene.wait("the reason", &|window| {
         window.try_find(("no-value", 0_usize)).is_some()
     })?;
-    scene.draw("unsaved-did-not-work", to)
+    scene.draw("unsaved-did-not-work", to)?;
+    all_saved(to)
+}
+
+/// The 3D view does not say what a click was for, and then nothing turns out to be unsaved.
+fn all_saved(to: &Path) -> Made {
+    let (desk, folder) = game("wrensmith_stand_in", &[("island-numb.bsn", HUT)])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island-numb.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.click("view")?;
+    scene.run("wrensmith::CloseProject", None)?;
+    scene.wait_for("go-on")?;
+    scene.draw("unsaved-all-saved", to)
 }
 
 /// The same question when nothing is unsaved.
@@ -322,7 +335,7 @@ fn only_the_game(to: &Path) -> Made {
 }
 
 /// The question before a project, the app and a restart take unsaved work with them.
-fn unsaved(to: &Path) -> Made {
+pub(crate) fn unsaved(to: &Path) -> Made {
     const SCENES: [&str; 2] = ["creatures/herd.bsn", "island.bsn"];
     let texts = SCENES.map(|name| (name, HUT));
     let (mut desk, folder) = game("wrensmith_stand_in", &texts)?;
@@ -358,6 +371,7 @@ fn unsaved(to: &Path) -> Made {
         })?;
         scene.settle()?;
         scene.draw("unsaved-failed", to)?;
+        scene.draw_strong("unsaved-failed", to)?;
         fs::set_permissions(&closed, usual)?;
     }
     scene.click("stay")?;
