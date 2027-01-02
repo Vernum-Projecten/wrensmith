@@ -49,12 +49,14 @@ fn the_ready_curves_go_as_those_of_bevy() -> Outcome {
         .iter()
         .filter(|name| NAMED.iter().all(|(it, _)| it != *name));
     let order = NAMED.iter().map(|(name, _)| *name).chain(others.copied());
+    // REUSE-IgnoreStart
     let mut wanted = String::from(
         "# SPDX-FileCopyrightText: 2026 Wrensmith contributors\n\
          # SPDX-License-Identifier: MIT OR Apache-2.0\n\n\
          # How each ready curve of Bevy goes, and our name for it, with the usual ones first. A test of the engine prints this file, in\n\
          # `questions/tests/curves.rs`.\n",
     );
+    // REUSE-IgnoreEnd
     for name in order {
         let curve = named(name).ok_or_else(|| format!("no curve {name}"))?;
         write!(wanted, "\n[[curve]]\nname = \"{name}\"\n")?;
