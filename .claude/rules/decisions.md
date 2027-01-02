@@ -43,6 +43,9 @@ same pull request. The reasons stand in `docs/adr/`.
 ## Inside
 
 - Each open scene has its own list of undo.
+- There is no save button in the bar. Mod+S, the File menu and the mark of unsaved work stay, and so do Undo and Redo. To start
+  the game saves everything first. A code file saves itself when the person goes to another window, and a scene waits for
+  the person, because people try things out in it.
 - A program in the terminal never writes to the clipboard by itself.
 - A game takes what it needs from us as a library. New games start in `src/lib.rs`.
 - The offer to take the newer library stays (#443).
