@@ -16,8 +16,10 @@ the product goes to `decisions.md` beside this file, and to `docs/adr/` when it 
 - Decide what fits the decisions that stand, and say afterwards what you decided. Ask the owner only for:
   - keys, passwords, sign-ins and payments
   - a message to another project, or a first publication on crates.io
-  - closing a warning of SonarQube Cloud or CodeQL, one yes for each
   - merging past a failing check
+- Claude decides about an exception for a check, and about closing a warning that is a false alarm (the owner,
+  2 January 2027). It is as small as it can be, its reason stands beside it, and the owner hears of it afterwards. A real
+  fault is repaired, and a red test never gets an exception.
 - A page that shows old and new is made for the owner to look at. The work does not wait for the answer.
 - Explain things to the owner in plain words, with what it means for a person who uses the app.
 
