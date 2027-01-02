@@ -6,6 +6,7 @@
 use gpui_kit::Action;
 use gpui_kit::component::input::{Redo, Undo};
 
+use crate::inspector::RemoveComponent;
 use crate::language::Text;
 use crate::menus::Item;
 use crate::project::CloseProject;
@@ -32,6 +33,9 @@ pub(super) fn usual(item: &Item, is_there: &dyn Fn(&dyn Action) -> bool) -> Opti
     }
     if let Some(why) = item.action().and_then(scene_tree::commands::why_not) {
         return Some(why);
+    }
+    if is(&RemoveComponent) {
+        return Some(Text::new("inspector.remove.nothing"));
     }
     if item.is_edit() {
         return Some(Text::new("palette.why.no_text"));

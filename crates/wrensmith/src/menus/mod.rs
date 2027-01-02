@@ -235,6 +235,15 @@ impl Menus {
         }
     }
 
+    /// Gives the command of an action another name, for what has the focus. No menu shows it, so none is built again.
+    pub(crate) fn name(&mut self, action: &dyn Action, name: &Name) {
+        for item in &mut self.items {
+            if !item.is_in_menu && item.action().is_some_and(|own| own.partial_eq(action)) {
+                item.name = name.clone();
+            }
+        }
+    }
+
     /// Returns the state of the item of an action, or nothing when it has no item.
     pub(crate) fn state(&self, action: &dyn Action) -> Option<State> {
         let mut items = self.items.iter();
