@@ -574,3 +574,129 @@ fn a_right_click_opens_the_menu_of_the_tree(cx: &mut TestAppContext) {
     press(window, "shift-f10", cx);
     wait_words("Put on the ground", cx);
 }
+
+/// A test reads where the camera went, as the engine that stands in writes it down.
+fn goes(desk: &Desk, to: &str, cx: &mut TestAppContext) {
+    wait_so(to, cx, |_| {
+        let went = fs::read_to_string(desk.path("programs/camera"));
+        went.is_ok_and(|went| went.starts_with(to))
+    });
+}
+
+#[gpui_kit::test]
+fn a_scene_shows_from_each_side_with_a_key_the_menu_and_the_mark(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_words("Side of the view: Perspective", cx);
+    for (key, side) in [
+        ("7", "Top"),
+        (keys("cmd-7", "ctrl-7"), "Bottom"),
+        ("1", "Front"),
+        (keys("cmd-1", "ctrl-1"), "Back"),
+        ("3", "Right"),
+        (keys("cmd-3", "ctrl-3"), "Left"),
+    ] {
+        press(window, key, cx);
+        goes(&desk, &format!("Side({side})"), cx);
+        wait_words(&format!("Side of the view: {side}"), cx);
+    }
+    press(window, "5", cx);
+    goes(&desk, "Side(Free)", cx);
+    wait_words("Side of the view: Perspective", cx);
+    click("side", cx);
+    assert!(is_marked("Perspective", window, cx));
+    let top = look(window, cx, |window| {
+        window.find_by_label("Top").bounds().center()
+    });
+    click_at(window, top.unwrap(), cx);
+    wait_words("Side of the view: Top", cx);
+    // The ball with the letter lies over the other one when it points at the person.
+    click("axis-x", cx);
+    wait_words("Side of the view: Right", cx);
+    click("axis-x", cx);
+    wait_words("Side of the view: Left", cx);
+    click("axis-z-behind", cx);
+    wait_words("Side of the view: Back", cx);
+    // After a click the keys belong to the view.
+    press(window, "alt-left", cx);
+    goes(&desk, "Orbit { right: Amount(-15.0), up: Amount(0.0) }", cx);
+    wait_words("Side of the view: Perspective", cx);
+    assert!(!inputs(&desk).contains("Sign('7')"));
+}
+
+#[gpui_kit::test]
+fn the_keys_slide_the_camera_and_bring_it_nearer_also_in_a_flat_scene(cx: &mut TestAppContext) {
+    let (desk, window) = open("flat.bsn", cx);
+    for (key, to) in [
+        (
+            "shift-right",
+            "Pan { right: Amount(80.0), up: Amount(0.0) }",
+        ),
+        (
+            "shift-down",
+            "Pan { right: Amount(0.0), up: Amount(-80.0) }",
+        ),
+        ("+", "Zoom { factor: Amount(1.25) }"),
+        ("-", "Zoom { factor: Amount(0.8) }"),
+        ("=", "Zoom { factor: Amount(1.25) }"),
+    ] {
+        press(window, key, cx);
+        goes(&desk, to, cx);
+    }
+    let has = look(window, cx, |window| {
+        let all = ["side", "speed", "axes-mark"];
+        all.map(|id| !window.find_all(id).is_empty())
+    });
+    assert_eq!(has, Some([false; 3]), "a flat scene has one side");
+    let dead = unhandled(window, cx).unwrap();
+    assert!(dead.iter().any(|name| name == "Look from the top"));
+    assert!(dead.iter().any(|name| name == "Fly at 4 m/s"));
+}
+
+#[gpui_kit::test]
+fn the_speed_of_the_camera_stays_for_a_new_engine_and_another_project(cx: &mut TestAppContext) {
+    let (desk, window) = open("island.bsn", cx);
+    wait_words("Speed of the camera: 4 m/s", cx);
+    let speed = serde_json::json!({ "tenths": 5 });
+    act_with(window, "scene::FlyAt", speed, cx);
+    wait_words("Speed of the camera: 0.5 m/s", cx);
+    click("speed", cx);
+    assert!(is_marked("0.5 m/s", window, cx));
+    assert!(!is_marked("4 m/s", window, cx));
+    let fast = look(window, cx, |window| {
+        window.find_by_label("16 m/s").bounds().center()
+    });
+    click_at(window, fast.unwrap(), cx);
+    wait_words("Speed of the camera: 16 m/s", cx);
+    starts(&desk).last().unwrap().end();
+    wait_so("another engine", cx, |_| starts(&desk).len() == 2);
+    wait_for("the picture", cx, draws("island.bsn"));
+    wait_words("Speed of the camera: 16 m/s", cx);
+    let other = desk.game("flock", MAIN).unwrap();
+    write(&other.join("assets/village.bsn"), HUT).unwrap();
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    let window = open_and_trust(&other, cx);
+    activate(window, cx);
+    choose("village.bsn", window, cx);
+    wait_for("the picture", cx, draws("village.bsn"));
+    wait_words("Speed of the camera: 16 m/s", cx);
+}
+
+#[gpui_kit::test]
+fn a_small_view_has_one_button_for_how_it_shows_a_scene(cx: &mut TestAppContext) {
+    let (_desk, window) = open("island.bsn", cx);
+    wait_words("Side of the view: Perspective", cx);
+    VisualTestContext::from_window(window, cx).simulate_resize(size(px(800.), px(500.)));
+    wait_for("one button", cx, |window| {
+        window.try_find("view-menu").is_some()
+    });
+    let sides = look(window, cx, |window| window.find_all("side").len());
+    assert_eq!(sides, Some(0));
+    click("view-menu", cx);
+    // Down to the sides, into them, and past the first one.
+    for key in ["down", "enter", "down", "enter"] {
+        press(window, key, cx);
+    }
+    VisualTestContext::from_window(window, cx).simulate_resize(size(px(1440.), px(900.)));
+    wait_words("Side of the view: Top", cx);
+}

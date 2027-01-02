@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 use wrensmith_link::message::{Button, Input, InputNumber, Key, Modifiers, Point, Scroll};
 
-use super::keys::key;
+use super::keys::{digit, key};
 use super::view::SceneView;
 use crate::engine::{Needs, in_order};
 
@@ -106,8 +106,23 @@ impl SceneView {
             .update(cx, |engine, cx| engine.snap_the_other_way(is_down, cx));
     }
 
-    pub(super) fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    pub(super) fn key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.is_live(cx) {
+            return;
+        }
+        if let Some(digit) = digit(&event.keystroke, cx)
+            && !self.engine.read(cx).is_busy()
+        {
+            // The digit has the command.
+            window.defer(cx, move |window, cx| {
+                window.dispatch_keystroke(digit, cx);
+            });
+            cx.stop_propagation();
             return;
         }
         // A press with a key is a flight, and no click.

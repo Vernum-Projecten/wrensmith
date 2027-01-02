@@ -3,7 +3,7 @@
 
 //! The keys that the engine gets, which fly the camera.
 
-use gpui_kit::{App, PlatformKeyboardLayout};
+use gpui_kit::{App, Keystroke, PlatformKeyboardLayout};
 use wrensmith_link::message::Key;
 
 /// Returns the key as an American keyboard has it in the same place, where that is known.
@@ -27,6 +27,27 @@ fn key_on(named: &str, layout: &dyn PlatformKeyboardLayout) -> Option<Key> {
     Key::of(named)
 }
 
+/// Returns the digit in the place of a key, on a French or Belgian keyboard that writes it only with Shift.
+pub(super) fn digit(stroke: &Keystroke, cx: &App) -> Option<Keystroke> {
+    digit_on(stroke, cx.keyboard_layout())
+}
+
+fn digit_on(stroke: &Keystroke, layout: &dyn PlatformKeyboardLayout) -> Option<Keystroke> {
+    let digit = match stroke.key.as_str() {
+        "&" => "1",
+        "\"" => "3",
+        "(" => "5",
+        "è" => "7",
+        _ => return None,
+    };
+    let is_plain = !stroke.modifiers.shift && !stroke.modifiers.alt;
+    (is_plain && has_z_for_w(layout)).then(|| Keystroke {
+        modifiers: stroke.modifiers,
+        key: digit.into(),
+        key_char: None,
+    })
+}
+
 /// Whether the letters of a layout begin with A, Z, E, R, T and Y. The names of macOS are in the language of the person,
 /// and its ids are not.
 fn has_z_for_w(layout: &dyn PlatformKeyboardLayout) -> bool {
@@ -43,10 +64,10 @@ fn is_azerty(layout: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::PlatformKeyboardLayout;
+    use gpui_kit::{Keystroke, PlatformKeyboardLayout};
     use wrensmith_link::message::Key;
 
-    use super::{is_azerty, key_on};
+    use super::{digit_on, is_azerty, key_on};
 
     /// The id and the name that a system gives.
     struct Layout(&'static str, &'static str);
@@ -135,5 +156,31 @@ mod tests {
         ] {
             assert!(!is_azerty(name), "{name}");
         }
+    }
+
+    #[test]
+    fn a_digit_of_a_french_keyboard_needs_no_shift() {
+        let digit = |typed, layout: &Layout| {
+            let stroke = Keystroke::parse(typed).unwrap();
+            digit_on(&stroke, layout).map(|digit| (digit.key, digit.modifiers == stroke.modifiers))
+        };
+        let french = Layout("com.apple.keylayout.French", "Français");
+        for (typed, wanted) in [
+            ("&", "1"),
+            ("\"", "3"),
+            ("(", "5"),
+            ("è", "7"),
+            ("ctrl-è", "7"),
+        ] {
+            assert_eq!(
+                digit(typed, &french),
+                Some((wanted.to_owned(), true)),
+                "{typed}"
+            );
+        }
+        assert_eq!(digit("é", &french), None, "no command has the 2");
+        // There it is Shift and 7.
+        let american = Layout("com.apple.keylayout.US", "U.S.");
+        assert_eq!(digit("&", &american), None);
     }
 }

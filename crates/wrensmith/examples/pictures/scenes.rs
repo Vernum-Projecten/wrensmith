@@ -153,6 +153,16 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.run("scene::ToggleSnapping", None)?;
     scene.draw("scene-snap", to)?;
     scene.draw_strong("scene-snap", to)?;
+    scene.click("side")?;
+    scene.draw_usual("scene-sides", to)?;
+    let window = scene.window().ok_or("no window")?;
+    super::frame::type_keys(&mut scene.cx, window, "escape");
+    scene.run("scene::LookFromTop", None)?;
+    scene.draw("scene-from-the-top", to)?;
+    scene.run("scene::LookInPerspective", None)?;
+    scene.click("speed")?;
+    scene.draw_usual("scene-speeds", to)?;
+    super::frame::type_keys(&mut scene.cx, window, "escape");
     show(&mut scene, "empty.bsn")?;
     scene.wait_for("add-first")?;
     scene.draw("scene-empty", to)?;

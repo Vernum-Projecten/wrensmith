@@ -100,7 +100,9 @@ fn is_dragged(cameras: Query<&PanOrbitCamera>) -> bool {
 /// Whether the camera moves now.
 pub(crate) fn moves(world: &mut World) -> bool {
     let is_dragged = world.run_system_cached(is_dragged).unwrap_or_default();
-    is_dragged || world.resource::<Flight>().0 || world.resource::<Journey>().is_on_its_way()
+    is_dragged
+        || *world.resource::<Flight>() != Flight::Rests
+        || world.resource::<Journey>().is_on_its_way()
 }
 
 fn keep_near_things(mut cameras: Query<Eye, With<ViewCamera>>) {

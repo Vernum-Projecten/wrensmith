@@ -102,8 +102,18 @@ impl Menus {
         name: impl Into<Name>,
         action: impl Action,
     ) {
-        let does = Does::Action(Box::new(action));
-        self.push_in(Some(under), place, name.into(), does, true);
+        self.boxed_item_in(under, place, name, Box::new(action));
+    }
+
+    /// Adds such an item for an action that is in a list with others.
+    pub(crate) fn boxed_item_in(
+        &mut self,
+        under: Text,
+        place: Place,
+        name: impl Into<Name>,
+        action: Box<dyn Action>,
+    ) {
+        self.push_in(Some(under), place, name.into(), Does::Action(action), true);
     }
 
     /// Adds a command that only the command palette shows, under the name of its menu.

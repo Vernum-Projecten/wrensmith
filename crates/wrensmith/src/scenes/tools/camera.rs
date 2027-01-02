@@ -30,7 +30,7 @@ pub(super) fn why_not(action: &dyn Action) -> Option<Text> {
 }
 
 pub(super) fn handle<E: InteractiveElement>(element: E, engine: &Entity<Engine>) -> E {
-    super::on(element, &FocusOnSelection, engine, |engine, _| {
-        engine.look_at_selection();
+    super::on(element, &FocusOnSelection, engine, |engine, cx| {
+        engine.look_at_selection(cx);
     })
 }

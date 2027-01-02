@@ -130,9 +130,10 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Save the layout…, Reset the layout, Delete the layout… | | DSK-7 | 1, with the first panel |
 | Focus on the selection. Without one it shows the whole scene | `F` in the 3D view | SCN-13 | 1, in the app |
 | Look in 3D, Look in 2D | | SCN-45 | 1 |
-| Perspective, Top, Front, Side | | SCN-13 | 1 |
+| Side of the view: in perspective, or from the top, bottom, front, back, right or left | `5`, `7`, `Mod+7`, `1`, `Mod+1`, `3`, `Mod+3` in the 3D view | SCN-13 | 1, in the app |
 | Lit, Unlit, Wireframe | | SCN-14 | 1, in the app |
 | Grid, Lights, Cameras, Empty things | | SCN-14 | 1, in the app |
+| Speed of the camera, from 0.5 to 32 m/s | | SCN-13 | 1, in the app |
 | Collision shapes | | SCN-14, SCN-24 | 2 |
 | Hide the selection, Show only the selection | | SCN-12 | 1 |
 | Saved views | | SCN-44 | Later |
@@ -292,6 +293,24 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `e` | Shows the handles that turn |
 | `SceneView && !Input` | `r` | Shows the handles that scale |
 | `SceneView && !Input` | `f` | Brings the camera to the selection, or shows the whole scene |
+| `SceneView && !Input` | `5` | Shows the scene in perspective, with depth |
+| `SceneView && !Input` | `7` | Shows it from the top, without depth |
+| `SceneView && !Input` | `mod-7` | The same from the bottom |
+| `SceneView && !Input` | `1` | The same from the front |
+| `SceneView && !Input` | `mod-1` | The same from the back |
+| `SceneView && !Input` | `3` | The same from the right |
+| `SceneView && !Input` | `mod-3` | The same from the left |
+| `SceneView && !Input` | `alt-left` | Turns the camera to the left around what it looks at, by 15 degrees |
+| `SceneView && !Input` | `alt-right` | The same to the right |
+| `SceneView && !Input` | `alt-up` | The same up |
+| `SceneView && !Input` | `alt-down` | The same down |
+| `SceneView && !Input` | `shift-left` | Slides the camera to the left |
+| `SceneView && !Input` | `shift-right` | The same to the right |
+| `SceneView && !Input` | `shift-up` | The same up |
+| `SceneView && !Input` | `shift-down` | The same down |
+| `SceneView && !Input` | `+` | Zooms in |
+| `SceneView && !Input` | `=` | The same |
+| `SceneView && !Input` | `-` | Zooms out |
 | `SceneView && !Input` | `right` | One step on the X axis with the tool: moves, turns or scales the selection |
 | `SceneView && !Input` | `left` | The same step back on the X axis |
 | `SceneView && !Input` | `pageup` | The same step on the Y axis |

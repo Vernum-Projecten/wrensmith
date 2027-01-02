@@ -7,14 +7,20 @@
 //! - `camera`: its way to what is selected
 //! - `ground`: the way down for what is selected
 //! - `looks`: with light or without, and what shows beside the scene
+//! - `mark`: where the axes of the world point
+//! - `sides`: the side from which the view shows a scene, and its camera with the keys
 //! - `snapping`: whether they go in steps, and how large
+//! - `speed`: how fast the camera flies
 //! - `steps`: the same with the keys, one step at a time
 
 mod axes;
 mod camera;
 mod ground;
 mod looks;
+mod mark;
+mod sides;
 mod snapping;
+mod speed;
 mod steps;
 
 pub(crate) use camera::FocusOnSelection;
@@ -22,17 +28,17 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::toolbar::{Toolbar, ToolbarGroup};
-use gpui_kit::component::{ActiveTheme, Sizable};
+use gpui_kit::component::{ActiveTheme, Sizable, v_flex};
 use gpui_kit::{
     Action, App, ClickEvent, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Styled, Subscription, Window, actions, div,
 };
 pub(crate) use ground::PutOnTheGround;
 pub(crate) use looks::Wireframe;
-use wrensmith_link::message::{HandleTool, ViewChange};
+use wrensmith_link::message::{CameraStand, HandleTool, ViewChange};
 
 use super::view::{KEY_CONTEXT, SceneView};
-use crate::engine::{Engine, Looks, Tools};
+use crate::engine::{Engine, Looks, Sight, Tools};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place, State};
 use crate::pieces::{Flat, WithTip};
@@ -110,6 +116,8 @@ pub(crate) fn add_items(menus: &mut Menus) {
     steps::add_items(menus);
     ground::add_items(menus);
     looks::add_items(menus);
+    sides::add_items(menus);
+    speed::add_items(menus);
 }
 
 /// Says why one of the commands can do nothing now.
@@ -121,6 +129,8 @@ pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
         .or_else(|| camera::why_not(action))
         .or_else(|| ground::why_not(action))
         .or_else(|| looks::why_not(action))
+        .or_else(|| sides::why_not(action))
+        .or_else(|| speed::is_one(action).then(|| Text::new("tools.why_no_side")))
 }
 
 /// Says why one of them does nothing with what is selected, although the window hears it.
@@ -139,9 +149,12 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
         Some(looks) => looks::handle(element, looks, engine),
         None => element,
     };
+    let sight = engine.read(cx).sight();
+    let element = sides::handle(element, sight.is_none(), engine);
     let Some(now) = engine.read(cx).tools().tool else {
         return element;
     };
+    let element = speed::handle(element, engine);
     let element = all().into_iter().fold(element, |element, tool| {
         let does = tool.does;
         on(element, tool.action.as_ref(), engine, move |engine, cx| {
@@ -191,20 +204,25 @@ pub(crate) fn follow<V: 'static>(
             let engine = engine.read(cx);
             let selected = engine.scene_in_view().map(|scene| engine.selected(scene));
             let has_selection = selected.is_some_and(|it| !it.is_empty());
-            let now = (engine.tools(), engine.looks(), has_selection);
-            if last.replace(now) != Some(now) {
-                mark((now.0, now.1), window, cx);
+            let now = (engine.tools(), engine.looks(), engine.sight());
+            if last.replace((now, has_selection)) != Some((now, has_selection)) {
+                mark_items(now, window, cx);
                 cx.notify();
             }
         }),
         cx.observe_window_activation(window, move |_, window, cx| {
             let engine = of_window.read(cx);
-            mark((engine.tools(), engine.looks()), window, cx);
+            let now = (engine.tools(), engine.looks(), engine.sight());
+            mark_items(now, window, cx);
         }),
     ]
 }
 
-fn mark((now, looks): (Tools, Option<Looks>), window: &Window, cx: &mut App) {
+fn mark_items(
+    (now, looks, sight): (Tools, Option<Looks>, Option<Sight>),
+    window: &Window,
+    cx: &mut App,
+) {
     if window.is_window_active() {
         let marks = all().into_iter().map(|tool| {
             let checked = now.tool == Some(tool.does);
@@ -212,6 +230,7 @@ fn mark((now, looks): (Tools, Option<Looks>), window: &Window, cx: &mut App) {
         });
         let axes = axes::marks(now.tool.map(|_| now.space));
         let marks = marks.chain(axes).chain(snapping::marks(&now));
+        let marks = marks.chain(sides::marks(sight)).chain(speed::marks(sight));
         menus::mark(marks.chain(looks::marks(looks)).collect(), cx);
     }
 }
@@ -226,23 +245,42 @@ fn marked(button: Button, is_on: bool, cx: &App) -> Button {
     }
 }
 
-/// Makes the bars that lie over the picture: the tools where a line begins, and how the view shows the scene at its end.
+/// How wide a view is that has both bars beside each other, in root sizes.
+const WIDE: f32 = 44.;
+/// How high a view is that has room for the mark below the bars. Without it, the menus and the keys do the same.
+const HIGH: f32 = 14.;
+
+/// What the parts over the picture show.
+pub(super) struct Over {
+    pub(super) tools: Tools,
+    pub(super) looks: Looks,
+    pub(super) sight: Option<Sight>,
+    pub(super) camera: CameraStand,
+    /// How wide and how high the view is, in root sizes.
+    pub(super) size: [f32; 2],
+}
+
+/// Makes what lies over the picture: the tools where a line begins, how the view shows the scene at its end, and the
+/// mark of the axes below.
 pub(super) fn bars(
-    now: Tools,
-    looks: Looks,
+    now: &Over,
     focus: &FocusHandle,
     cx: &Context<SceneView>,
-) -> impl IntoElement {
-    let is_flat = now.tool.is_none();
-    let tools = (!is_flat).then(|| over_the_picture(tools(now, focus, cx), cx));
-    let looks = over_the_picture(looks::bar(looks, is_flat, focus, cx), cx);
+) -> impl IntoElement + use<> {
+    let Over {
+        tools: now,
+        looks,
+        sight,
+        camera,
+        size: [width, height],
+    } = *now;
+    let has_tools = now.tool.is_some();
+    let tools = has_tools.then(|| over_the_picture(tools(now, focus, cx), cx));
+    let is_small = width < WIDE;
+    let looks = over_the_picture(looks::bar(looks, sight, is_small, focus, cx), cx);
     // Without the room for both, the second one goes below the first. Between them the pointer reaches the view.
-    div()
-        .absolute()
-        .top_0()
-        .left_0()
-        .right_0()
-        .p_2()
+    let bars = div()
+        .w_full()
         .flex()
         .flex_row_dir(cx)
         .flex_wrap()
@@ -250,7 +288,19 @@ pub(super) fn bars(
         .justify_between()
         .gap_2()
         .child(div().max_w_full().children(tools))
-        .child(looks)
+        .child(looks);
+    let mark = sight
+        .filter(|_| height >= HIGH)
+        .map(|sight| mark::mark(camera, sight.side, cx));
+    v_flex()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .p_2()
+        .gap_2()
+        .child(bars)
+        .child(div().flex().flex_row_dir(cx).justify_end().children(mark))
 }
 
 fn over_the_picture(bar: Toolbar, cx: &App) -> Div {

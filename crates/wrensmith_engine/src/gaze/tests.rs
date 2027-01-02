@@ -185,6 +185,31 @@ fn a_turn_leaves_a_straight_side() {
 }
 
 #[test]
+fn a_right_click_keeps_a_straight_side_and_a_flight_leaves_it() {
+    let middle = SIZE / 2.0;
+    let ways = [
+        (to(middle + Vec2::new(60.0, 0.0)), true),
+        (letter('w', true), true),
+        // A hand is never quite still during a click.
+        (to(middle + Vec2::new(2.0, 1.0)), false),
+    ];
+    for (input, flies) in ways {
+        let mut table = table();
+        go(&mut table, &CameraMove::Side(ViewSide::Top));
+        let before = table.look();
+        table.hear(&[to(middle), button(Button::Right, true)]);
+        table.rounds(2);
+        assert_eq!(table.look(), before, "the button alone moves nothing");
+        table.hear(std::slice::from_ref(&input));
+        table.rounds(1);
+        assert_eq!(has_depth(&mut table), flies, "{input:?}");
+        table.hear(&[letter('w', false), button(Button::Right, false)]);
+        table.rest();
+        assert_eq!(has_depth(&mut table), flies, "{input:?}");
+    }
+}
+
+#[test]
 fn the_middle_button_holds_the_scene_under_the_pointer() {
     // Alt with it is a habit from Unreal, and does the same.
     for with_alt in [false, true] {
@@ -534,4 +559,22 @@ fn the_app_brings_a_view_back() {
         );
         assert_eq!(state.side, same.side);
     }
+}
+
+#[test]
+fn the_speed_of_a_flight_comes_from_a_choice_and_from_the_wheel() {
+    let mut table = table();
+    let eight = Amount::new(8.0).expect("a number");
+    let state = change_view(table.app.world_mut(), &[ViewChange::Speed(eight)]).expect("a speed");
+    assert_eq!(state.speed, eight);
+    let by = Point::new(0.0, -1.0).expect("a way");
+    table.hear(&[to(SIZE / 2.0), button(Button::Right, true)]);
+    table.hear(&[Input::Wheel {
+        by: Scroll::Lines { by },
+    }]);
+    table.rounds(1);
+    table.hear(&[button(Button::Right, false)]);
+    table.rest();
+    let state = change_view(table.app.world_mut(), &[]).expect("it stands");
+    assert!(state.speed > eight, "{state:?}");
 }
