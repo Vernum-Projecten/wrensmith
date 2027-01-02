@@ -1838,7 +1838,7 @@ unsaved:
 # One line over the inspector, for the thing that is selected.
 # The line over the 3D view about the cameras of the scene. "Order" and "on" are names in the inspector.
 cameras:
-  all_off: "No camera of this scene is on, so a player sees nothing. Switch one on."
+  all_off: "No camera of this scene is on. Switch one on, unless your code brings one."
   same_order: "%{one} and %{other} are both on and have the same Order, so one draws over the other. Give one of them another Order, or switch it off."
   same_order_without_names: "Two cameras are on and have the same Order, so one draws over the other. Give one of them another Order, or switch it off."
 

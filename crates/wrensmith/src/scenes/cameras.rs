@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The line over a scene whose cameras show a player nothing, or one over the other.
+//! The line over a scene whose cameras are all off, or draw one over the other.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme;
@@ -14,7 +14,7 @@ use super::view::SceneView;
 use crate::language::Text;
 use crate::pieces::line;
 
-/// Returns what a player would see of the cameras, when that is hardly what a person wants.
+/// Returns what is hardly what a person wants of the cameras.
 fn words(aims: &Aims) -> Option<SharedString> {
     if aims.all_off {
         return Some(Text::new("cameras.all_off").into());

@@ -363,9 +363,10 @@ around it, and a message names that.
 
 The tree marks the camera that the game starts with by a flag: the one that is on, draws in the window and has the lowest
 Order. Its tip says that code can choose another one. Two cameras that are on with the same Order have no flag, because
-Bevy can draw either of them over the other, and a line over the bottom of the view names them. When no camera of a scene
-is on, a line says that a player sees nothing. It stays away when the scene has a component of the game or of an add-on,
-or another scene, because those can switch a camera on.
+Bevy can draw either of them over the other, and a line over the bottom of the view names them, unless one of them draws
+in a part of the window only. When no camera of a scene is on, a line says to switch one on, unless the
+code brings one. That line stays away when the scene has a component of the game or of an add-on, or another
+scene, because those can switch a camera on.
 
 At the other end of the view two buttons say how it shows the scene. "Lit" shows it with its lights, "Unlit" in the own
 colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those. "Show"

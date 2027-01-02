@@ -11,9 +11,10 @@ use bevy::ecs::query::{Or, With, Without};
 use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
 use bevy::light::{DirectionalLight, RectLight, SpotLight};
+use bevy::window::WindowRef;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{Aims, Event, PathInProject, ThingNumber};
-use wrensmith_scene::{ThingId, is_known};
+use wrensmith_scene::ThingId;
 
 use super::unseen::named;
 use crate::scene::{self, ShownScene};
@@ -44,19 +45,8 @@ pub(crate) fn tell(world: &mut World, link: &Link, told: Told) -> Told {
 pub(crate) fn of(world: &mut World, scene: &PathInProject) -> Option<Aims> {
     let (mut aims, same) = world.run_system_cached(find).ok()?;
     aims.same_order = same.map(|same| same.map(|thing| named(world, scene, thing)));
-    // This runs for each picture, and looking through a large scene takes long.
-    aims.all_off = aims.all_off && has_only_bevy(world, scene);
+    aims.all_off = aims.all_off && scene::has_only_bevy(world);
     Some(aims)
-}
-
-/// Whether no component of the game or of an add-on is in the scene, and no other scene.
-fn has_only_bevy(world: &World, scene: &PathInProject) -> bool {
-    let Ok(document) = scene::document_of(world, scene) else {
-        return false;
-    };
-    let things = document.all_things().into_iter();
-    let mut parts = things.filter_map(|thing| document.thing(thing));
-    parts.all(|thing| thing.parts().all(|part| is_known(part.key().raw())))
 }
 
 type OfCamera = (
@@ -73,6 +63,8 @@ struct InWindow {
     order: isize,
     thing: ThingId,
     is_on: bool,
+    /// Whether it draws in a part of the window only, as for two players beside each other.
+    is_part: bool,
 }
 
 fn find(
@@ -95,11 +87,13 @@ fn find(
     let in_window = cameras
         .iter()
         .filter_map(|(entity, camera, target, is_on)| {
-            let in_window = target.is_none_or(|target| matches!(target, RenderTarget::Window(_)));
+            let in_window = target
+                .is_none_or(|target| matches!(target, RenderTarget::Window(WindowRef::Primary)));
             let thing = thing_of(entity).filter(|_| in_window)?;
             Some(InWindow {
                 order: camera.order,
                 thing,
+                is_part: camera.viewport.is_some(),
                 // The view switches every camera of the scene off.
                 is_on: is_on.map_or(camera.is_active, |is_on| is_on.0),
             })
@@ -113,6 +107,7 @@ fn find(
     aims.first = lowest
         .filter(|lowest| same.is_none_or(|[one, _]| one.order != lowest.order))
         .map(|lowest| number(lowest.thing));
+    let same = same.filter(|same| same.iter().all(|one| !one.is_part));
     let same = same.map(|[one, other]| [one.thing, other.thing]);
     (aims, same)
 }

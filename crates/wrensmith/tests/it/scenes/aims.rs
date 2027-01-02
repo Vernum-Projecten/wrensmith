@@ -63,6 +63,21 @@ fn a_shape_does_not_go_there(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_locked_camera_stays_where_it_is_and_says_why(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_in("camera.bsn", cx);
+    let before = save(&file, window, cx);
+    click("view", cx);
+    wait_id("parts", cx);
+    press(window, "l", cx);
+    act(window, "scene::PutCameraWhereILook", cx);
+    wait_words(
+        "Something that is selected is locked here. Unlock it first.",
+        cx,
+    );
+    assert_eq!(save(&file, window, cx), before);
+}
+
+#[gpui_kit::test]
 fn the_tree_marks_the_camera_that_the_game_starts_with(cx: &mut TestAppContext) {
     let (desk, folder) = prepare(&["camera.bsn", "cameras_over.bsn", "cameras_off.bsn"]);
     start(&desk, cx);
@@ -74,7 +89,7 @@ fn the_tree_marks_the_camera_that_the_game_starts_with(cx: &mut TestAppContext) 
     let flagged = "Hut, the game starts with it";
     let over = "Game camera and Map camera are both on and have the same Order, so one draws over the other. \
                 Give one of them another Order, or switch it off.";
-    let off = "No camera of this scene is on, so a player sees nothing. Switch one on.";
+    let off = "No camera of this scene is on. Switch one on, unless your code brings one.";
     for (scene, is_flagged, says) in [
         ("cameras_over.bsn", false, Some(over)),
         ("camera.bsn", true, None),

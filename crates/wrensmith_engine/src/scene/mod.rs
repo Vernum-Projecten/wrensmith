@@ -34,8 +34,8 @@ use bevy::ecs::world::World;
 use bevy::utils::default;
 
 pub(crate) use copy::{
-    SceneCopy, change, complete, document_of, forget, forget_all, has_version, in_view, put_back,
-    read_values, show,
+    SceneCopy, change, complete, document_of, forget, forget_all, has_only_bevy, has_version,
+    in_view, put_back, read_values, show,
 };
 pub(crate) use explain::refuse_project;
 pub(crate) use files::Files;

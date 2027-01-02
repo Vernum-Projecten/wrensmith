@@ -3,7 +3,10 @@
 
 //! A camera or a light that goes to where the view looks from, and the camera that the game starts with.
 
+use bevy::asset::Handle;
+use bevy::camera::{Camera, RenderTarget, Viewport};
 use bevy::math::Vec3;
+use bevy::window::WindowRef;
 use wrensmith_link::message::{
     Aims, Amount, CameraMove, FindPlaces, HandleSpace, NamedThing, Refusal, Text, ThingMove,
     ThingNumber, ViewSide,
@@ -49,10 +52,15 @@ fn a_camera_goes_to_where_the_view_looks_from_also_inside_other_things() {
          rotation: glam::Quat {{ x: 0.0, y: 0.70710677, z: 0.0, w: 0.70710677 }}, \
          scale: glam::Vec3 {{ x: 1.0, y: 2.0, z: 4.0 }} }} bevy_ecs::hierarchy::Children [ {inner} ]"
     );
-    let mut table = Table::with(&[first, holder], &[]);
+    let mirrored = format!("{CAMERA} {}", thing("Mirrored", [1.0, 2.0, 3.0], ""));
+    let mirror = format!(
+        "#Mirror {TRANSFORM} {{ translation: glam::Vec3 {{ x: 3.0 }}, \
+         scale: glam::Vec3 {{ x: -1.0, y: 1.0, z: 1.0 }} }} bevy_ecs::hierarchy::Children [ {mirrored} ]"
+    );
+    let mut table = Table::with(&[first, holder, mirror], &[]);
     turned_view(&mut table);
     let before = table.text();
-    for name in ["First", "Inner"] {
+    for name in ["First", "Inner", "Mirrored"] {
         let (far, turned) = put(&mut table, name);
         assert!(far < 1e-3 && turned < 2e-3, "{name}: {far} {turned}");
         assert_eq!(table.inner_place(name).scale, Vec3::ONE);
@@ -190,6 +198,37 @@ fn two_cameras_of_the_same_order_are_named() {
     ]);
     assert_eq!(found.first, Some(ThingNumber(table.thing("Low").number())));
     assert!(found.same_order.is_some());
+}
+
+/// Two players beside each other have a part of the window each.
+#[test]
+fn cameras_with_a_part_of_the_window_each_draw_over_nothing() {
+    let (mut table, found) = aims(&[camera("Left", ""), camera("Right", "")]);
+    assert!(found.same_order.is_some());
+    let right = table.entity(table.thing("Right"));
+    let world = table.app.world_mut();
+    let mut camera = world.get_mut::<Camera>(right).expect("a camera");
+    camera.viewport = Some(Viewport::default());
+    let path = table.path.clone();
+    let found = select::aims_of(table.app.world_mut(), &path).expect("the cameras");
+    assert_eq!((found.same_order, found.all_off), (None, false));
+}
+
+#[test]
+fn a_camera_for_a_picture_or_another_window_is_not_the_first_one() {
+    let (mut table, _) = aims(&[camera("Mirror", "order: -1"), camera("Player", "")]);
+    let (mirror, player) = (table.thing("Mirror"), table.thing("Player"));
+    let (entity, path) = (table.entity(mirror), table.path.clone());
+    let window = table.app.world_mut().spawn_empty().id();
+    for (target, first) in [
+        (RenderTarget::Window(WindowRef::Primary), mirror),
+        (RenderTarget::Window(WindowRef::Entity(window)), player),
+        (RenderTarget::Image(Handle::default().into()), player),
+    ] {
+        table.app.world_mut().entity_mut(entity).insert(target);
+        let found = select::aims_of(table.app.world_mut(), &path).expect("the cameras");
+        assert_eq!(found.first, Some(ThingNumber(first.number())));
+    }
 }
 
 /// A scene that stands in another one often has no camera, and a component of the game can switch one on.
