@@ -89,7 +89,9 @@ impl Unseen {
                     engine.turn_apart(scene, vec![*thing], Apart::Hidden, cx);
                 }
             }),
-            Repair::Look => self.engine.read(cx).look_at_selection(),
+            Repair::Look => {
+                self.engine.update(cx, Engine::look_at_selection);
+            }
             Repair::ShowProblems => {
                 let tab = "problems".into();
                 window.dispatch_action(Box::new(Open { tab }), cx);

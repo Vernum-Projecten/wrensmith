@@ -971,6 +971,40 @@ What a wrong click after a long selection costs, read on 2 January 2027 for
 - Godot: undo does not bring a selection back. An open proposal asks for it, as in Blender.
   <https://redirect.github.com/godotengine/godot-proposals/issues/15555>
 
+### The sides of a 3D view, and its camera with the keyboard
+
+Read on 2027-01-02, for #434.
+
+- **Blender** has the sides on the number pad: 1 is Front, 3 is Right and 7 is Top, and with Ctrl they are Back, Left and
+  Bottom. 5 switches between perspective and straight. 2, 4, 6 and 8 turn the view, and with Ctrl they slide it. The accent grave key opens
+  a menu, which a setting makes the one with the sides. Plus and minus of the number pad come nearer and go farther. From the list of keys in Blender's own source, at commit 20b33f5260 of 2026-12-28:
+  <https://github.com/blender/blender/blob/20b33f5260891b4c8641cb03f9d231bff1472328/scripts/presets/keyconfig/keymap_data/blender_default.py>
+  The repository calls itself the official mirror. Blender's manual answered 403, so nothing here is from there.
+- **Godot 4.6** has the same keys: Num 7, Num 1 and Num 3, the side behind with Alt (Option on a Mac), and Num 5 to
+  switch. The page says that this part can be out of date. `F` looks at the selection, and `PgDown` puts it on the floor.
+  <https://docs.godotengine.org/en/4.6/tutorials/editor/default_key_mapping.html>
+  A mark at the top right turns the view, and a click on one of its circles chooses a side. The wheel during a flight
+  changes the speed and keeps it. <https://docs.godotengine.org/en/4.6/tutorials/3d/introduction_to_3d.html>
+- **Unreal Engine** has Alt+J for Top, Alt+H for Front, Alt+K for Left and Alt+G for Perspective, and with Shift the
+  side behind. The page is the one of its editor for meshes:
+  <https://dev.epicgames.com/documentation/unreal-engine/static-mesh-editor-ui-in-unreal-engine>
+  The page about the view of a level names no keys for the sides. There the camera moves with W, A, S, D, the arrows or the number pad
+  while the right button is down: <https://dev.epicgames.com/documentation/en-us/unreal-engine/viewport-controls-in-unreal-engine>
+  The toolbar has a menu for the speed of the camera, and the wheel changes it while a button is down:
+  <https://dev.epicgames.com/documentation/unreal-engine/viewport-toolbar>
+- **Unity 6.6** moves the camera with the arrows alone: up and down go forward and back, left and right go sideways, and
+  Shift is faster. The wheel during a flight changes its speed. The page names no keys for the sides.
+  <https://docs.unity.com/en-us/engine/6000.6/manual/unity-editor/editor-windows-views-reference/using-the-scene-view/scene-view-navigation>
+- **Bevy 0.20.1:** `FreeCamera` turns to an axis with `axis_top`, `axis_right` and `axis_front`, which are Numpad7, Numpad3
+  and Numpad1, and with the left Ctrl to the other side. It keeps the depth and only turns. Our engine has these keys on
+  F33, because the app asks for the sides itself (`gaze/fly.rs`). `scroll_factor` changes the speed with the wheel.
+  Read in the source of `bevy_camera_controller` 0.20.1, `src/free_camera.rs`. `bevy_camera_controller`, `bevy_gizmos` and
+  `bevy_dev_tools` 0.20.1 have no mark of the axes that a person can click.
+- **GPUI 0.3.0** gives the keys of the number pad the names of the row above the letters, such as `7`. On Linux without
+  Num Lock they are called `end` or `left`, like the other keys, and `+` and `-` are always `add` and `subtract` there. Read in `gpui_platform_linux` 0.3.0, `src/linux/platform.rs`. On
+  Windows the name comes from `MapVirtualKeyW`, in `gpui_platform_windows` 0.3.0, `src/keyboard.rs`. Nobody pressed them
+  on Windows or Linux yet.
+
 ## Values that Bevy offers
 
 Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a

@@ -9,10 +9,11 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, DescribeTypes, DescribedTypes, Done, Dragged, Event, FindPlaces, FindPlacesIn,
-    FollowDrag, FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing,
-    PathInProject, ReadSelection, ReadValues, Select, SelectWhat, Selection, ThingAt, ThingMove,
-    ThingNumber, ThingValues, TypeInfo, ValueKind, ViewChange, ViewState, WhyUnseen,
+    Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event, FindPlaces,
+    FindPlacesIn, FollowDrag, FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key,
+    NamedThing, PathInProject, Position, ReadSelection, ReadValues, Select, SelectWhat, Selection,
+    ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind, ViewChange, ViewSide,
+    ViewState, WhyUnseen,
 };
 
 use crate::sample;
@@ -94,6 +95,8 @@ impl Hand {
     pub(crate) fn show(&mut self, scene: &PathInProject, link: &Link) -> Result<(), NotSent> {
         self.scene = Some(scene.clone());
         self.state.is_flat = scene.as_str().contains("flat");
+        // No two axes lie over each other from there.
+        self.state.camera.at = Position::new(3., 2., 4.).unwrap_or_default();
         self.tell(Some(scene.clone()), link)
     }
 
@@ -127,6 +130,7 @@ impl Hand {
                         ViewChange::Snaps(snaps) => self.state.snaps = *snaps,
                         ViewChange::Steps(steps) => self.state.steps = *steps,
                         ViewChange::Shading(shading) => self.state.shading = *shading,
+                        ViewChange::Speed(speed) => self.state.speed = *speed,
                         ViewChange::UpIsDown(is) => {
                             if let Ok(program) = std::env::current_exe() {
                                 drop(super::add_line(&program, "up_is_down", &is.to_string()));
@@ -139,6 +143,12 @@ impl Hand {
                 reply.give(self.state);
             }
             FromApp::Asked(Asked::MoveCamera(question, reply)) => {
+                match question.to {
+                    CameraMove::Side(side) => self.state.side = side,
+                    CameraMove::Orbit { .. } => self.state.side = ViewSide::Free,
+                    CameraMove::Return(place) => self.state.side = place.side,
+                    _ => {}
+                }
                 // A test reads where the camera went, and with how many things selected.
                 if let Ok(program) = std::env::current_exe() {
                     let to = format!("{:?} {}", question.to, self.selected.len());

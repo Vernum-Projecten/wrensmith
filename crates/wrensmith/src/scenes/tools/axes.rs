@@ -8,14 +8,17 @@ use gpui_kit::component::Sizable;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::{
-    Action, App, Entity, FocusHandle, InteractiveElement, IntoElement, SharedString, actions,
+    Action, App, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, actions, div,
 };
 use wrensmith_link::message::{HandleSpace, ViewChange};
 
+use super::steady;
 use crate::engine::Engine;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, State};
 use crate::pieces::{Flat, WithTip};
+use crate::theme::scaled;
 
 actions!(
     scene,
@@ -70,19 +73,30 @@ pub(super) fn handle<E: InteractiveElement>(element: E, engine: &Entity<Engine>)
 }
 
 /// Makes the button that says whose axes they are, and opens the choice.
-pub(super) fn button(now: HandleSpace, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {
+pub(super) fn button(
+    now: HandleSpace,
+    has_words: bool,
+    focus: &FocusHandle,
+    cx: &App,
+) -> impl IntoElement + use<> {
     let short = match now {
         HandleSpace::Local => Text::new("tools.own"),
         _ => Text::new("tools.world"),
     };
     let name = Text::new("tools.axes").with(&[("now", &SharedString::from(short))]);
+    let words = || {
+        let all = [Text::new("tools.world"), Text::new("tools.own")];
+        steady(short, all.map(Into::into))
+    };
     let focus = focus.clone();
     Button::new("axes")
         .flat(cx)
         .small()
         .compact()
         .icon(IconName::Globe)
-        .label(short)
+        .h(scaled(28., cx))
+        // NOTE: gpui-component 1.2.0, `Button::render`: without any child there is no room for the arrow.
+        .child(if has_words { words() } else { div() })
         .dropdown_caret(true)
         .accessibility_label(name.clone())
         .with_tip(name)

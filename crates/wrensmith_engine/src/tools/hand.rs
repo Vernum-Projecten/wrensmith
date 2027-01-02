@@ -55,6 +55,8 @@ pub(super) enum Hand {
     Drags(MouseButton),
     /// The camera comes nearer to a place in the scene with each step to the right or up. The pointer is here now.
     Nears(Vec3, Vec2),
+    /// The right button is down here. A click opens a menu, so the camera stays until the pointer or a key moves it.
+    Waits(Vec2),
     /// The camera flies.
     Flies,
     /// It holds a handle, and is here now. Bevy does the rest.
@@ -78,7 +80,7 @@ pub(crate) fn let_go(world: &mut World) {
 fn end(world: &mut World, hand: Hand) {
     match hand {
         Hand::Drags(_) => with_camera(world, |mut camera| camera.control.end_move()),
-        Hand::Flies => world.resource_mut::<Flight>().0 = false,
+        Hand::Waits(_) | Hand::Flies => world.insert_resource(Flight::Rests),
         Hand::Handles(_) => handles::end(world),
         Hand::Idle => return,
         Hand::Pressed(_) | Hand::Around(..) | Hand::Nears(..) => {}
@@ -132,6 +134,13 @@ fn follow(world: &mut World, mut read: Local<MessageCursor<WindowEvent>>, mut la
                 }
                 end(world, hand);
             }
+            WindowEvent::KeyboardInput(key)
+                if matches!(world.resource::<Hand>(), Hand::Waits(_))
+                    && FLYING.contains(&key.key_code)
+                    && key.state.is_pressed() =>
+            {
+                take_off(world);
+            }
             _ => {}
         }
     }
@@ -143,12 +152,28 @@ fn follow(world: &mut World, mut read: Local<MessageCursor<WindowEvent>>, mut la
     }
 }
 
-fn has_key(world: &World, keys: [KeyCode; 2]) -> bool {
+fn has_key<const N: usize>(world: &World, keys: [KeyCode; N]) -> bool {
     world.resource::<ButtonInput<KeyCode>>().any_pressed(keys)
 }
 
 const ALT: [KeyCode; 2] = [KeyCode::AltLeft, KeyCode::AltRight];
 const SHIFT: [KeyCode; 2] = [KeyCode::ShiftLeft, KeyCode::ShiftRight];
+const FLYING: [KeyCode; 6] = [
+    KeyCode::KeyW,
+    KeyCode::KeyA,
+    KeyCode::KeyS,
+    KeyCode::KeyD,
+    KeyCode::KeyQ,
+    KeyCode::KeyE,
+];
+
+/// Lets the camera fly until the right button goes up.
+fn take_off(world: &mut World) {
+    world.resource_mut::<Journey>().stop();
+    with_camera(world, |mut camera| camera.leave_side());
+    world.insert_resource(Flight::Flies);
+    world.insert_resource(Hand::Flies);
+}
 
 /// How a click selects: with Shift or the key for shortcuts, one thing after the other.
 fn how(world: &World) -> SelectHow {
@@ -189,11 +214,10 @@ fn press(world: &mut World, button: MouseButton, at: Vec2) {
         (MouseButton::Left, None) if handles::is_at_handle(world) => Hand::Handles(at),
         (MouseButton::Left, None) => Hand::Pressed(at),
         (MouseButton::Right, None) if has_key(world, ALT) => Hand::Nears(place_at(world, at), at),
+        (MouseButton::Right, None) if has_key(world, FLYING) => return take_off(world),
         (MouseButton::Right, None) => {
-            world.resource_mut::<Journey>().stop();
-            with_camera(world, |mut camera| camera.leave_side());
-            world.resource_mut::<Flight>().0 = true;
-            Hand::Flies
+            world.insert_resource(Flight::Waits);
+            Hand::Waits(at)
         }
         _ => return,
     };
@@ -210,6 +234,8 @@ fn moves(world: &mut World, to: Vec2) {
             zoom(world, place, ops::powf(LINE, way / LINE_IN_PIXELS));
             Hand::Nears(place, to)
         }
+        // The app tells of no move that can still be a click.
+        Hand::Waits(from) if from != to => return take_off(world),
         _ => return,
     };
     world.insert_resource(hand);
@@ -232,7 +258,7 @@ fn release(world: &mut World, button: MouseButton, at: Vec2) {
             select::select_between(world, (from, at), how);
         }
         (Hand::Drags(held), _) if held == button => {}
-        (Hand::Flies | Hand::Nears(..), MouseButton::Right)
+        (Hand::Flies | Hand::Nears(..) | Hand::Waits(_), MouseButton::Right)
         | (Hand::Handles(_), MouseButton::Left) => {}
         _ => return,
     }
@@ -240,6 +266,9 @@ fn release(world: &mut World, button: MouseButton, at: Vec2) {
 }
 
 fn roll(world: &mut World, wheel: &MouseWheel, at: Vec2) {
+    if matches!(world.resource::<Hand>(), Hand::Waits(_)) {
+        take_off(world);
+    }
     // The flight takes its speed from the wheel by itself.
     if matches!(
         world.resource::<Hand>(),

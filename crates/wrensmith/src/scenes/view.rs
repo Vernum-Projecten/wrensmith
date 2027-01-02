@@ -60,6 +60,7 @@ impl SceneView {
     ) -> Self {
         let engine = project.read(cx).engine().clone();
         let screen = engine.read(cx).screen().clone();
+        let camera = engine.read(cx).camera().clone();
         let scenes = engine.read(cx).scenes().clone();
         let focus = cx.focus_handle();
         let closes = (engine.clone(), scene.clone());
@@ -76,6 +77,8 @@ impl SceneView {
                     this.take_picture(window, cx);
                 }),
                 cx.observe(&scenes, |_, _, cx| cx.notify()),
+                // The mark of the axes turns with it.
+                cx.observe(&camera, |_, _, cx| cx.notify()),
                 // The project can be trusted while this tab is open.
                 cx.observe(&project, |_, _, cx| cx.notify()),
                 cx.observe_window_visibility(window, |this, _, window, cx| {
@@ -225,7 +228,12 @@ impl Render for SceneView {
         let looks = engine
             .looks()
             .filter(|_| is_live && engine.has_in_view(&self.scene));
-        let bars = looks.map(|looks| (engine.tools(), looks));
+        let over = looks.map(|looks| tools::Over {
+            tools: engine.tools(),
+            looks,
+            sight: engine.sight(),
+            eye: *engine.camera().read(cx),
+        });
         // Two of them would cover a small view.
         let line = self
             .about_the_file(window, cx)
@@ -237,7 +245,7 @@ impl Render for SceneView {
             .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| {
                 this.open_menu_with_a_key(window, cx);
             }))
-            .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
+            .on_key_down(cx.listener(Self::key_down))
             .on_key_up(cx.listener(|this, event, _, cx| this.key_up(event, cx)))
             .on_modifiers_changed(cx.listener(|this, event, _, cx| this.modifiers(event, cx)))
             .size_full()
@@ -263,7 +271,7 @@ impl Render for SceneView {
             .min_h_0()
             .relative()
             .child(view)
-            .children(bars.map(|(now, looks)| tools::bars(now, looks, &self.focus, cx)))
+            .children(over.map(|over| tools::over(over, &cx.entity(), &self.focus)))
             .child(
                 // It lies over the picture, so nothing moves when a line comes or goes.
                 v_flex()

@@ -30,6 +30,8 @@ struct Way {
     from: Look,
     to: Look,
     side: ViewSide,
+    /// It goes as fast at its begin and its end, because others like it can follow.
+    is_even: bool,
     /// Nothing before the first round, because the time since the last one can be long.
     gone: Option<Duration>,
 }
@@ -57,6 +59,15 @@ pub(crate) fn now(world: &mut World) -> Option<(Look, ViewSide)> {
 
 /// Lets the camera go to another look.
 pub(crate) fn go(world: &mut World, to: Look, side: ViewSide) {
+    set_out(world, to, side, false);
+}
+
+/// Lets the camera go a small way. While a key stays down, many of them come, and each goes on where the last one is.
+pub(crate) fn go_on(world: &mut World, to: Look, side: ViewSide) {
+    set_out(world, to, side, true);
+}
+
+fn set_out(world: &mut World, to: Look, side: ViewSide, is_even: bool) {
     let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
     let Ok(mut camera) = cameras.single_mut(world) else {
         return;
@@ -70,11 +81,14 @@ pub(crate) fn go(world: &mut World, to: Look, side: ViewSide) {
         camera.set_look(from, true);
     }
     camera.gaze.side = side;
-    world.resource_mut::<Journey>().0 = Some(Way {
+    let journey = &mut world.resource_mut::<Journey>().0;
+    *journey = Some(Way {
         from,
         to: to.limited(),
         side,
-        gone: None,
+        is_even,
+        // The camera moves already, so the time since the last round is known.
+        gone: journey.filter(|_| is_even).map(|_| Duration::ZERO),
     });
 }
 
@@ -104,8 +118,12 @@ pub(super) fn travel(
     let part = (gone.as_secs_f32() / WAY.as_secs_f32()).min(1.0);
     let has_depth = camera.has_depth();
     if part < 1.0 {
-        let eased = EasingCurve::new(0.0, 1.0, EaseFunction::CubicInOut);
-        let part = eased.sample_clamped(part);
+        let pace = if way.is_even {
+            EaseFunction::Linear
+        } else {
+            EaseFunction::CubicInOut
+        };
+        let part = EasingCurve::new(0.0, 1.0, pace).sample_clamped(part);
         camera.set_look(way.from.towards(way.to, part), has_depth);
         journey.0 = Some(Way {
             gone: Some(gone),

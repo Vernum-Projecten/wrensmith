@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 use wrensmith_link::message::{Button, Input, InputNumber, Key, Modifiers, Point, Scroll};
 
-use super::keys::key;
+use super::keys::{digit, key};
 use super::view::SceneView;
 use crate::engine::{Needs, in_order};
 
@@ -44,6 +44,10 @@ impl SceneView {
     }
 
     fn pointer(&mut self, at: gpui_kit::Point<Pixels>, place: Place, cx: &Context<Self>) {
+        // The engine begins to fly with the first move that it hears of.
+        if self.held.right_click.is_some() {
+            return;
+        }
         if !self.held.buttons.is_empty() || (place.is_over && self.is_live(cx)) {
             self.held.is_inside = true;
             if let Some(to) = point_in(at, place.bounds, place.scale) {
@@ -106,8 +110,23 @@ impl SceneView {
             .update(cx, |engine, cx| engine.snap_the_other_way(is_down, cx));
     }
 
-    pub(super) fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    pub(super) fn key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.is_live(cx) {
+            return;
+        }
+        if let Some(digit) = digit(&event.keystroke, cx)
+            && !self.engine.read(cx).is_busy()
+        {
+            // The digit has the command.
+            window.defer(cx, move |window, cx| {
+                window.dispatch_keystroke(digit, cx);
+            });
+            cx.stop_propagation();
             return;
         }
         // A press with a key is a flight, and no click.
@@ -295,9 +314,10 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             if phase.capture() && view.held.buttons.contains(&event.button) {
                 view.pointer(event.position, place, cx);
                 view.press(event.button, false, cx);
+                let click = view.held.right_click.take();
                 view.pointer(event.position, place, cx);
                 if event.button == MouseButton::Right
-                    && let Some(at) = view.held.right_click.take()
+                    && let Some(at) = click
                     && let Some(under) = point_in(at, place.bounds, place.scale)
                 {
                     view.open_menu(under, at, window, cx);
@@ -314,6 +334,8 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             let is_live = own.update(cx, |view, cx| {
                 let is_live = view.is_live(cx);
                 if is_live {
+                    // A press with the wheel is a flight, and no click.
+                    view.held.right_click = None;
                     view.give(Input::Wheel { by }, cx);
                 }
                 is_live

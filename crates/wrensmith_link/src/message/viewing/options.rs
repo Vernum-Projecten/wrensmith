@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Amount, CameraStand, HandleSpace, HandleTool, SnapSteps, ViewSide};
+use super::{Amount, CameraStand, HandleSpace, HandleTool, Position, SnapSteps, ViewSide};
 
 /// Asks how the view stands.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -92,6 +92,9 @@ pub enum HelperKind {
 pub struct ViewState {
     /// Where the camera stands, and what it looks at.
     pub camera: CameraStand,
+    /// The direction in the scene that goes to the right in the view. A camera that looks straight down says with this
+    /// how it is turned.
+    pub right: Position,
     /// The side from which it looks.
     pub side: ViewSide,
     /// The units of the scene from the top of the view to the bottom, at what the camera looks at.
@@ -130,6 +133,7 @@ impl Default for ViewState {
     fn default() -> Self {
         Self {
             camera: CameraStand::default(),
+            right: Position::default(),
             side: ViewSide::Free,
             height: Amount::default(),
             is_flat: false,

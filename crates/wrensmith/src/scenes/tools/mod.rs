@@ -7,14 +7,20 @@
 //! - `camera`: its way to what is selected
 //! - `ground`: the way down for what is selected
 //! - `looks`: with light or without, and what shows beside the scene
+//! - `mark`: where the axes of the world point
+//! - `sides`: the side from which the view shows a scene, and its camera with the keys
 //! - `snapping`: whether they go in steps, and how large
+//! - `speed`: how fast the camera flies
 //! - `steps`: the same with the keys, one step at a time
 
 mod axes;
 mod camera;
 mod ground;
 mod looks;
+mod mark;
+mod sides;
 mod snapping;
+mod speed;
 mod steps;
 
 pub(crate) use camera::FocusOnSelection;
@@ -22,21 +28,23 @@ use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::toolbar::{Toolbar, ToolbarGroup};
-use gpui_kit::component::{ActiveTheme, Sizable};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, v_flex};
 use gpui_kit::{
-    Action, App, ClickEvent, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Styled, Subscription, Window, actions, div,
+    Action, App, AvailableSpace, Bounds, ClickEvent, Context, Div, Entity, FocusHandle,
+    InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Styled, Subscription,
+    Window, actions, canvas, div, size,
 };
 pub(crate) use ground::PutOnTheGround;
 pub(crate) use looks::Wireframe;
 use wrensmith_link::message::{HandleTool, ViewChange};
 
 use super::view::{KEY_CONTEXT, SceneView};
-use crate::engine::{Engine, Looks, Tools};
+use crate::engine::{Engine, Eye, Looks, Sight, Tools};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place, State};
 use crate::pieces::{Flat, WithTip};
 use crate::project::Project;
+use crate::theme::scaled;
 
 actions!(
     scene,
@@ -110,6 +118,8 @@ pub(crate) fn add_items(menus: &mut Menus) {
     steps::add_items(menus);
     ground::add_items(menus);
     looks::add_items(menus);
+    sides::add_items(menus);
+    speed::add_items(menus);
 }
 
 /// Says why one of the commands can do nothing now.
@@ -121,6 +131,8 @@ pub(crate) fn why_not(action: &dyn Action) -> Option<Text> {
         .or_else(|| camera::why_not(action))
         .or_else(|| ground::why_not(action))
         .or_else(|| looks::why_not(action))
+        .or_else(|| sides::why_not(action))
+        .or_else(|| speed::is_one(action).then(|| Text::new("tools.why_no_side")))
 }
 
 /// Says why one of them does nothing with what is selected, although the window hears it.
@@ -139,9 +151,12 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
         Some(looks) => looks::handle(element, looks, engine),
         None => element,
     };
+    let sight = engine.read(cx).sight();
+    let element = sides::handle(element, sight.is_none(), engine);
     let Some(now) = engine.read(cx).tools().tool else {
         return element;
     };
+    let element = speed::handle(element, engine);
     let element = all().into_iter().fold(element, |element, tool| {
         let does = tool.does;
         on(element, tool.action.as_ref(), engine, move |engine, cx| {
@@ -191,20 +206,25 @@ pub(crate) fn follow<V: 'static>(
             let engine = engine.read(cx);
             let selected = engine.scene_in_view().map(|scene| engine.selected(scene));
             let has_selection = selected.is_some_and(|it| !it.is_empty());
-            let now = (engine.tools(), engine.looks(), has_selection);
-            if last.replace(now) != Some(now) {
-                mark((now.0, now.1), window, cx);
+            let now = (engine.tools(), engine.looks(), engine.sight());
+            if last.replace((now, has_selection)) != Some((now, has_selection)) {
+                mark_items(now, window, cx);
                 cx.notify();
             }
         }),
         cx.observe_window_activation(window, move |_, window, cx| {
             let engine = of_window.read(cx);
-            mark((engine.tools(), engine.looks()), window, cx);
+            let now = (engine.tools(), engine.looks(), engine.sight());
+            mark_items(now, window, cx);
         }),
     ]
 }
 
-fn mark((now, looks): (Tools, Option<Looks>), window: &Window, cx: &mut App) {
+fn mark_items(
+    (now, looks, sight): (Tools, Option<Looks>, Option<Sight>),
+    window: &Window,
+    cx: &mut App,
+) {
     if window.is_window_active() {
         let marks = all().into_iter().map(|tool| {
             let checked = now.tool == Some(tool.does);
@@ -212,6 +232,7 @@ fn mark((now, looks): (Tools, Option<Looks>), window: &Window, cx: &mut App) {
         });
         let axes = axes::marks(now.tool.map(|_| now.space));
         let marks = marks.chain(axes).chain(snapping::marks(&now));
+        let marks = marks.chain(sides::marks(sight)).chain(speed::marks(sight));
         menus::mark(marks.chain(looks::marks(looks)).collect(), cx);
     }
 }
@@ -226,31 +247,112 @@ fn marked(button: Button, is_on: bool, cx: &App) -> Button {
     }
 }
 
-/// Makes the bars that lie over the picture: the tools where a line begins, and how the view shows the scene at its end.
-pub(super) fn bars(
-    now: Tools,
-    looks: Looks,
+/// How high a view is that has room for the mark below the bars, in the pixels of the designs. Without it, the menus and
+/// the keys do the same.
+const HIGH: f32 = 210.;
+
+/// What the parts over the picture show.
+#[derive(Clone, Copy)]
+pub(super) struct Over {
+    pub(super) tools: Tools,
+    pub(super) looks: Looks,
+    pub(super) sight: Option<Sight>,
+    pub(super) eye: Eye,
+}
+
+/// Makes what lies over the picture: the tools where a line begins, how the view shows the scene at its end, and the
+/// mark of the axes below.
+///
+/// The second bar is one button when both do not fit beside each other. The tools show their values only as long as they
+/// fit on one line, because more lines would cover the view of somebody with large text. How wide they are depends on the language, the
+/// size of the text and the steps, so they are measured.
+pub(super) fn over(
+    now: Over,
+    view: &Entity<SceneView>,
+    focus: &FocusHandle,
+) -> impl IntoElement + use<> {
+    let (view, focus) = (view.clone(), focus.clone());
+    let place = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
+        let both = view.update(cx, |_, cx| {
+            let tools = over_the_picture(tools(now.tools, true, &focus, cx), cx);
+            let looks = looks::bar(now.looks, now.sight, false, &focus, cx);
+            [tools, over_the_picture(looks, cx)]
+        });
+        let natural = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+        let [tools, looks] = both.map(|bar| {
+            let mut bar = bar.into_any_element();
+            bar.layout_as_root(natural, window, cx).width
+        });
+        let wide = bounds.size.width - scaled(2. * EDGE, cx);
+        let has_words = tools <= wide;
+        let is_small = tools + scaled(BESIDE, cx) + looks > wide;
+        let has_mark = bounds.size.height >= scaled(HIGH, cx);
+        let mut all = view.update(cx, |_, cx| {
+            bars(&now, [has_words, is_small, has_mark], &focus, cx).into_any_element()
+        });
+        let space = bounds.size.map(AvailableSpace::Definite);
+        all.prepaint_as_root(bounds.origin, space, window, cx);
+        all
+    };
+    canvas(place, |_, mut all, window, cx| all.paint(window, cx))
+        .absolute()
+        .inset_0()
+        .size_full()
+}
+
+/// How far the bars are from the edge of the view and from what is below them, in the pixels of the designs.
+const EDGE: f32 = 10.;
+/// How near the two bars come to each other.
+const BESIDE: f32 = 4.;
+
+/// Makes a bar with the little room around its buttons that the designs have.
+fn row(id: &'static str, cx: &App) -> Toolbar {
+    let between = scaled(2., cx);
+    Toolbar::new(id).min_h_0().p(between).gap(between)
+}
+
+fn bars(
+    now: &Over,
+    [has_words, is_small, has_mark]: [bool; 3],
     focus: &FocusHandle,
     cx: &Context<SceneView>,
-) -> impl IntoElement {
-    let is_flat = now.tool.is_none();
-    let tools = (!is_flat).then(|| over_the_picture(tools(now, focus, cx), cx));
-    let looks = over_the_picture(looks::bar(looks, is_flat, focus, cx), cx);
+) -> impl IntoElement + use<> {
+    let has_tools = now.tools.tool.is_some();
+    let tools = has_tools.then(|| over_the_picture(tools(now.tools, has_words, focus, cx), cx));
+    let looks = looks::bar(now.looks, now.sight, is_small, focus, cx);
     // Without the room for both, the second one goes below the first. Between them the pointer reaches the view.
-    div()
-        .absolute()
-        .top_0()
-        .left_0()
-        .right_0()
-        .p_2()
+    let bars = div()
+        .w_full()
         .flex()
         .flex_row_dir(cx)
         .flex_wrap()
         .items_start()
         .justify_between()
-        .gap_2()
+        .gap_x(scaled(BESIDE, cx))
+        .gap_y(scaled(EDGE, cx))
         .child(div().max_w_full().children(tools))
-        .child(looks)
+        .child(over_the_picture(looks, cx));
+    let mark = now.sight.filter(|_| has_mark);
+    let mark = mark.map(|sight| mark::mark(now.eye, sight.side, cx));
+    v_flex()
+        .w_full()
+        .p(scaled(EDGE, cx))
+        .gap(scaled(EDGE, cx))
+        .child(bars)
+        .child(div().flex().flex_row_dir(cx).justify_end().children(mark))
+}
+
+/// Makes words that keep the room of the longest ones, so that nothing beside them moves when they change.
+fn steady(now: impl Into<SharedString>, all: impl IntoIterator<Item = SharedString>) -> Div {
+    let one = |words: SharedString| {
+        let one = div().col_start(1).row_start(1).whitespace_nowrap();
+        one.child(words)
+    };
+    div()
+        .grid()
+        .grid_cols(1)
+        .children(all.into_iter().map(|words| one(words).invisible()))
+        .child(one(now.into()))
 }
 
 fn over_the_picture(bar: Toolbar, cx: &App) -> Div {
@@ -267,17 +369,24 @@ fn over_the_picture(bar: Toolbar, cx: &App) -> Div {
         .child(bar)
 }
 
-fn tools(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> Toolbar {
+fn tools(now: Tools, has_words: bool, focus: &FocusHandle, cx: &Context<SceneView>) -> Toolbar {
     let group = ToolbarGroup::new("tool")
         .label(Text::new("tools.tools"))
         .flex()
         .flex_row_dir(cx)
-        .gap_1();
+        .gap(scaled(2., cx));
     let group = all().into_iter().fold(group, |group, tool| {
         let is_chosen = now.tool == Some(tool.does);
+        let icon = Icon::new(tool.icon);
+        let icon = if is_chosen {
+            icon
+        } else {
+            icon.text_color(cx.theme().muted_foreground)
+        };
         let button = Button::new(tool.id)
             .small()
-            .icon(tool.icon)
+            .size(scaled(28., cx))
+            .icon(icon)
             .accessibility_label(tool.name)
             .with_tip_and_keys(tool.name, tool.action.as_ref(), KEY_CONTEXT)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -292,11 +401,13 @@ fn tools(now: Tools, focus: &FocusHandle, cx: &Context<SceneView>) -> Toolbar {
         group.content(marked(button, is_chosen, cx))
     });
     // In a narrow view the rest goes on in the next line.
-    snapping::buttons(now, focus, cx).into_iter().fold(
-        Toolbar::new("tools")
-            .flex_wrap()
-            .content(group)
-            .content(axes::button(now.space, focus, cx)),
-        Toolbar::content,
-    )
+    snapping::buttons(now, has_words, focus, cx)
+        .into_iter()
+        .fold(
+            row("tools", cx)
+                .flex_wrap()
+                .content(group)
+                .content(axes::button(now.space, has_words, focus, cx)),
+            Toolbar::content,
+        )
 }

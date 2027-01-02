@@ -5,19 +5,22 @@
 
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::toolbar::Toolbar;
 use gpui_kit::{
-    Action, App, Entity, FocusHandle, InteractiveElement, IntoElement, SharedString, actions,
+    Action, App, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
+    SharedString, Styled, actions,
 };
 use wrensmith_link::message::{Shading, ViewChange};
 use wrensmith_project::settings::Show;
 
-use crate::engine::{Engine, Looks};
+use super::{sides, speed, steady};
+use crate::engine::{Engine, Looks, Sight};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Off, Place, State};
 use crate::pieces::{Flat, WithTip};
 use crate::preferences::{self, Edit};
+use crate::theme::scaled;
 
 actions!(
     scene,
@@ -140,60 +143,114 @@ pub(super) fn handle<E: InteractiveElement>(element: E, now: Looks, engine: &Ent
     })
 }
 
-/// Makes the two buttons at the end of the bar. In a flat scene nothing has light, so only the second one is there.
-pub(super) fn bar(now: Looks, is_flat: bool, focus: &FocusHandle, cx: &App) -> Toolbar {
-    let bar = Toolbar::new("looks");
-    let bar = if is_flat {
-        bar
-    } else {
-        bar.content(shading(now, focus, cx))
+/// Makes the bar at the end. A flat scene has no sides and no light, and nobody flies there, so only "Show" is left.
+/// In a small view one button has the menus of all four, because the tools cover enough of the picture already.
+pub(super) fn bar(
+    now: Looks,
+    sight: Option<Sight>,
+    is_small: bool,
+    focus: &FocusHandle,
+    cx: &App,
+) -> Toolbar {
+    let bar = super::row("looks", cx);
+    let Some(sight) = sight else {
+        return bar.content(show(now.show, focus, cx));
     };
-    bar.content(show(now.show, focus, cx))
+    if is_small {
+        return bar.content(all_in_one(now, sight, focus, cx));
+    }
+    bar.content(sides::bar(sight.side, focus, cx))
+        .content(shading(now, focus, cx))
+        .content(show(now.show, focus, cx))
+        .content(speed::bar(sight.speed, focus, cx))
+}
+
+fn all_in_one(now: Looks, sight: Sight, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {
+    let focus = focus.clone();
+    let (short, name) = (Text::new("tools.view"), Text::new("tools.view_what"));
+    button("view-menu", steady(short, []), name.into(), cx).dropdown_menu(
+        move |menu, window, cx| {
+            let of = |focus: &FocusHandle| {
+                let focus = focus.clone();
+                move |menu: PopupMenu| menu.action_context(focus.clone())
+            };
+            let (side, surfaces, shown, fast) = (of(&focus), of(&focus), of(&focus), of(&focus));
+            menu.submenu(sides::short(sight.side), window, cx, move |menu, _, _| {
+                sides::items(side(menu), sight.side)
+            })
+            .submenu(name_of(now.shading), window, cx, move |menu, _, _| {
+                surface_items(surfaces(menu), now)
+            })
+            .submenu(Text::new("tools.show"), window, cx, move |menu, _, _| {
+                help_items(shown(menu), now.show)
+            })
+            .submenu(
+                speed::words(sight.speed.get()),
+                window,
+                cx,
+                move |menu, _, _| speed::items(fast(menu), sight.speed),
+            )
+        },
+    )
+}
+
+fn name_of(now: Shading) -> Text {
+    let all = shadings().into_iter();
+    all.filter(|(shading, ..)| *shading == now)
+        .map(|(_, name, _)| name)
+        .next()
+        .unwrap_or_else(|| Text::new("tools.lit"))
+}
+
+fn surface_items(menu: PopupMenu, now: Looks) -> PopupMenu {
+    shadings()
+        .into_iter()
+        .fold(menu, |menu, (shading, name, action)| {
+            let item = PopupMenuItem::new(name)
+                .checked(shading == now.shading)
+                .disabled(shading == Shading::Wireframe && !now.has_wireframe)
+                .action(action);
+            menu.item(item)
+        })
 }
 
 fn shading(now: Looks, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {
-    let all = shadings().into_iter();
-    let short = all
-        .filter(|(shading, ..)| *shading == now.shading)
-        .map(|(_, name, _)| name)
-        .next()
-        .unwrap_or_else(|| Text::new("tools.lit"));
-    let name = Text::new("tools.surfaces").with(&[("now", &SharedString::from(short))]);
+    let name = SharedString::from(name_of(now.shading));
+    let name = Text::new("tools.surfaces").with(&[("now", &name)]);
+    // The whole name of the last one would take the room that both bars need in a window of the usual size.
+    let short = |shading| match shading {
+        Shading::Wireframe => Text::new("tools.wire"),
+        shading => name_of(shading),
+    };
     let focus = focus.clone();
-    button("shading", short, name, cx).dropdown_menu(move |menu, _, _| {
-        let menu = menu.action_context(focus.clone());
-        shadings()
-            .into_iter()
-            .fold(menu, |menu, (shading, name, action)| {
-                let item = PopupMenuItem::new(name)
-                    .checked(shading == now.shading)
-                    .disabled(shading == Shading::Wireframe && !now.has_wireframe)
-                    .action(action);
-                menu.item(item)
-            })
+    let longest = shadings().map(|(shading, ..)| short(shading).into());
+    button("shading", steady(short(now.shading), longest), name, cx)
+        .dropdown_menu(move |menu, _, _| surface_items(menu.action_context(focus.clone()), now))
+}
+
+fn help_items(menu: PopupMenu, now: Show) -> PopupMenu {
+    helps().into_iter().fold(menu, |menu, help| {
+        let item = PopupMenuItem::new(help.name)
+            .checked(help.is_on(now))
+            .action(help.action);
+        menu.item(item)
     })
 }
 
 fn show(now: Show, focus: &FocusHandle, cx: &App) -> impl IntoElement + use<> {
     let focus = focus.clone();
     let (short, name) = (Text::new("tools.show"), Text::new("tools.show_what"));
-    button("show", short, name.into(), cx).dropdown_menu(move |menu, _, _| {
-        let menu = menu.action_context(focus.clone());
-        helps().into_iter().fold(menu, |menu, help| {
-            let item = PopupMenuItem::new(help.name)
-                .checked(help.is_on(now))
-                .action(help.action);
-            menu.item(item)
-        })
-    })
+    button("show", steady(short, []), name.into(), cx)
+        .dropdown_menu(move |menu, _, _| help_items(menu.action_context(focus.clone()), now))
 }
 
-fn button(id: &'static str, short: Text, name: SharedString, cx: &App) -> Button {
+pub(super) fn button(id: &'static str, words: Div, name: SharedString, cx: &App) -> Button {
     Button::new(id)
         .flat(cx)
         .small()
         .compact()
-        .label(short)
+        .h(scaled(26., cx))
+        .child(words)
         .dropdown_caret(true)
         .accessibility_label(name.clone())
         .with_tip(name)

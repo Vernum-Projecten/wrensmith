@@ -3,12 +3,14 @@
 
 //! The tool in the view, and what is selected. The engine has the last word, and a new one gets both again.
 
-use gpui_kit::{App, Context};
+use std::time::Duration;
+
+use gpui_kit::{App, Context, Entity, Global};
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    Amount, CameraMove, ChangeView, HandleSpace, HandleTool, HelperKind, MoveCamera, PathInProject,
-    Point, Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, StepNumber, ThingNumber,
-    ViewChange, ViewState, WhyUnseen,
+    Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind,
+    MoveCamera, PathInProject, Point, Position, Select, SelectHow, SelectWhat, Selection, Shading,
+    SnapSteps, StepNumber, ThingNumber, ViewChange, ViewSide, ViewState, WhyUnseen,
 };
 use wrensmith_project::settings::{Show, Snap};
 
@@ -27,6 +29,7 @@ pub(super) struct Viewing {
     /// The key is down that does the opposite of the switch.
     is_other_way: bool,
     looks: Looks,
+    sight: Sight,
     /// The camera looks down when the pointer goes up while it flies.
     up_is_down: bool,
     /// A flat scene has no handles.
@@ -54,6 +57,38 @@ pub(crate) struct Looks {
     pub(crate) show: Show,
 }
 
+/// From where the view shows a scene with depth in it, and how fast its camera flies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Sight {
+    pub(crate) side: ViewSide,
+    pub(crate) speed: Amount,
+}
+
+impl Default for Sight {
+    fn default() -> Self {
+        let ViewState { side, speed, .. } = ViewState::default();
+        Self { side, speed }
+    }
+}
+
+/// Where the camera of the view stands, and how it is turned.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Eye {
+    pub(crate) stand: CameraStand,
+    /// The direction in the scene that goes to the right in the view.
+    pub(crate) right: Position,
+}
+
+/// How long a press of a key moves the camera.
+const STEP: Duration = Duration::from_millis(250);
+/// The most that counts between two presses of a key that stays down. The second one comes later than the others.
+const BETWEEN: Duration = Duration::from_millis(100);
+
+/// The speed that a person chose last. It stays until the app closes, for every project.
+struct LastSpeed(Amount);
+
+impl Global for LastSpeed {}
+
 /// Returns what the view shows beside a scene, each with whether it does.
 const fn shown(show: Show) -> [(HelperKind, bool); 4] {
     [
@@ -65,8 +100,14 @@ const fn shown(show: Show) -> [(HelperKind, bool); 4] {
 }
 
 impl Viewing {
-    pub(super) fn new(chosen: &preferences::Values) -> Self {
+    pub(super) fn new(cx: &App) -> Self {
+        let chosen = preferences::current(cx);
+        let mut sight = Sight::default();
+        if let Some(LastSpeed(speed)) = cx.try_global() {
+            sight.speed = *speed;
+        }
         Self {
+            sight,
             snap: chosen.snap,
             up_is_down: chosen.up_is_down,
             looks: Looks {
@@ -143,10 +184,58 @@ impl Engine {
     }
 
     /// Brings the camera to what is selected, or to the whole scene when nothing is.
-    pub(crate) fn look_at_selection(&self) {
-        if let Stage::Runs(running) = &self.stage {
-            let to = CameraMove::Selection;
-            running.link.ask(MoveCamera { to }, ANSWERS).let_go();
+    pub(crate) fn look_at_selection(&mut self, cx: &mut Context<Self>) {
+        self.move_camera(CameraMove::Selection, cx);
+    }
+
+    /// Moves the camera of the view. A side counts at once, as with [`Self::change_view`].
+    pub(crate) fn move_camera(&mut self, to: CameraMove, cx: &mut Context<Self>) {
+        let Stage::Runs(running) = &self.stage else {
+            return;
+        };
+        match to {
+            CameraMove::Side(side) => self.viewing.sight.side = side,
+            CameraMove::Orbit { .. } => self.viewing.sight.side = ViewSide::Free,
+            CameraMove::Return(place) => self.viewing.sight.side = place.side,
+            _ => {}
+        }
+        let answer = running.link.ask(MoveCamera { to }, ANSWERS);
+        self.hear_the_answer(answer, cx);
+    }
+
+    /// Returns how much of a step the camera goes now. While a key stays down, each press goes as far as the time
+    /// since the last one, so the camera moves evenly on every computer. Another key begins with a whole step.
+    pub(crate) fn part_of_a_step(&mut self, step: &CameraMove, cx: &App) -> f32 {
+        let now = cx.background_executor().now();
+        let Some(gesture) = self.viewing.gesture else {
+            return 1.;
+        };
+        let last = self.moved.replace((gesture, step.clone(), now));
+        let last = last.filter(|(last, before, _)| *last == gesture && before == step);
+        last.map_or(1., |(.., at)| {
+            let between = now.saturating_duration_since(at).min(BETWEEN);
+            between.as_secs_f32() / STEP.as_secs_f32()
+        })
+    }
+
+    /// Notes from where the camera looks at a scene.
+    pub(super) fn note_the_place(&mut self, scene: PathInProject, state: &ViewState) {
+        if self.placed.contains(&scene) {
+            let place = CameraPlace {
+                camera: state.camera,
+                side: state.side,
+                height: state.height,
+            };
+            self.places.insert(scene, place);
+        }
+    }
+
+    /// Lets a new engine look at a scene as the one before did. After that, the engine says where the camera is.
+    pub(super) fn look_as_before(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        if self.placed.insert(scene.clone())
+            && let Some(place) = self.places.get(scene)
+        {
+            self.move_camera(CameraMove::Return(*place), cx);
         }
     }
 
@@ -159,9 +248,17 @@ impl Engine {
             ViewChange::Tool(tool) => self.viewing.tool = *tool,
             ViewChange::Space(space) => self.viewing.space = *space,
             ViewChange::Shading(shading) => self.viewing.looks.shading = *shading,
+            ViewChange::Speed(speed) => {
+                self.viewing.sight.speed = *speed;
+                cx.set_global(LastSpeed(*speed));
+            }
             _ => {}
         }
         let answer = ask_for(vec![change], &running.link);
+        self.hear_the_answer(answer, cx);
+    }
+
+    fn hear_the_answer(&mut self, answer: Pending<ViewState>, cx: &mut Context<Self>) {
         self.changes_asked = self.changes_asked.saturating_add(1);
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -169,6 +266,9 @@ impl Engine {
             drop(this.update(cx, |this, cx| {
                 this.changes_asked = this.changes_asked.saturating_sub(1);
                 if let Ok(state) = answer {
+                    if let Some(scene) = this.in_view.clone() {
+                        this.note_the_place(scene, &state);
+                    }
                     this.hear_of_the_view(&state, cx);
                 }
             }));
@@ -189,6 +289,16 @@ impl Engine {
     /// Returns how the view shows the scene in it.
     pub(crate) fn looks(&self) -> Option<Looks> {
         self.is_in_view().then_some(self.viewing.looks)
+    }
+
+    /// Returns from where the view shows the scene in it. A flat one has no sides, and nobody flies there.
+    pub(crate) fn sight(&self) -> Option<Sight> {
+        (self.is_in_view() && !self.viewing.is_flat).then_some(self.viewing.sight)
+    }
+
+    /// Returns where the camera stands. It changes with each picture of a move, so it tells only who asks for it.
+    pub(crate) const fn camera(&self) -> &Entity<Eye> {
+        &self.camera
     }
 
     /// Takes what the person chose for the view, in this window or in another one.
@@ -245,6 +355,7 @@ impl Engine {
             space,
             snap,
             looks,
+            sight,
             up_is_down,
             ..
         } = self.viewing;
@@ -254,6 +365,7 @@ impl Engine {
             ViewChange::Steps(steps_of(snap)),
             ViewChange::Snaps(self.viewing.goes_in_steps()),
             ViewChange::UpIsDown(up_is_down),
+            ViewChange::Speed(sight.speed),
         ];
         // The engine refuses all of them when its card cannot draw the edges.
         if looks.shading != Shading::Wireframe || looks.has_wireframe {
@@ -275,8 +387,25 @@ impl Engine {
         if self.changes_asked == 0 {
             (now.tool, now.space) = (state.tool, state.space);
             now.looks.shading = state.shading;
+            now.sight = Sight {
+                side: state.side,
+                speed: state.speed,
+            };
         }
         now.looks.has_wireframe = state.has_wireframe;
+        self.camera.update(cx, |camera, cx| {
+            let eye = Eye {
+                stand: state.camera,
+                right: state.right,
+            };
+            if *camera != eye {
+                *camera = eye;
+                cx.notify();
+            }
+        });
+        if self.viewing.sight.speed != now.sight.speed {
+            cx.set_global(LastSpeed(now.sight.speed));
+        }
         if self.viewing != now {
             self.viewing = now;
             cx.notify();

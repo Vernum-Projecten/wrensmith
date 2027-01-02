@@ -363,7 +363,19 @@ same.
   zero, for as long as a button is down.
 - The camera belongs to the view. Moving it never changes the scene and is no step of undo. Each open
   scene keeps its own, so a change of tabs comes back to the same picture.
-- Top, Front and the other straight sides show no depth. Turning the camera brings the depth back.
+- Top, Front and the other straight sides show no depth. Turning the camera brings the depth back. A click with the right
+  button keeps the side, and a flight leaves it.
+- `7`, `1`, `3` and `5` show the scene from the top, the front, the right and in perspective, as in Blender and Godot. They
+  follow the place of the key, so a French or Belgian keyboard needs no `Shift` for them. Windows and Linux send `End` for
+  the `1` of the number pad while Num Lock is off, and then it puts the selection on the ground.
+- The mark below the bar shows where X, Y and Z point. A click on a letter looks along that axis, and a click on the ball
+  without one from behind. The button "Perspective" has the same choices for the keyboard. A view without room for the
+  mark leaves it out.
+- Where the two bars do not fit beside each other, the second one becomes one button, "View". Its menu has the sides, the
+  surfaces, what shows, and the speed. Where the tools alone do not fit on one line, as in the smallest window with
+  large text, "World" and the two steps show only their icon. Their tip and a screen reader still say the value.
+- The button with the speed says how fast the camera flies. The wheel changes it during a flight. It stays until the app
+  closes, and then it is 4 m/s again. A second window that is open already keeps its own speed.
 - Several things turn and scale around their middle. What is inside another selected thing moves
   with that one. "Local" takes the axes of the thing that was selected last.
 
