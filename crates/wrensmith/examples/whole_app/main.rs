@@ -5,6 +5,8 @@
 //! second start, an orderly end, a start at the same place, a second start with a project, a
 //! crash and the start after it.
 //!
+//! On the computers of GitHub it also lets the system ask for less motion.
+//!
 //! On Windows it takes the mouse and the keyboard for a few seconds, to use the menus.
 //!
 //! CI runs this on Windows, macOS and Linux, because only a real process shows how each
@@ -19,6 +21,8 @@
 mod hands;
 mod home;
 mod later;
+#[cfg(any(target_os = "macos", windows))]
+mod motion;
 mod place;
 
 use std::error::Error;
@@ -85,6 +89,8 @@ fn check() -> Checked {
         "an orderly end looks like a crash",
     )?;
 
+    #[cfg(any(target_os = "macos", windows))]
+    motion::check(&home)?;
     place::check(&home)?;
     later::check(&home, PROJECT)?;
     #[cfg(windows)]
