@@ -52,7 +52,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
     let place = |group, order| Place(MenuName::Help, group, order);
     menus.item(place(10, 10), Text::new("menu.help.guide"), OpenGuide);
     menus.item(
-        place(10, 12),
+        place(10, 11),
         Text::new("menu.help.first_scene"),
         OpenFirstScene,
     );
