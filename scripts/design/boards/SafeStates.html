@@ -26,7 +26,7 @@
 								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
 								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Close</button></div></div></div>
 					<div style="">
-						<div style="padding-bottom: 7px; color: #a8a8a8">One scene has its copy, and one does not</div>
+						<div style="padding-bottom: 7px; color: #a8a8a8">Two scenes never go into one file</div>
 						<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; box-shadow: 0 10px 28px rgba(0,0,0,.35); padding: 14px 12px 14px 14px; display: flex; flex-direction: column; gap: 11px">
 							<div style="display: flex; align-items: center">
 								<h1 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h1>
@@ -44,14 +44,34 @@
 									<div style="flex: 1; min-width: 0">
 										<div style="font-weight: 600">island.bsn</div>
 										<div style="color: #a8a8a8">assets</div>
-										<div style="padding-top: 2px">You may not write in its folder, or the disk is read-only. Change that, and try again.
+										<div style="padding-top: 2px">This file has the copy of another scene already. Choose another name.
 											<div style="padding-top: 8px">
 												<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Save a copy elsewhere…</button></div></div></div></div></div>
 							<div style="display: flex; gap: 6px">
 								<span style="flex: 1">
 									<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #8f3a3d; background: #2a1215; color: #fa8080; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
 								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
-								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div></div>
+								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+					<div style="">
+						<div style="padding-bottom: 7px; color: #a8a8a8">The window for choosing a place is open</div>
+						<div style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; padding: 12px 12px 12px 14px">
+							<div style="display: flex; gap: 6px">
+								<span style="flex: 1">
+									<button type="button" disabled title="Choose a place for the copy first, or cancel that."  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #8f3a3d; background: #2a1215; color: #fa8080; border-radius: 5px; white-space: nowrap; opacity: .55">Close without saving</button></span>
+								<button type="button" disabled title="Choose a place for the copy first, or cancel that."  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap; opacity: .55">Cancel</button>
+								<button type="button" disabled title="Choose a place for the copy first, or cancel that."  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap; opacity: .55">Save and close</button></div></div>
+						<div style="display: flex; justify-content: flex-end">
+							<div role="tooltip" style="margin-top: 6px; padding: 6px 10px; border: 1px solid #4a4a4a; border-radius: 6px; background: #171717; color: #f5f5f5">Choose a place for the copy first, or cancel that.</div></div></div>
+					<div style="">
+						<div style="padding-bottom: 7px; color: #a8a8a8">The copy is on its way</div>
+						<div style="box-sizing: border-box; border: 1px solid #4a4a4a; border-radius: 10px; background: #171717; color: #f5f5f5; padding: 12px 12px 12px 14px">
+							<div style="display: flex; gap: 6px">
+								<span style="flex: 1">
+									<button type="button" disabled title="A copy is being saved."  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #8f3a3d; background: #2a1215; color: #fa8080; border-radius: 5px; white-space: nowrap; opacity: .55">Close without saving</button></span>
+								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #2e2e2e; background: #262626; color: #f5f5f5; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" disabled title="A copy is being saved."  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap; opacity: .55">Save and close</button></div></div>
+						<div style="display: flex; justify-content: flex-end">
+							<div role="tooltip" style="margin-top: 6px; padding: 6px 10px; border: 1px solid #4a4a4a; border-radius: 6px; background: #171717; color: #f5f5f5">A copy is being saved.</div></div></div></div>
 				<div style="width: 374px; display: flex; flex-direction: column; gap: 18px">
 					<div style="">
 						<div style="padding-bottom: 7px; color: #a8a8a8">Only a game still runs</div>
@@ -126,7 +146,7 @@
 								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
 								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Close</button></div></div></div>
 					<div style="">
-						<div style="padding-bottom: 7px; color: #525252">One scene has its copy, and one does not</div>
+						<div style="padding-bottom: 7px; color: #525252">Two scenes never go into one file</div>
 						<div role="dialog" aria-label="Save before you close?" style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; box-shadow: 0 10px 28px rgba(0,0,0,.35); padding: 14px 12px 14px 14px; display: flex; flex-direction: column; gap: 11px">
 							<div style="display: flex; align-items: center">
 								<h1 style="margin: 0; flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Save before you close?</h1>
@@ -144,14 +164,34 @@
 									<div style="flex: 1; min-width: 0">
 										<div style="font-weight: 600">island.bsn</div>
 										<div style="color: #525252">assets</div>
-										<div style="padding-top: 2px">You may not write in its folder, or the disk is read-only. Change that, and try again.
+										<div style="padding-top: 2px">This file has the copy of another scene already. Choose another name.
 											<div style="padding-top: 8px">
 												<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Save a copy elsewhere…</button></div></div></div></div></div>
 							<div style="display: flex; gap: 6px">
 								<span style="flex: 1">
 									<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #d98a8a; background: #fdecec; color: #a91919; border-radius: 5px; white-space: nowrap">Close without saving</button></span>
 								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
-								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div></div>
+								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap">Save and close</button></div></div></div>
+					<div style="">
+						<div style="padding-bottom: 7px; color: #525252">The window for choosing a place is open</div>
+						<div style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; padding: 12px 12px 12px 14px">
+							<div style="display: flex; gap: 6px">
+								<span style="flex: 1">
+									<button type="button" disabled title="Choose a place for the copy first, or cancel that."  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #d98a8a; background: #fdecec; color: #a91919; border-radius: 5px; white-space: nowrap; opacity: .55">Close without saving</button></span>
+								<button type="button" disabled title="Choose a place for the copy first, or cancel that."  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap; opacity: .55">Cancel</button>
+								<button type="button" disabled title="Choose a place for the copy first, or cancel that."  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap; opacity: .55">Save and close</button></div></div>
+						<div style="display: flex; justify-content: flex-end">
+							<div role="tooltip" style="margin-top: 6px; padding: 6px 10px; border: 1px solid #c4c4c4; border-radius: 6px; background: #ffffff; color: #171717">Choose a place for the copy first, or cancel that.</div></div></div>
+					<div style="">
+						<div style="padding-bottom: 7px; color: #525252">The copy is on its way</div>
+						<div style="box-sizing: border-box; border: 1px solid #c4c4c4; border-radius: 10px; background: #ffffff; color: #171717; padding: 12px 12px 12px 14px">
+							<div style="display: flex; gap: 6px">
+								<span style="flex: 1">
+									<button type="button" disabled title="A copy is being saved."  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #d98a8a; background: #fdecec; color: #a91919; border-radius: 5px; white-space: nowrap; opacity: .55">Close without saving</button></span>
+								<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #dbdbdb; background: #f0f0f0; color: #171717; border-radius: 5px; white-space: nowrap">Cancel</button>
+								<button type="button" disabled title="A copy is being saved."  style="height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid #1d4ed8; background: #1d4ed8; color: #ffffff; border-radius: 5px; white-space: nowrap; opacity: .55">Save and close</button></div></div>
+						<div style="display: flex; justify-content: flex-end">
+							<div role="tooltip" style="margin-top: 6px; padding: 6px 10px; border: 1px solid #c4c4c4; border-radius: 6px; background: #ffffff; color: #171717">A copy is being saved.</div></div></div></div>
 				<div style="width: 374px; display: flex; flex-direction: column; gap: 18px">
 					<div style="">
 						<div style="padding-bottom: 7px; color: #525252">Only a game still runs</div>
