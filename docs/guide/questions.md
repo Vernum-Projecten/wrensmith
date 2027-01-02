@@ -64,7 +64,7 @@ AI tool. A visual programming language is not planned.
 
 ## Does my running game show a scene that I save?
 
-Yes, at once, when Wrensmith started the game. Models and pictures do the same. When you start the game in a terminal, use
+Yes, at once, when Wrensmith started the game. A start from Wrensmith saves your open scenes first. Models and pictures do the same. When you start the game in a terminal, use
 `WRENSMITH_FOLLOW=1 cargo run`, or `$env:WRENSMITH_FOLLOW = 1; cargo run` in PowerShell. Nothing is built again for it.
 
 ## How is it different from Unreal Engine, Unity or Godot?

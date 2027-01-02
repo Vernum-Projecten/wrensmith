@@ -50,7 +50,7 @@ impl Focusable for Page {
 pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project>, cx: &App) -> E {
     let this = project.read(cx);
     let (is_busy, is_playing) = (this.is_busy(), this.is_playing());
-    let can_build = this.agreed.is_some() && !is_busy && !is_playing;
+    let can_build = this.agreed.is_some() && !is_busy && !is_playing && !this.saves_first();
     let is_trusted = this.agreed.is_some();
     let of = |project: &Entity<Project>| project.clone();
     let folder = this.root().folder().to_owned();
@@ -63,8 +63,8 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
             builds.update(cx, super::Project::start_build);
         });
         let project = of(project);
-        element = element.on_action(move |_: &RunGame, _, cx| {
-            project.update(cx, super::Project::run_game);
+        element = element.on_action(move |_: &RunGame, window, cx| {
+            super::Project::run_game(&project, window, cx);
         });
     }
     if is_playing {

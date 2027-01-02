@@ -1090,6 +1090,17 @@ game:
   # Why the game cannot run or stop now.
   run_after_trust: "You can run the game after you trust this project."
   runs_already: "The game runs already."
+  # For a moment after the click on "Run the game".
+  saves_first: "Your scenes are being saved first."
+  # In the corner, under "The game did not start". The reason comes after the names, as a sentence of its own.
+  not_started:
+    not_saved:
+      one: "%{names} is not saved, so the game would show it as it was before."
+      other: "%{names} are not saved, so the game would show them as they were before."
+    # The line above the scene has the buttons for it.
+    changed_outside: "Another program changed its file. Decide above the scene which one counts, and run the game again."
+    still_coming: "Your last change is still on its way into its scene, because the 3D view or the disk is busy. Try again in a moment."
+    show: "Show the scene"
   none_runs: "No game runs now."
   run_after_build: "You can run the game when the build is done."
   run_after_the_stop: "You can run the game when the build has stopped."

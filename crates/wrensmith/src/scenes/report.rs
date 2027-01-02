@@ -13,7 +13,7 @@ use super::open::{OpenScenes, Opened, Saves};
 use super::reasons::in_the_question;
 use super::{gone, name, tab, words};
 use crate::language::Text;
-use crate::messages::{self, Act, Words};
+use crate::messages::{self, Act, Topic, Words};
 use crate::panels::documents::{Close, Open};
 use crate::project::Project;
 use crate::work::{Begin, End, Now, Running, Way};
@@ -81,9 +81,13 @@ pub(crate) fn follow_a_save(project: &Project, save: &Saves, cx: &mut Context<Pr
             return;
         };
         let end = match saved {
-            Ok(()) => End::Done {
-                title: about(Text::new("work.scene.saved"), &scene),
-            },
+            Ok(()) => {
+                // The game can show it now.
+                cx.update(|cx| messages::withdraw(Topic::GameWaits, cx));
+                End::Done {
+                    title: about(Text::new("work.scene.saved"), &scene),
+                }
+            }
             Err(why) => End::Failed {
                 title: about(Text::new("work.scene.not_saved"), &scene),
                 why: Rc::new(move || gone::reason(&why)),

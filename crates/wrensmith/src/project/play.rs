@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui_kit::{Action, App, Context, SystemNotification};
+use gpui_kit::{Action, App, Context, Entity, SystemNotification, Window};
 use wrensmith_build::{Failure, GameEnd, RunningGame};
 use wrensmith_project::Foreign;
 
@@ -18,6 +18,8 @@ use super::{
     BuildGame, Project, RunGame, StopBuild, StopGame, StopTrusting, TakeLibraryBack, UpdateLibrary,
 };
 use crate::language::Text;
+use crate::messages::{self, Topic};
+use crate::scenes::before_play;
 use crate::tools;
 
 /// A game that runs now.
@@ -31,10 +33,40 @@ pub(crate) struct Playing {
 }
 
 impl Project {
-    /// Builds what changed, and then starts the game.
-    pub(crate) fn run_game(&mut self, cx: &mut Context<Self>) {
-        self.start_build(cx);
-        self.build.runs_after = true;
+    /// Saves the open scenes, builds what changed, and then starts the game. It does not start with a scene that could
+    /// not be saved, because the player would see an older one without a word.
+    pub(crate) fn run_game(project: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let now = project.read(cx);
+        if now.is_busy() || now.is_playing() || now.saves_first.is_some() {
+            return;
+        }
+        messages::withdraw(Topic::GameWaits, cx);
+        let saved = before_play::save_all(project, window, cx);
+        project.update(cx, |this, cx| {
+            this.saves_first = Some(cx.spawn(async move |this, cx| {
+                let saved = saved.await;
+                // Fails when the window closed in the meantime.
+                drop(this.update(cx, |this, cx| {
+                    this.saves_first = None;
+                    cx.notify();
+                    match saved {
+                        // The trust can have ended meanwhile, and then the card says so.
+                        Ok(()) if this.agreed.is_some() && !this.is_playing() => {
+                            this.start_build(cx);
+                            this.build.runs_after = true;
+                        }
+                        Ok(()) => {}
+                        Err(why) => before_play::tell(why, this, cx),
+                    }
+                }));
+            }));
+            cx.notify();
+        });
+    }
+
+    /// Whether the scenes are being saved for a start of the game.
+    pub(crate) const fn saves_first(&self) -> bool {
+        self.saves_first.is_some()
     }
 
     /// Starts the game that was built a moment ago.
@@ -134,6 +166,8 @@ impl Project {
                     Text::new("game.run_after_trust"),
                     Text::new("build.after_trust"),
                 )
+            } else if self.saves_first() {
+                Some(Text::new("game.saves_first"))
             } else if is_busy && is_stopping {
                 why(
                     Text::new("game.run_after_the_stop"),

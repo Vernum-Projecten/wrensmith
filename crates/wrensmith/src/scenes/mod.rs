@@ -21,6 +21,7 @@
 //! - `words`: what the app says about the engine
 
 pub(crate) mod add;
+pub(crate) mod before_play;
 mod cameras;
 mod card;
 mod circle;

@@ -180,6 +180,8 @@ pub(crate) struct Project {
     no_repository: Option<RepositoryError>,
     /// Waits for tools, or listens to the build. Another one takes its place.
     work: Option<Task<()>>,
+    /// Saves the scenes before the game starts. Dropping it starts none.
+    saves_first: Option<Task<()>>,
     /// Stands in the list of background work while the build runs.
     report: Option<Running>,
     /// Stands in the same list while a scene takes long to open.
@@ -208,6 +210,7 @@ impl Project {
             build: build::Told::default(),
             no_repository: None,
             work: None,
+            saves_first: None,
             report: None,
             scenes: Report::default(),
             covers_the_check: None,

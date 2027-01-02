@@ -32,7 +32,7 @@ fn huts(file: &Path) -> usize {
 }
 
 #[gpui_kit::test]
-fn keys_and_buttons_undo_redo_and_save_the_scene_in_the_view(cx: &mut TestAppContext) {
+fn keys_buttons_and_menus_undo_redo_and_save_the_scene_in_the_view(cx: &mut TestAppContext) {
     let (_desk, file, window) = with_work(cx);
     press(window, keys("cmd-z", "ctrl-z"), cx);
     wait_without(NOT_SAVED, cx);
@@ -46,7 +46,7 @@ fn keys_and_buttons_undo_redo_and_save_the_scene_in_the_view(cx: &mut TestAppCon
 
     click("bar-undo", cx);
     wait_words(NOT_SAVED, cx);
-    click("bar-save", cx);
+    act(window, "scene::Save", cx);
     wait_without(NOT_SAVED, cx);
     assert_eq!(huts(&file), 1);
     click("bar-redo", cx);

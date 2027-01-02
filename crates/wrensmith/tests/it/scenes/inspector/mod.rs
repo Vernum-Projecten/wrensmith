@@ -12,6 +12,7 @@ mod remove;
 mod room;
 
 use super::kept::wait_without;
+use super::playing::wait_until_it_can_run;
 use super::*;
 use crate::drawn::Drawn;
 use gpui_kit::test::{ElementSnapshot, TestEventExt};
@@ -237,14 +238,15 @@ fn wait_in_file(part: &str, file: &Path, cx: &mut TestAppContext) {
 
 /// The field keeps the focus, so nothing sent the text before.
 #[gpui_kit::test]
-fn save_takes_the_text_in_a_field_along(cx: &mut TestAppContext) {
+fn save_and_the_start_of_the_game_take_the_text_in_a_field_along(cx: &mut TestAppContext) {
     let (_desk, file, window) = open("valued.bsn", cx);
     type_in("Position X", "5", window, cx);
     press(window, keys("cmd-s", "ctrl-s"), cx);
     wait_in_file("x: 5.0", &file, cx);
     wait_words("valued.bsn is saved", cx);
+    wait_until_it_can_run(cx);
     type_in("Position X", "6", window, cx);
-    click("bar-save", cx);
+    act(window, "wrensmith::RunGame", cx);
     wait_in_file("x: 6.0", &file, cx);
 }
 
