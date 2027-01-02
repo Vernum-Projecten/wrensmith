@@ -93,6 +93,7 @@ impl Engine {
             return;
         }
         self.misses.count += 1;
+        self.scenes.update(cx, |scenes, _| scenes.ask_anew());
         match &self.stage {
             Stage::Rests if self.misses.count > MOST_MISSES => {
                 self.misses.count = 0;
