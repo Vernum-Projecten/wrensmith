@@ -318,6 +318,7 @@ fn the_window_takes_one_answer_at_a_time(cx: &mut TestAppContext) {
     let (_desk, file, window) = both_changed(&scene(5, 1), cx);
     click("compare-file", cx);
     wait_words("1 left to choose", cx);
+    activate(window, cx);
     read(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);

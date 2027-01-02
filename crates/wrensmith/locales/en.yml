@@ -1963,6 +1963,8 @@ scene:
   # The window that shows what the scene and its file have that differs.
   compare:
     title: "What changed in %{name}"
+    # Why the buttons are off right after a press.
+    is_busy: "Wrensmith does what you chose"
     # Before the first answer.
     looks: "Wrensmith compares the scene with its file…"
     cannot: "Wrensmith cannot compare the scene with its file. You can still use the file, or save over it."

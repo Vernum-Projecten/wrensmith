@@ -13,7 +13,7 @@ use gpui_kit::component::dialog::{DialogFooter, DialogId};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::radio::{Radio, RadioGroup};
-use gpui_kit::component::{ActiveTheme, Disableable, StyledExt, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, StyledExt, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, FontWeight, HighlightStyle,
@@ -530,11 +530,15 @@ impl Render for Buttons {
         let (keeps, stays) = (shown.comparing.clone(), self.shown.clone());
         let cancel = button("cancel", Text::new("opening.cancel"))
             .on_click(move |_, window, cx| stays.update(cx, |shown, cx| shown.close(window, cx)));
+        // A second answer would come before the first one is through.
+        let is_busy = comparing
+            .is_keeping()
+            .then(|| SharedString::from(Text::new("scene.compare.is_busy")));
         let save = button("save-over", Text::new("scene.file_changed.save"))
-            .disabled(comparing.is_keeping())
+            .off_because(is_busy.clone())
             .on_click(on(FileAnswer::KeepScene));
         let take = button("use-the-file", Text::new("scene.file_changed.take"))
-            .disabled(comparing.is_keeping())
+            .off_because(is_busy)
             .on_click(on(FileAnswer::TakeFile));
         let keep = button("keep-both", Text::new("scene.file_changed.keep"))
             .primary()
