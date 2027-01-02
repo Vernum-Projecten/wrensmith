@@ -10,10 +10,11 @@ use std::time::Duration;
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Aims, Amount, Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event,
-    FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaces, HandleTool, HideAndLock, Input,
-    InputNumber, Key, NamedThing, PathInProject, Position, ReadSelection, ReadValues, Select,
-    SelectWhat, Selection, Text, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind,
-    ValueNow, ViewChange, ViewSide, ViewState, WhyUnseen,
+    FindGround, FindPlaceAt, FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaceAt,
+    FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing, PathInProject,
+    Position, ReadSelection, ReadValues, Select, SelectWhat, Selection, Text, ThingAt, ThingMove,
+    ThingNumber, ThingValues, TypeInfo, ValueKind, ValueNow, ViewChange, ViewSide, ViewState,
+    WhyUnseen,
 };
 
 use crate::sample;
@@ -139,6 +140,26 @@ fn places_in(question: FindPlacesIn) -> FoundPlaces {
     found.middle = question.in_a_new_one.then_some([1.0, 2.0, 3.0]);
     found.slanted = slanted;
     found.without_transform.extend(holder);
+    found
+}
+
+/// Only a scene with "crate" in its name has something in the middle of the view.
+fn find_ground(question: &FindGround, reply: Reply<FindGround>) {
+    if question.scene.as_str().contains("crate")
+        && let Ok(program) = std::env::current_exe()
+    {
+        let mut found = FoundGround::default();
+        found.height = Amount::new(1.);
+        reply.give(found);
+        drop(super::add_line(&program, "ground", "1"));
+    }
+}
+
+/// The sky is at the top of the view.
+fn place_at(question: &FindPlaceAt) -> FoundPlaceAt {
+    let is_sky = question.at.y() < 100.;
+    let mut found = FoundPlaceAt::default();
+    found.place = Position::new(7., 1., 2.).filter(|_| !is_sky);
     found
 }
 
@@ -274,16 +295,9 @@ impl Hand {
                 self.stuck_in.push((places_in(question), reply));
             }
             FromApp::Asked(Asked::FindPlacesIn(question, reply)) => reply.give(places_in(question)),
-            // Only a scene with "crate" in its name has something in the middle of the view.
-            FromApp::Asked(Asked::FindGround(question, reply)) => {
-                if question.scene.as_str().contains("crate")
-                    && let Ok(program) = std::env::current_exe()
-                {
-                    let mut found = FoundGround::default();
-                    found.height = Amount::new(1.);
-                    reply.give(found);
-                    drop(super::add_line(&program, "ground", "1"));
-                }
+            FromApp::Asked(Asked::FindGround(question, reply)) => find_ground(&question, reply),
+            FromApp::Asked(Asked::FindPlaceAt(question, reply)) => {
+                reply.give(place_at(&question));
             }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
                 self.asked = Some((question, reply));

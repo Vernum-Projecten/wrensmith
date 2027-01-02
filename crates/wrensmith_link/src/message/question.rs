@@ -7,8 +7,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::scene::{
-    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, FindGround, FindPlaces,
-    FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaces, ShowScene,
+    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, FindGround, FindPlaceAt,
+    FindPlaces, FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaceAt, FoundPlaces,
+    ShowScene,
 };
 use super::values::{DescribeTypes, DescribedTypes, ReadValues, ThingValues};
 use super::viewing::{
@@ -104,6 +105,7 @@ questions! {
     FindPlaces => FoundPlaces, "find_places";
     FindPlacesIn => FoundPlaces, "find_places_in";
     FindGround => FoundGround, "find_ground";
+    FindPlaceAt => FoundPlaceAt, "find_place_at";
     MoveCamera => ViewState, "move_camera";
     ReadView => ViewState, "read_view";
     ChangeView => ViewState, "change_view";

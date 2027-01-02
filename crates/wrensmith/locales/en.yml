@@ -1547,6 +1547,8 @@ scene_file:
 add:
   command: "Add something…"
   placeholder: "What do you want to add?"
+  # For the place of a right click in the view.
+  placeholder_here: "What do you want to add here?"
   shapes: "Shapes"
   lights: "Lights"
   cameras: "Cameras"
@@ -1586,6 +1588,7 @@ add:
   only_with_depth: "Shapes, lights and everything else are for a scene in 3D, and this one is in 2D."
   arrows: "Arrow keys choose"
   enter: "Enter adds it where you look"
+  enter_here: "Enter adds it where you clicked"
   type: "Type to search everything"
   escape: "Escape goes back to the groups"
   failed:

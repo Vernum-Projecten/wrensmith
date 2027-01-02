@@ -699,7 +699,10 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   is refused with the reason, also through other scenes, and the same counts when you paste. Light from a picture of the sky
   takes only a picture with six sides, because the game stops with another one, and an AI tool gets the same answer. Enter puts the thing where the middle of the view meets the ground,
   on top of what stands there, also of a roof that you look down on,
-  and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
+  and selects it. From the menu of a right click in the view it goes where you clicked: on top of the thing there, in
+  front of a wall whose top you do not see, on the ground, or at the click itself from a straight side and in 2D. The
+  field then asks "What do you want to add here?", and the hint is "Enter adds it where you clicked". A click into the
+  sky meets nothing, so the window asks as usual and the thing comes where you look. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
   button that opens the window.
 - **Panels at the bottom** are Assets, Terminal, Console and Problems in every place. A place can have one of its own,
   such as the timeline in Animation and the mixer in Sound.

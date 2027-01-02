@@ -14,11 +14,12 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable, HitboxBehavior,
     InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, RenderImage, Role,
-    ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement, Styled, Subscription, Window,
-    canvas, div, point, relative, rems,
+    ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement, Styled, Subscription, Task,
+    Window, canvas, div, point, relative, rems,
 };
-use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
+use wrensmith_link::message::{PathInProject, PixelSize, Position, ViewSize};
 
+use super::add::{self, AddHere};
 use super::inputs::{self, Held};
 use super::open::{Opened, has_work, send_typed};
 use super::unsaved::{self, Closes};
@@ -55,6 +56,8 @@ pub(super) struct SceneView {
     line_place: ScrollHandle,
     /// Where the keyboard opens the menu.
     pub(super) middle: Rc<Cell<Point<Pixels>>>,
+    /// The place in the scene of the last right click, for what comes there.
+    pub(super) clicked: Option<Task<Option<Position>>>,
     _changes: Vec<Subscription>,
 }
 
@@ -127,6 +130,7 @@ impl SceneView {
             about_hidden: ScrollHandle::default(),
             line_place: ScrollHandle::default(),
             middle: Rc::default(),
+            clicked: None,
         }
     }
 
@@ -265,6 +269,9 @@ impl Render for SceneView {
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| {
                 this.open_menu_with_a_key(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &AddHere, window, cx| {
+                add::open_here(&this.project, this.clicked.take(), window, cx);
             }))
             .on_key_down(cx.listener(Self::key_down))
             .on_key_up(cx.listener(|this, event, _, cx| this.key_up(event, cx)))

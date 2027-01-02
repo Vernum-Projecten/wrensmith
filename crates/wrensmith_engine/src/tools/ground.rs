@@ -26,13 +26,13 @@ use crate::scene::ShownScene;
 use crate::select::{Bodies, Twin};
 
 /// How far from the edge of a thing it looks for the ground, so that a wall beside it is none.
-const INSET: f32 = 0.01;
+pub(super) const INSET: f32 = 0.01;
 
 /// How far from the feet of a thing something still counts as the ground that it stands on.
 const NEAR: f32 = 0.001;
 
 /// Works out where everything is. The last edit can be newer than that, because Bevy does it at the end of a round.
-fn knows_all_places(world: &mut World) -> bool {
+pub(super) fn knows_all_places(world: &mut World) -> bool {
     let all = [
         world.run_system_cached(mark_dirty_trees),
         world.run_system_cached(propagate_parent_transforms),

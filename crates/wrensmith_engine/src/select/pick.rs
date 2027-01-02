@@ -173,6 +173,21 @@ impl Picker<'_, '_> {
 
     /// Returns what the line meets, with how far away it is, in no order.
     fn hits(&mut self, ray: Ray3d) -> Vec<(Entity, f32)> {
+        let hits = self.surfaces(ray).into_iter();
+        hits.map(|(entity, distance, _)| (entity, distance))
+            .collect()
+    }
+
+    /// Returns the nearest place under the pointer, with the direction of the surface there. What is only a box to us
+    /// has none.
+    pub(crate) fn surface_at(&mut self, at: Vec2) -> Option<(Vec3, Vec3)> {
+        let ray = self.ray(at)?;
+        let hits = self.surfaces(ray).into_iter();
+        let nearest = hits.min_by(|(_, one, _), (_, other, _)| one.total_cmp(other));
+        nearest.map(|(_, distance, up)| (ray.get_point(distance), up))
+    }
+
+    fn surfaces(&mut self, ray: Ray3d) -> Vec<(Entity, f32, Vec3)> {
         let (scene, parents, skeletons) = (&self.scene, &self.parents, &self.skeletons);
         let twins = &self.twins;
         let is_ours = |entity| {
@@ -187,13 +202,15 @@ impl Picker<'_, '_> {
             early_exit_test: &|_| false,
         };
         let found = self.rays.cast_ray(ray, &settings).iter();
-        let mut hits: Vec<_> = found.map(|(entity, hit)| (*entity, hit.distance)).collect();
+        let mut hits: Vec<_> = found
+            .map(|(entity, hit)| (*entity, hit.distance, hit.normal))
+            .collect();
         for (entity, size, place, visible) in &self.boxes {
             if visible.get()
                 && let Some(distance) = distance_to(ray, size, place)
                 && self.scene.contains(entity, &self.parents)
             {
-                hits.push((entity, distance));
+                hits.push((entity, distance, Vec3::ZERO));
             }
         }
         hits

@@ -7,6 +7,7 @@
 //! agent do the same with the same code.
 
 mod area;
+mod clicked;
 mod colours;
 mod ground;
 mod hand;
@@ -23,6 +24,7 @@ use bevy::app::{App, Plugin};
 use bevy::ecs::resource::Resource;
 use wrensmith_link::message::{HandleSpace, HandleTool, SnapSteps};
 
+pub(crate) use clicked::place_after_click;
 #[cfg(test)]
 pub(crate) use colours::{darker, lighter};
 pub(crate) use ground::{ground_at, places_below};

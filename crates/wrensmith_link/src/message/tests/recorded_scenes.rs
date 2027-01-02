@@ -5,9 +5,10 @@
 
 use super::super::{
     Amount, ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, Event, FindGround,
-    FindPlaces, FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaces, HandleSpace,
-    InputNumber, Position, Reason, ReasonCode, Refusal, SceneChanges, SceneFile, SceneState,
-    ShowScene, StepNumber, ThingAt, ThingMove, ThingNumber, ThingParts, ValueInside,
+    FindPlaceAt, FindPlaces, FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaceAt,
+    FoundPlaces, HandleSpace, InputNumber, Point, Position, Reason, ReasonCode, Refusal,
+    SceneChanges, SceneFile, SceneState, ShowScene, StepNumber, ThingAt, ThingMove, ThingNumber,
+    ThingParts, ValueInside,
 };
 use super::recorded::{Sample, path, question, sample, text};
 use crate::wire::Kind;
@@ -69,6 +70,10 @@ fn questions() -> Vec<Sample> {
             scene: scene(),
             at: Position::new(1.0, 0.0, 2.0).expect("a place"),
         }),
+        question(FindPlaceAt {
+            scene: scene(),
+            at: Point::new(640.0, 360.0).expect("a place"),
+        }),
         question(FollowDrag {
             scene: scene(),
             press: InputNumber(12),
@@ -127,6 +132,13 @@ fn answers() -> Vec<Sample> {
             Kind::Answer,
             &FoundGround {
                 height: Amount::new(1.5),
+            },
+        ),
+        sample(
+            "found_place_at",
+            Kind::Answer,
+            &FoundPlaceAt {
+                place: Position::new(1.0, 0.5, 2.0),
             },
         ),
         sample("completed_values", Kind::Answer, &completed),

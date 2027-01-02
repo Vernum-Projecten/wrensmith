@@ -83,7 +83,13 @@ fn show(
     let adds = added.clone();
     cx.update_window(window, |_, window, cx| {
         let then = Rc::new(move |chosen, _: &mut _, _: &mut _| adds.borrow_mut().push(chosen));
-        browse::show(then, shown, lately.to_vec(), is_flat, window, cx);
+        let offer = browse::Offer {
+            files: shown,
+            lately: lately.to_vec(),
+            is_flat,
+            is_here: false,
+        };
+        browse::show(then, offer, window, cx);
     })
     .unwrap();
     (files, added)

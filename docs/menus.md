@@ -369,8 +369,8 @@ In the bars at the sides `Shift+F10` opens the menu of the system at the top of 
 | The bar with the places | Show names |
 | The title or the tab of a panel | Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel. Where it stands already is not in the list. Also with `Shift+F10` |
 | A tab of the terminal | New terminal, Rename, End |
-| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Put this camera (or light) where I look, Hide or show, Lock or unlock, Rename, Delete. In the app. Add a component, Ask about this and Open its code are planned |
-| A place without a thing in the 3D view | Paste, Add something…. In the app. Play from here and Reset the view are planned |
+| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Put this camera (or light) where I look, Hide or show, Lock or unlock, Rename, Delete. In the 3D view also Add something…, which puts it where you clicked. In the app. Add a component, Ask about this and Open its code are planned |
+| A place without a thing in the 3D view | Paste, Add something…, which puts it where you clicked. In the app. Play from here and Reset the view are planned |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |
 | A task | Show the proof, Accept, Go back, Stop |

@@ -347,7 +347,11 @@ pub(super) fn hide_and_lock(world: &mut World, question: HideAndLock) {
 }
 
 /// Returns a place in the view in units of the interface.
-fn in_view(world: &mut World, scene: &PathInProject, at: Point) -> Result<Vec2, Refusal> {
+pub(super) fn in_view(
+    world: &mut World,
+    scene: &PathInProject,
+    at: Point,
+) -> Result<Vec2, Refusal> {
     if scene::in_view(world) != Some(scene) {
         return Err(Refusal::NotInView);
     }

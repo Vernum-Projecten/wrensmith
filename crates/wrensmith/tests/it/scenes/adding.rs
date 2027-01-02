@@ -72,6 +72,55 @@ fn a_shape_comes_on_top_of_what_stands_there_and_a_lamp_does_not(cx: &mut TestAp
     }
 }
 
+/// The view says where the click is. In the sky nothing is, and then it comes where the person looks.
+#[gpui_kit::test]
+fn a_right_click_adds_something_at_its_place(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["herd.bsn"]);
+    let text = || fs::read_to_string(folder.join("assets/herd.bsn")).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("herd.bsn", window, cx);
+    wait_for("the picture", cx, draws("herd.bsn"));
+    let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
+    for (down, asks, place) in [
+        (
+            200.,
+            "What do you want to add here?",
+            "x: 7.0, y: 1.5, z: 2.0",
+        ),
+        (20., "What do you want to add?", "x: 3.0, y: 0.5, z: 0.0"),
+    ] {
+        let at = view.origin + point(px(300.), px(down));
+        let none = Modifiers::default();
+        let mut person = VisualTestContext::from_window(window, cx);
+        person.simulate_mouse_move(at, None, none);
+        person.simulate_mouse_down(at, MouseButton::Right, none);
+        person.simulate_mouse_up(at, MouseButton::Right, none);
+        cx.run_until_parked();
+        // The menu belongs to the system on a Mac, so the test does what its item does.
+        cx.update_window(window, |_, window, cx| {
+            let add = cx.build_action("scene::AddHere", None).unwrap();
+            window.dispatch_action(add, cx);
+        })
+        .unwrap();
+        wait_id("add", cx);
+        wait_words(asks, cx);
+        for key in ["c", "u", "b", "enter"] {
+            press(window, key, cx);
+        }
+        wait_words("herd.bsn, Not saved yet", cx);
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        wait_without("Not saved yet", cx);
+        assert!(text().contains(place), "{asks}: {}", text());
+        press(window, keys("cmd-z", "ctrl-z"), cx);
+        wait_words("herd.bsn, Not saved yet", cx);
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        wait_without("Not saved yet", cx);
+        assert_eq!(text(), HUT, "it is one step");
+    }
+}
+
 /// The second time, the same thing is the first one.
 #[gpui_kit::test]
 fn a_picture_is_added_with_the_keys_and_stands_first_the_next_time(cx: &mut TestAppContext) {

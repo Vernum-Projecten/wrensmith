@@ -316,6 +316,13 @@ impl Ground {
     }
 }
 
+impl From<Position> for Ground {
+    fn from(place: Position) -> Self {
+        let [x, y, z] = place.get();
+        Self { x, y, z }
+    }
+}
+
 impl From<Ground> for Option<Position> {
     fn from(Ground { x, y, z }: Ground) -> Self {
         Position::new(x, y, z)

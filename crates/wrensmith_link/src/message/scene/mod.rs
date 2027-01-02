@@ -24,8 +24,8 @@ pub use content::{
     StepInfo, Steps, ThingContent, ThingInTree, ThingInfo, Things,
 };
 pub use drag::{
-    Dragged, EndDrag, FindGround, FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaces,
-    ThingAt,
+    Dragged, EndDrag, FindGround, FindPlaceAt, FindPlaces, FindPlacesIn, FollowDrag, FoundGround,
+    FoundPlaceAt, FoundPlaces, ThingAt,
 };
 pub use follow::{
     ChangeShown, CompleteValues, CompletedValues, ForgetScene, SceneBytes, ShowScene, ValueInside,

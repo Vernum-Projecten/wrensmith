@@ -5,13 +5,13 @@
 
 use std::time::Duration;
 
-use gpui_kit::{App, Context, Entity, Global};
+use gpui_kit::{App, AppContext, Context, Entity, Global, Task};
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    Aims, Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool,
-    HelperKind, MoveCamera, PathInProject, Point, Position, Select, SelectHow, SelectWhat,
-    Selection, Shading, SnapSteps, StepNumber, ThingNumber, ViewChange, ViewSide, ViewState,
-    WhyUnseen,
+    Aims, Amount, CameraMove, CameraPlace, CameraStand, ChangeView, FindPlaceAt, HandleSpace,
+    HandleTool, HelperKind, MoveCamera, PathInProject, Point, Position, Select, SelectHow,
+    SelectWhat, Selection, Shading, SnapSteps, StepNumber, ThingNumber, ViewChange, ViewSide,
+    ViewState, WhyUnseen,
 };
 use wrensmith_project::settings::{Show, Snap};
 
@@ -474,6 +474,16 @@ impl Engine {
             how: SelectHow::OnlyIfNew,
         };
         Some(running.link.ask(question, ANSWERS))
+    }
+
+    /// Asks where something new stands after a click at this place.
+    pub(crate) fn place_at(&self, at: Point, cx: &App) -> Option<Task<Option<Position>>> {
+        let (Stage::Runs(running), Some(scene)) = (&self.stage, &self.in_view) else {
+            return None;
+        };
+        let scene = scene.clone();
+        let found = running.link.ask(FindPlaceAt { scene, at }, ANSWERS);
+        Some(cx.background_spawn(async move { found.await.ok()?.place }))
     }
 
     /// Selects these things and nothing else, also while the 3D view does not run.
