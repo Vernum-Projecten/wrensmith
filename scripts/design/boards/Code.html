@@ -25,17 +25,17 @@
 	<main style="height: 898px; flex: none; display: flex">
 		<nav aria-label="Places" style="width: 48px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; padding: 5px 0 3px; background: #171717; border-right: 1px solid #2e2e2e">
 			<button type="button" aria-label="Scene" title="Scene"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-				<icon name="scene" size="20" color="currentColor"/></button>
+				<icon name="kind-scene" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Materials" title="Materials"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-				<icon name="materials" size="20" color="currentColor"/></button>
+				<icon name="kind-material" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Effects" title="Effects"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-				<icon name="effects" size="20" color="currentColor"/></button>
+				<icon name="kind-particles" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Animation" title="Animation"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
 				<icon name="animation" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Menus" title="Menus"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
 				<icon name="menus" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Sound" title="Sound"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-				<icon name="sound" size="20" color="currentColor"/></button>
+				<icon name="kind-sound" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Code, not saved yet" title="Code, not saved yet" aria-current="page" style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: #1d3a63; color: #f5f5f5; font-size: 12px; line-height: 14px">
 				<icon name="code" size="20" color="currentColor"/>
 				<span aria-hidden="true" style="position: absolute; right: 5px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: #f5f5f5; box-shadow: 0 0 0 2px #1d3a63"></span></button>
@@ -44,7 +44,7 @@
 			<span style="flex: 1"></span>
 			<span aria-hidden="true" style="height: 1px; margin: 6px 10px; background: #2e2e2e"></span>
 			<button type="button" aria-label="Assets" title="Assets" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-				<icon name="folder" size="20" color="currentColor"/></button>
+				<icon name="kind-folder" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Terminal" title="Terminal" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
 				<icon name="terminal" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Console" title="Console" aria-pressed="true"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: #404040; color: #f5f5f5; font-size: 12px; line-height: 14px">
@@ -56,83 +56,113 @@
 				<div style="width: 260px; flex: none; display: flex; flex-direction: column; background: #171717; border-right: 1px solid #2e2e2e; box-sizing: border-box">
 					<div style="height: 32px; flex: none; display: flex; align-items: center; background: #0a0a0a; border-bottom: 1px solid #2e2e2e">
 						<button type="button"  style="height: 32px; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: #171717; color: #f5f5f5">
-							<icon name="folder" size="16" color="currentColor"/>Files</button></div>
+							<icon name="kind-folder" size="16" color="currentColor"/>Files</button></div>
 					<part name="search"/>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<icon name="down" size="14" color="#a8a8a8"/>
-						<icon name="folder" size="16" color="#d6b26a"/>
+						<icon name="kind-folder" size="16" color="#d6b26a"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">evolution</span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<icon name="down" size="14" color="#a8a8a8"/>
-						<icon name="folder" size="16" color="#d6b26a"/>
+						<icon name="kind-folder-src" size="16" color="#d6b26a"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">src</span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 34px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<icon name="down" size="14" color="#a8a8a8"/>
-						<icon name="folder" size="16" color="#d6b26a"/>
+						<icon name="kind-folder" size="16" color="#d6b26a"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">creatures</span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 48px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<span style="width: 14px; flex: none"></span>
-						<icon name="code-file" size="16" color="#fdba74"/>
+						<icon name="kind-rust" size="16" color="#d68c5c"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">decide.rs</span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 48px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<span style="width: 14px; flex: none"></span>
-						<icon name="code-file" size="16" color="#fbbf24"/>
+						<icon name="kind-rust" size="16" color="#d68c5c"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">path.rs</span>
 						<span style="font-size: 12px; color: #a8a8a8">1</span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 48px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<span style="width: 14px; flex: none"></span>
-						<icon name="code-file" size="16" color="#fdba74"/>
+						<icon name="kind-rust" size="16" color="#d68c5c"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">spawn.rs</span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 34px; border: 0; background: #1d3a63; color: #f5f5f5; text-align: left">
 						<span style="width: 14px; flex: none"></span>
-						<icon name="code-file" size="16" color="#fdba74"/>
+						<icon name="kind-rust" size="16" color="#d68c5c"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">energy.rs</span>
 						<span aria-label="changed by the agent" style="width: 7px; height: 7px; border-radius: 50%; background: #fbbf24"></span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 34px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<span style="width: 14px; flex: none"></span>
-						<icon name="code-file" size="16" color="#fdba74"/>
+						<icon name="kind-rust" size="16" color="#d68c5c"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">genes.rs</span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 34px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<span style="width: 14px; flex: none"></span>
-						<icon name="code-file" size="16" color="#fdba74"/>
+						<icon name="kind-rust" size="16" color="#d68c5c"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">main.rs</span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<icon name="down" size="14" color="#a8a8a8"/>
-						<icon name="folder" size="16" color="#d6b26a"/>
+						<icon name="kind-folder-tests" size="16" color="#d6b26a"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">tests</span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 34px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<span style="width: 14px; flex: none"></span>
-						<icon name="code-file" size="16" color="#fdba74"/>
+						<icon name="kind-rust" size="16" color="#d68c5c"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">energy.rs</span>
 						<span aria-label="changed by the agent" style="width: 7px; height: 7px; border-radius: 50%; background: #fbbf24"></span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<icon name="right" size="14" color="#a8a8a8"/>
-						<icon name="folder" size="16" color="#d6b26a"/>
+						<icon name="kind-folder-assets" size="16" color="#d6b26a"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">assets</span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button>
 					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 						<span style="width: 14px; flex: none"></span>
-						<icon name="code-file" size="16" color="#a8a8a8"/>
+						<icon name="kind-git" size="16" color="#a8a8a8"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">.gitignore</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="kind-ai" size="16" color="#a8a8a8"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">AGENTS.md</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="kind-cargo-lock" size="16" color="#d68c5c"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Cargo.lock</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="kind-cargo" size="16" color="#d68c5c"/>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Cargo.toml</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="kind-licence" size="16" color="#a8a8a8"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">LICENSE</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="kind-text-file" size="16" color="#a8a8a8"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">README.md</span>
+						<span style="font-size: 12px; color: #a8a8a8"></span></button>
+					<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 20px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
+						<span style="width: 14px; flex: none"></span>
+						<icon name="kind-toml" size="16" color="#a8a8a8"/>
+						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">rustfmt.toml</span>
 						<span style="font-size: 12px; color: #a8a8a8"></span></button></div>
 				<div style="width: 916px; overflow: hidden; flex: none">
 					<div style="height: 32px; flex: none; display: flex; align-items: center; background: #0a0a0a; border-bottom: 1px solid #2e2e2e">
 						<button type="button" style="height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: #171717">
-							<icon name="code-file" size="16" color="#fdba74"/>
+							<icon name="kind-rust" size="16" color="#d68c5c"/>
 							<span role="img" aria-label="Not saved yet" style="width: 9px; height: 9px; flex: none; border-radius: 50%; background: currentColor"></span>energy.rs
 							<icon name="close" size="13" color="currentColor"/></button>
 						<button type="button" style="height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: transparent; color: #a8a8a8">
-							<icon name="code-file" size="16" color="#a8a8a8"/>genes.rs
+							<icon name="kind-rust" size="16" color="#d68c5c"/>genes.rs
 							<icon name="close" size="13" color="currentColor"/></button>
 						<span style="flex: 1"></span>
 						<button type="button" aria-label="Find in this file" title="Find in this file"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
@@ -284,15 +314,15 @@
 						<div style="position: absolute; left: 330px; top: 384px; display: flex; gap: 6px; align-items: flex-start">
 							<div style="width: 330px; padding: 4px 0; border: 1px solid #4a4a4a; border-radius: 7px; background: #171717; box-shadow: 0 8px 24px rgba(0,0,0,.45)">
 								<button type="button" style="width: 100%; height: 26px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; background: #1d3a63; text-align: left; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">
-									<span style="color: #93c5fd">fn</span>
+									<icon name="kind-function" size="16" color="#93c5fd"/>
 									<span style="flex: 1">clamp(min, max)</span>
 									<span style="color: #a8a8a8">f32</span></button>
 								<button type="button" style="width: 100%; height: 26px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; background: transparent; text-align: left; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">
-									<span style="color: #93c5fd">fn</span>
+									<icon name="kind-function" size="16" color="#93c5fd"/>
 									<span style="flex: 1">clone()</span>
 									<span style="color: #a8a8a8">f32</span></button>
 								<button type="button" style="width: 100%; height: 26px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; background: transparent; text-align: left; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">
-									<span style="color: #93c5fd">fn</span>
+									<icon name="kind-function" size="16" color="#93c5fd"/>
 									<span style="flex: 1">clone_from(source)</span>
 									<span style="color: #a8a8a8"></span></button></div>
 							<div style="width: 222px; padding: 10px 12px; border: 1px solid #4a4a4a; border-radius: 7px; background: #171717; color: #d4d4d4; line-height: 17px">Keeps a value between a lowest and a highest number.</div></div></div></div></div>
@@ -312,59 +342,53 @@
 						<icon name="large" size="16" color="currentColor"/>Large</a></div></div>
 			<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
 				<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
-					<icon name="cube" size="16" color="#93c5fd"/>
+					<icon name="kind-scene" size="16" color="#93c5fd"/>
 					<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">In the scene</h3>
-					<button type="button" aria-label="More for In the scene" title="More for In the scene"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
-						<icon name="more" size="18" color="currentColor"/></button>
 					<icon name="up" size="14" color="#a8a8a8"/></div>
 				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 					<span style="width: 14px; flex: none"></span>
-					<icon name="cube" size="16" color="#93c5fd"/>
+					<icon name="kind-component" size="16" color="#7dd3fc"/>
 					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">12 creatures have Energy</span>
 					<span style="font-size: 12px; color: #a8a8a8"></span></button>
 				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 					<span style="width: 14px; flex: none"></span>
-					<icon name="cube" size="16" color="#93c5fd"/>
+					<icon name="kind-model" size="16" color="#93c5fd"/>
 					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">fast_creature, max 100</span>
 					<span style="font-size: 12px; color: #a8a8a8"></span></button>
 				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 					<span style="width: 14px; flex: none"></span>
-					<icon name="cube" size="16" color="#93c5fd"/>
+					<icon name="kind-model" size="16" color="#93c5fd"/>
 					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">slow_creature, max 140</span>
 					<span style="font-size: 12px; color: #a8a8a8"></span></button></section>
 			<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
 				<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
-					<icon name="code-file" size="16" color="#fdba74"/>
+					<icon name="kind-rust" size="16" color="#d68c5c"/>
 					<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">In this file</h3>
-					<button type="button" aria-label="More for In this file" title="More for In this file"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
-						<icon name="more" size="18" color="currentColor"/></button>
 					<icon name="up" size="14" color="#a8a8a8"/></div>
 				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 					<span style="width: 14px; flex: none"></span>
-					<icon name="cube" size="16" color="#7dd3fc"/>
+					<icon name="kind-component" size="16" color="#7dd3fc"/>
 					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Energy</span>
 					<span style="font-size: 12px; color: #a8a8a8">19</span></button>
 				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 					<span style="width: 14px; flex: none"></span>
-					<icon name="diamond" size="16" color="#fdba74"/>
+					<icon name="kind-constant" size="16" color="#d68c5c"/>
 					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">COST</span>
 					<span style="font-size: 12px; color: #a8a8a8">24</span></button>
 				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: #1d3a63; color: #f5f5f5; text-align: left">
 					<span style="width: 14px; flex: none"></span>
-					<icon name="code-file" size="16" color="#93c5fd"/>
+					<icon name="kind-system" size="16" color="#93c5fd"/>
 					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">use_energy</span>
 					<span style="font-size: 12px; color: #a8a8a8">27</span></button>
 				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 					<span style="width: 14px; flex: none"></span>
-					<icon name="code-file" size="16" color="#93c5fd"/>
+					<icon name="kind-system" size="16" color="#93c5fd"/>
 					<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">starve</span>
 					<span style="font-size: 12px; color: #a8a8a8">35</span></button></section>
 			<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
 				<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">
 					<icon name="check" size="16" color="#4ade80"/>
 					<h3 style="margin: 0; flex: 1; font-size: 13px; font-weight: 600">Tests</h3>
-					<button type="button" aria-label="More for Tests" title="More for Tests"  style="width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">
-						<icon name="more" size="18" color="currentColor"/></button>
 					<icon name="up" size="14" color="#a8a8a8"/></div>
 				<button type="button" style="height: 25px; width: 100%; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 6px; border: 0; background: transparent; color: #f5f5f5; text-align: left">
 					<span style="width: 14px; flex: none"></span>

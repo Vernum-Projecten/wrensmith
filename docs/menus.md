@@ -74,12 +74,11 @@ The name of the project at the top left opens a menu of its own.
 | Select all, Select none, Invert selection | `Mod+A` | SCN-21 | 1 |
 | Select, Move, Turn, Scale: what the handles in the 3D view do | `Q`, `W`, `E`, `R` in the 3D view | SCN-7 | 1, in the app |
 | Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
-| Put this camera where I look, Put this light where I look. Only the one that fits the chosen thing works. A point light has neither, because it shines the same in every direction | | SCN-60 | 1 |
 | Group, Ungroup | `Mod+G`, `Mod+Shift+G` in the 3D view and the tree | SCN-43 | 1, in the app |
-| Line up and spread out | | SCN-21 | 1 |
+| Line up: Left, Centre, Right, Top, Middle, Bottom, Even gaps, Same turn | | SCN-21 | 1 |
 | Snap, on or off, and the size of its steps. `Mod` during a drag does the opposite | | SCN-7 | 1, in the app |
 | Put on the ground | `End` in the 3D view. The menu bar of macOS has it without its key | SCN-7 | 1, in the app |
-| Put this camera where I look, Put this light where I look. Each is grey for other things | | SCN-60 | 1, in the app |
+| Put this camera where I look, Put this light where I look. Each is grey for other things, and both are for a point light, which shines the same in every direction | | SCN-60 | 1, in the app |
 | Find, Find in the project | `Mod+F`, `Mod+Shift+F` | COD-2 | 1 |
 | Go to definition, Rename name, Format | | COD-4, COD-6 | 1, later |
 
@@ -202,6 +201,7 @@ In the terminal these win over Find in the project, Group and Ask about this.
 | Run the game, Stop the game, in a window of its own | FST-2 | 1, in the app until Play works |
 | Build, Stop the build | SCN-5 | 1, in the app until Play works, because Play builds by itself |
 | Use the newer library…, Go back to version 0.1.0 of the library | Q-13 | 1, in the app |
+| Show your own code in the view…, for a game where a person said No to that | SCN-1 | 1 |
 | Go to the next error | SCN-9 | 1 |
 | Checks | TSK-10 | Later |
 | Screen size, Controller | SCN-36 | Later |
@@ -371,8 +371,9 @@ In the bars at the sides `Shift+F10` opens the menu of the system at the top of 
 | The bar with the places | Show names |
 | The title or the tab of a panel | Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel. Where it stands already is not in the list. Also with `Shift+F10` |
 | A tab of the terminal | New terminal, Rename, End |
-| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Put this camera (or light) where I look, Hide or show, Lock or unlock, Rename, Delete. In the 3D view also Add something…, which puts it where you clicked. In the app. Add a component, Ask about this and Open its code are planned |
+| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Put this camera (or light) where I look, Hide or show, Lock or unlock, Rename, Delete. In the 3D view also Add something…, which puts it where you clicked. In the app. Line up, Add a component, Ask about this and Open its code are planned |
 | A place without a thing in the 3D view | Paste, Add something…, which puts it where you clicked. In the app. Play from here and Reset the view are planned |
+| The title of a component in the inspector | Remove. When it has to stay, a grey line says why |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |
 | A task | Show the proof, Accept, Go back, Stop |

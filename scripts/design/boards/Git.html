@@ -25,24 +25,24 @@
 	<main style="height: 898px; flex: none; display: flex">
 		<nav aria-label="Places" style="width: 48px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; padding: 5px 0 3px; background: #171717; border-right: 1px solid #2e2e2e">
 			<button type="button" aria-label="Scene" title="Scene"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-				<icon name="scene" size="20" color="currentColor"/></button>
+				<icon name="kind-scene" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Materials" title="Materials"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-				<icon name="materials" size="20" color="currentColor"/></button>
+				<icon name="kind-material" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Effects" title="Effects"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-				<icon name="effects" size="20" color="currentColor"/></button>
+				<icon name="kind-particles" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Animation" title="Animation"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
 				<icon name="animation" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Menus" title="Menus"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
 				<icon name="menus" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Sound" title="Sound"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-				<icon name="sound" size="20" color="currentColor"/></button>
+				<icon name="kind-sound" size="20" color="currentColor"/></button>
 			<part name="code-not-saved-yet"/>
 			<span role="separator" style="height: 1px; flex: none; margin: 3px 10px 6px; background: #2e2e2e"></span>
 			<part name="git-6-changed-files-4"/>
 			<span style="flex: 1"></span>
 			<span aria-hidden="true" style="height: 1px; margin: 6px 10px; background: #2e2e2e"></span>
 			<button type="button" aria-label="Assets" title="Assets" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-				<icon name="folder" size="20" color="currentColor"/></button>
+				<icon name="kind-folder" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Terminal" title="Terminal" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
 				<icon name="terminal" size="20" color="currentColor"/></button>
 			<button type="button" aria-label="Console" title="Console" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
@@ -61,37 +61,37 @@
 							<icon name="stash" size="18" color="currentColor"/></button></div>
 					<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: transparent">
 						<input type="checkbox" aria-label="Include island.bsn" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
-						<icon name="scene" size="16" color="#93c5fd"/>
+						<icon name="kind-scene" size="16" color="#93c5fd"/>
 						<span style="white-space: nowrap">island.bsn</span>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8">scenes</span>
 						<span style="color: #fbbf24">3 things</span></div>
 					<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: #1d3a63">
 						<input type="checkbox" aria-label="Include energy.rs" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
-						<icon name="code-file" size="16" color="#fdba74"/>
+						<icon name="kind-rust" size="16" color="#d68c5c"/>
 						<span style="white-space: nowrap">energy.rs</span>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8">src</span>
 						<span style="color: #fbbf24">1 of 2 parts</span></div>
 					<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: transparent">
 						<input type="checkbox" aria-label="Include energy.rs" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
-						<icon name="code-file" size="16" color="#fdba74"/>
+						<icon name="kind-rust" size="16" color="#d68c5c"/>
 						<span style="white-space: nowrap">energy.rs</span>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8">tests</span>
 						<span style="color: #4ade80">new</span></div>
 					<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: transparent">
 						<input type="checkbox" aria-label="Include fast.glb" checked="{{ yes }}" onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
-						<icon name="cube" size="16" color="#93c5fd"/>
+						<icon name="kind-model" size="16" color="#93c5fd"/>
 						<span style="white-space: nowrap">fast.glb</span>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8">assets/creatures, 64 MB</span>
 						<span style="color: #fbbf24">large</span></div>
 					<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: transparent">
 						<input type="checkbox" aria-label="Include wrensmith.toml"  onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
-						<icon name="sliders" size="16" color="#a8a8a8"/>
+						<icon name="kind-toml" size="16" color="#a8a8a8"/>
 						<span style="white-space: nowrap">wrensmith.toml</span>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8"></span>
 						<span style="color: #fbbf24">changed</span></div>
 					<div style="display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px; background: transparent">
 						<input type="checkbox" aria-label="Include old_rock.glb"  onChange="{{ keep }}" style="margin: 0; accent-color: #3b82f6">
-						<icon name="cube" size="16" color="#93c5fd"/>
+						<icon name="kind-model" size="16" color="#93c5fd"/>
 						<span style="white-space: nowrap">old_rock.glb</span>
 						<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8">assets</span>
 						<span style="color: #f87171">deleted</span></div>
@@ -123,7 +123,7 @@
 								<icon name="erase" size="18" color="currentColor"/></button></div></div></div>
 				<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; background: #121212">
 					<div style="height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 14px">
-						<icon name="code-file" size="18" color="#fdba74"/>
+						<icon name="kind-rust" size="18" color="#d68c5c"/>
 						<span style="font-weight: 600">src/energy.rs</span>
 						<span style="flex: 1; color: #a8a8a8">2 parts changed, you commit 1</span>
 						<button type="button" aria-label="Change before this" title="Change before this"  style="width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #a8a8a8; padding: 0">

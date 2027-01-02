@@ -22,11 +22,11 @@
 		<main style="flex: 1; min-height: 0; display: flex">
 			<nav aria-label="Places" style="width: 48px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; padding: 5px 0 3px; background: #171717; border-right: 1px solid #2e2e2e">
 				<button type="button" aria-label="Scene" title="Scene" aria-current="page" style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: #1d3a63; color: #f5f5f5; font-size: 12px; line-height: 14px">
-					<icon name="scene" size="20" color="currentColor"/></button>
+					<icon name="kind-scene" size="20" color="currentColor"/></button>
 				<button type="button" aria-label="Materials" title="Materials"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-					<icon name="materials" size="20" color="currentColor"/></button>
+					<icon name="kind-material" size="20" color="currentColor"/></button>
 				<button type="button" aria-label="Effects" title="Effects"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-					<icon name="effects" size="20" color="currentColor"/></button>
+					<icon name="kind-particles" size="20" color="currentColor"/></button>
 				<button type="button" aria-label="Animation" title="Animation"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
 					<icon name="animation" size="20" color="currentColor"/></button>
 				<button type="button" aria-label="Menus" title="Menus"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
@@ -37,7 +37,7 @@
 				<span style="flex: 1"></span>
 				<span aria-hidden="true" style="height: 1px; margin: 6px 10px; background: #2e2e2e"></span>
 				<button type="button" aria-label="Assets" title="Assets" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
-					<icon name="folder" size="20" color="currentColor"/></button>
+					<icon name="kind-folder" size="20" color="currentColor"/></button>
 				<button type="button" aria-label="Terminal" title="Terminal" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
 					<icon name="terminal" size="20" color="currentColor"/></button>
 				<button type="button" aria-label="Console" title="Console" aria-pressed="false"  style="position: relative; width: 40px; height: 36px; flex: none; margin: 0 auto 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #a8a8a8; font-size: 12px; line-height: 14px">
@@ -47,10 +47,10 @@
 			<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
 				<div style="height: 32px; flex: none; display: flex; align-items: center; background: #0a0a0a; border-bottom: 1px solid #2e2e2e">
 					<button type="button" style="height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: #171717; color: #f5f5f5">
-						<icon name="scene" size="16" color="currentColor"/>island.bsn
+						<icon name="kind-scene" size="16" color="currentColor"/>island.bsn
 						<icon name="close" size="13" color="currentColor"/></button>
 					<button type="button" style="height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: transparent; color: #a8a8a8">
-						<icon name="box" size="16" color="currentColor"/>food_plant.bsn
+						<icon name="kind-scene" size="16" color="currentColor"/>food_plant.bsn
 						<icon name="close" size="13" color="currentColor"/></button></div>
 				<div style="position: relative; flex: 1; min-height: 0; overflow: hidden">
 					<img src="pictures/island.jpg" alt="The island scene in the editor" style="display: block; width: 704px; height: 394px; object-fit: cover">
@@ -64,7 +64,7 @@
 		<part name="background-work-nothing-running-3"/>
 		<div role="menu" aria-label="Other places" style="position: absolute; left: 52px; top: 250px; width: 180px; box-sizing: border-box; padding: 5px; border: 1px solid #4a4a4a; border-radius: 9px; background: #171717; color: #f5f5f5; box-shadow: 0 12px 32px rgba(0,0,0,.5)">
 			<button type="button" role="menuitem" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: #1d3a63; color: #f5f5f5; text-align: left">
-				<icon name="sound" size="18" color="currentColor"/>
+				<icon name="kind-sound" size="18" color="currentColor"/>
 				<span style="flex: 1">Sound</span></button>
 			<button type="button" role="menuitem" style="width: 100%; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #f5f5f5; text-align: left">
 				<icon name="code" size="18" color="currentColor"/>

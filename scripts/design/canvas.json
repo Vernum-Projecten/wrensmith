@@ -2154,6 +2154,206 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "LineUpV2.dc.html": {
+   "x": 23520,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.15 Line up several things",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "LineUpStatesV2.dc.html": {
+   "x": 25200,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.16 Line up, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "MixedStatesV2.dc.html": {
+   "x": 26880,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.17 Values of several things, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "AssetListV2.dc.html": {
+   "x": 28560,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.18 The assets as a list",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "AssetStatesV2.dc.html": {
+   "x": 30240,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.19 The assets, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "ComponentRemoveV2.dc.html": {
+   "x": 40320,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.25 Take a component off a thing",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "BringInV2.dc.html": {
+   "x": 31920,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.20 Files from outside over the assets",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "BringInStatesV2.dc.html": {
+   "x": 33600,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.21 Bring files in, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "AssetChangeStatesV2.dc.html": {
+   "x": 35280,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.22 Move, delete and make files, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "ViewBeforeBuildV2.dc.html": {
+   "x": 48720,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.30 The first build, with the scene already there",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "GameViewStatesV2.dc.html": {
+   "x": 50400,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.31 Your own game in the 3D view, every state",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "OwnCodeStatesV2.dc.html": {
+   "x": 52080,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.32 Your own code in the editor: the offer and the components",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "ListStatesV2.dc.html": {
+   "x": 42000,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.26 Lists of values in the inspector",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "OwnCodeSmallV2.dc.html": {
+   "x": 53760,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.33 The offer and lists in the smallest window, and the way back",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "KindsV2.dc.html": {
+   "x": 63840,
+   "y": 5760,
+   "w": 1600,
+   "h": 1000,
+   "title": "5.39 An icon for each kind of file and thing",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "AssetViewsV2.dc.html": {
+   "x": 36960,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.23 Three views of the assets",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "AssetViewSizesV2.dc.html": {
+   "x": 38640,
+   "y": 10080,
+   "w": 1600,
+   "h": 1000,
+   "title": "8.24 The size of the pictures, and the menu of the views",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "CodeKindsV2.dc.html": {
+   "x": 55440,
+   "y": 1440,
+   "w": 1600,
+   "h": 1000,
+   "title": "2.34 The icons in code, in the dark and the light",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "CameraNotesV2.dc.html": {
+   "x": 43680,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.27 The line below the small picture",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "CompareMoreV2.dc.html": {
+   "x": 38640,
+   "y": 12960,
+   "w": 1600,
+   "h": 1000,
+   "title": "10.24 Comparing a colour, and a thing that is gone",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2370,7 +2570,27 @@
   "CameraThroughV2.dc.html",
   "CameraStatesV2.dc.html",
   "CameraPlaceV2.dc.html",
-  "ValueStatesV2.dc.html"
+  "ValueStatesV2.dc.html",
+  "LineUpV2.dc.html",
+  "LineUpStatesV2.dc.html",
+  "MixedStatesV2.dc.html",
+  "AssetListV2.dc.html",
+  "AssetStatesV2.dc.html",
+  "ComponentRemoveV2.dc.html",
+  "BringInV2.dc.html",
+  "BringInStatesV2.dc.html",
+  "AssetChangeStatesV2.dc.html",
+  "ViewBeforeBuildV2.dc.html",
+  "GameViewStatesV2.dc.html",
+  "OwnCodeStatesV2.dc.html",
+  "ListStatesV2.dc.html",
+  "OwnCodeSmallV2.dc.html",
+  "KindsV2.dc.html",
+  "AssetViewsV2.dc.html",
+  "AssetViewSizesV2.dc.html",
+  "CodeKindsV2.dc.html",
+  "CameraNotesV2.dc.html",
+  "CompareMoreV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2386,7 +2606,7 @@
    "y": 1180,
    "text": "Build the game",
    "kind": "title1",
-   "maxW": 48640,
+   "maxW": 57040,
    "page": "updated"
   },
   "t2u": {
@@ -2394,7 +2614,7 @@
    "y": 2620,
    "text": "Make things for the game",
    "kind": "title1",
-   "maxW": 40240,
+   "maxW": 45280,
    "page": "updated"
   },
   "t3u": {
@@ -2410,7 +2630,7 @@
    "y": 5500,
    "text": "Everywhere",
    "kind": "title1",
-   "maxW": 63760,
+   "maxW": 65440,
    "page": "updated"
   },
   "t5u": {
@@ -2434,7 +2654,7 @@
    "y": 9820,
    "text": "Work faster",
    "kind": "title1",
-   "maxW": 23440,
+   "maxW": 40240,
    "page": "updated"
   },
   "t8u": {
@@ -2450,7 +2670,7 @@
    "y": 12700,
    "text": "When something is different",
    "kind": "title1",
-   "maxW": 38560,
+   "maxW": 40240,
    "page": "updated"
   },
   "t10u": {
