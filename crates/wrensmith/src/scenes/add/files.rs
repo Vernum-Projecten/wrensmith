@@ -10,6 +10,7 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName;
 use gpui_kit::{Context, SharedString};
 use wrensmith_link::message::{PathInProject, SceneText};
+use wrensmith_project::scenes::IsThere;
 use wrensmith_project::{Foreign, ProjectRoot, scenes, shapes};
 use wrensmith_scene::is_name;
 
@@ -148,14 +149,9 @@ fn find(
 
 impl File {
     fn new(path: &PathInProject, kind: Kind) -> Option<Self> {
-        let path = path.as_str().strip_prefix(scenes::ASSETS)?;
-        let path = path.strip_prefix('/')?;
-        // Bevy reads what stands behind `#` as a part of the file. The shapes have a group of their own.
-        let can_be_named = !path.contains(['#', '"']) && path != shapes::FILE_IN_ASSETS;
-        can_be_named.then(|| Self {
-            path: path.to_owned(),
-            kind,
-        })
+        let path = scenes::path_in_assets(Path::new(path.as_str()))?;
+        // The shapes have a group of their own.
+        (path != shapes::FILE_IN_ASSETS).then_some(Self { path, kind })
     }
 
     /// Returns a file that somebody added before, when it is still there and can come into this scene.
@@ -174,8 +170,7 @@ impl File {
 
     /// Whether it is still on the disk.
     fn is_in(&self, game: &ProjectRoot) -> bool {
-        let file = game.resolve(Path::new(scenes::ASSETS).join(&self.path));
-        file.is_ok_and(|file| file.absolute().is_file())
+        scenes::are_there(game, [self.path.as_str()]) == [IsThere::Yes]
     }
 
     pub(super) const fn is_model(&self) -> bool {
