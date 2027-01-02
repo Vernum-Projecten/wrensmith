@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui_kit::{Action, App, Context, Entity, SystemNotification, Window};
+use gpui_kit::{Action, App, Context, Entity, SystemNotification, Task, Window};
 use wrensmith_build::{Failure, GameEnd, RunningGame};
 use wrensmith_project::Foreign;
 
@@ -19,7 +19,7 @@ use super::{
 };
 use crate::language::Text;
 use crate::messages::{self, Topic};
-use crate::scenes::before_play;
+use crate::scenes::before_play::{self, NotReady};
 use crate::tools;
 
 /// A game that runs now.
@@ -42,26 +42,30 @@ impl Project {
         }
         messages::withdraw(Topic::GameWaits, cx);
         let saved = before_play::save_all(project, window, cx);
-        project.update(cx, |this, cx| {
-            this.saves_first = Some(cx.spawn(async move |this, cx| {
-                let saved = saved.await;
-                // Fails when the window closed in the meantime.
-                drop(this.update(cx, |this, cx| {
-                    this.saves_first = None;
-                    cx.notify();
-                    match saved {
-                        // The trust can have ended meanwhile, and then the card says so.
-                        Ok(()) if this.agreed.is_some() && !this.is_playing() => {
-                            this.start_build(cx);
-                            this.build.runs_after = true;
-                        }
-                        Ok(()) => {}
-                        Err(why) => before_play::tell(why, this, cx),
+        project.update(cx, |this, cx| this.play_when_saved(saved, cx));
+    }
+
+    pub(super) fn play_when_saved(
+        &mut self,
+        saved: Task<Result<(), NotReady>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.saves_first = Some(cx.spawn(async move |this, cx| {
+            let saved = saved.await;
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                this.saves_first = None;
+                cx.notify();
+                match saved {
+                    Ok(()) => {
+                        this.start_build(cx);
+                        this.build.runs_after = true;
                     }
-                }));
+                    Err(why) => before_play::tell(why, this, cx),
+                }
             }));
-            cx.notify();
-        });
+        }));
+        cx.notify();
     }
 
     /// Whether the scenes are being saved for a start of the game.
@@ -140,8 +144,12 @@ impl Project {
         false
     }
 
-    /// Asks the game to end. The window says when it did.
+    /// Asks the game to end, or calls off one that waits for the scenes. The window says when it did.
     pub(crate) fn stop_game(&mut self, cx: &mut Context<Self>) {
+        // The saves go on, and no game follows them.
+        if self.saves_first.take().is_some() {
+            cx.notify();
+        }
         if let Stage::Playing(playing) = &mut self.stage {
             playing.game.stop();
             playing.is_stopping = true;
@@ -187,7 +195,9 @@ impl Project {
                 None
             }
         } else if is(&StopGame) {
-            if self.is_playing() {
+            if self.saves_first() {
+                None
+            } else if self.is_playing() {
                 is_stopping.then(|| Text::new("game.wait_for_the_end"))
             } else {
                 Some(Text::new("game.none_runs"))
@@ -228,5 +238,70 @@ impl Project {
             body: Text::new("game.told_crashed").into(),
             actions: Vec::new(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{Entity, TestAppContext};
+    use wrensmith_project::trust::TrustEnded;
+
+    use crate::project::Project;
+    use crate::project::folder::tests::trusted;
+    use crate::scenes::before_play::NotReady;
+
+    type Answer = async_channel::Sender<Result<(), NotReady>>;
+
+    /// Starts a game whose scenes are saved when the test says so, as on a slow disk.
+    fn begin(project: &Entity<Project>, cx: &mut TestAppContext) -> Answer {
+        let (answer, comes) = async_channel::bounded(1);
+        project.update(cx, |project, cx| {
+            let saved = cx.spawn(async move |_, _| comes.recv().await.unwrap());
+            project.play_when_saved(saved, cx);
+        });
+        cx.run_until_parked();
+        answer
+    }
+
+    fn runs_after(project: &Entity<Project>, cx: &mut TestAppContext) -> bool {
+        cx.run_until_parked();
+        project.read_with(cx, |project, _| project.build.runs_after)
+    }
+
+    #[gpui_kit::test]
+    fn the_game_waits_for_a_slow_disk_and_can_be_called_off(cx: &mut TestAppContext) {
+        let (_around, project) = trusted(cx);
+        let answer = begin(&project, cx);
+        assert!(project.read_with(cx, |it, _| it.saves_first() && !it.is_busy()));
+        project.update(cx, Project::stop_game);
+        // The save comes to its end all the same.
+        drop(answer.try_send(Ok(())));
+        assert!(!runs_after(&project, cx));
+        assert!(!project.read_with(cx, |it, _| it.saves_first() || it.is_busy()));
+    }
+
+    /// A folder that comes back later starts no game that nobody asks for any more.
+    #[gpui_kit::test]
+    fn no_game_follows_a_trust_that_ended_or_a_folder_that_went_away(cx: &mut TestAppContext) {
+        for why in [TrustEnded::Closed, TrustEnded::Unreadable] {
+            let mut cx = cx.new_app();
+            let (_around, project) = trusted(&mut cx);
+            let answer = begin(&project, &mut cx);
+            project.update(&mut cx, |project, cx| project.saw(Err(why), cx));
+            assert!(!project.read_with(&cx, |it, _| it.saves_first()), "{why:?}");
+            drop(answer.try_send(Ok(())));
+            assert!(!runs_after(&project, &mut cx), "{why:?}");
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_project_that_closes_takes_its_start_along(cx: &mut TestAppContext) {
+        let (_around, project) = trusted(cx);
+        let answer = begin(&project, cx);
+        let weak = project.downgrade();
+        cx.update(|_| drop(project));
+        cx.run_until_parked();
+        assert!(weak.upgrade().is_none());
+        assert!(answer.is_closed(), "nobody waits any more");
     }
 }

@@ -220,9 +220,9 @@ still has the scene from before. The scene stays in the list with "Not on the di
 closed, and the bar at the bottom names it. All of it goes when the file is back.
 
 Save, Undo and Redo are in the menus and on their usual keys, and Undo and Redo in the bar at the top too. To start the
-game saves every open scene first. When one cannot be saved, no game starts, and the corner says which one and why, with a
-button that shows it. Save, Undo and Redo are about the scene in the 3D
-view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. Undo and redo
+game saves every open scene first. When one cannot be saved, its file is gone or a field has no value, no game starts. The
+corner says which one and why, with a button that shows it. "Stop the game" calls off a start that waits for the disk.
+Save, Undo and Redo are about the scene in the 3D view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. Undo and redo
 select what the step was about, so you see what came back. When a click loses two or more selected things, undo first
 selects them again, until the next edit. When a save fails, the same line over the picture gives the reason. With large
 text in a small window the words of such a line have the whole width, and the button stands below them with its name.

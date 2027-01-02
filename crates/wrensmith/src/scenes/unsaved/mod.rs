@@ -268,7 +268,8 @@ fn open(
         let refused = scenes.read(cx).refused_edits();
         let sent = send_typed(&scenes, is_here.then_some(&mut *window), cx);
         // A colour stands in the list below, which knows its scene.
-        no_value.extend(sent.no_value);
+        let goes = |one: SharedString| Text::new("unsaved.no_value").with(&[("sentence", &one)]);
+        no_value.extend(sent.no_value.into_iter().map(goes));
         waits.extend(still_coming(&project, &scenes, &closes, cx));
         let Some(deciding) = scenes.read(cx).deciding() else {
             no_desk.push(project);

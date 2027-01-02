@@ -67,7 +67,7 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
             super::Project::run_game(&project, window, cx);
         });
     }
-    if is_playing {
+    if is_playing || this.saves_first() {
         let project = of(project);
         element = element.on_action(move |_: &StopGame, _, cx| {
             project.update(cx, super::Project::stop_game);

@@ -103,12 +103,12 @@ fn no_game_starts_while_another_program_changed_a_scene(cx: &mut TestAppContext)
     act(window, RUN, cx);
     wait_words(DID_NOT_START, cx);
     wait_words(
-        "barn.bsn is not saved, so the game would show it as it was before.",
+        "barn.bsn is not saved, so the game would not show it as you see it.",
         cx,
     );
     assert_eq!(fs::read_to_string(&barn).unwrap(), "#Tree\n");
     assert_eq!(starts(&folder), 0);
-    click("show-scene", cx);
+    click("show-why", cx);
     wait_for("the picture", cx, draws("barn.bsn"));
     wait_words("Another program changed barn.bsn too", cx);
     wait_for("the look at the file", cx, |window| {
@@ -135,7 +135,7 @@ fn no_game_starts_when_the_disk_takes_no_scene(cx: &mut TestAppContext) {
     act(window, RUN, cx);
     wait_words(DID_NOT_START, cx);
     wait_words(
-        "barn.bsn and herd.bsn are not saved, so the game would show them as they were before.",
+        "barn.bsn and herd.bsn are not saved, so the game would not show them as you see them.",
         cx,
     );
     fs::set_permissions(&assets, usual).unwrap();
@@ -143,4 +143,25 @@ fn no_game_starts_when_the_disk_takes_no_scene(cx: &mut TestAppContext) {
     act(window, RUN, cx);
     wait_starts(1, &folder, cx);
     wait_without(DID_NOT_START, cx);
+}
+
+/// The person decides whether a file comes back that somebody took away.
+#[gpui_kit::test]
+fn no_game_starts_while_the_file_of_a_scene_is_gone(cx: &mut TestAppContext) {
+    let (_desk, folder, window) = with_work(cx);
+    let barn = folder.join("assets/barn.bsn");
+    fs::remove_file(&barn).unwrap();
+    wait_words("barn.bsn, Not on the disk", cx);
+    act(window, RUN, cx);
+    wait_words(DID_NOT_START, cx);
+    wait_words("Its file is not on the disk any more", cx);
+    assert!(!barn.exists());
+    assert_eq!(huts(&folder.join("assets/herd.bsn")), 1, "nothing is saved");
+    click("show-why", cx);
+    wait_for("the picture", cx, draws("barn.bsn"));
+    click("save-again", cx);
+    wait_without(DID_NOT_START, cx);
+    act(window, RUN, cx);
+    wait_starts(1, &folder, cx);
+    assert_eq!(huts(&folder.join("barn.seen")), 2);
 }
