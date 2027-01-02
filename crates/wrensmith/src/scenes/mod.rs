@@ -20,6 +20,7 @@
 //! - `words`: what the app says about the engine
 
 pub(crate) mod add;
+mod cameras;
 mod card;
 mod circle;
 pub(crate) mod commands;
@@ -28,7 +29,7 @@ pub(crate) mod hidden;
 mod inputs;
 mod keys;
 mod list;
-mod look;
+pub(crate) mod look;
 pub(crate) mod manage;
 mod menu;
 pub(crate) mod open;

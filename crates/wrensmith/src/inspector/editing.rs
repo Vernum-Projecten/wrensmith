@@ -98,7 +98,7 @@ impl Inspector {
         self.typed_in
             .take_if(|typed| is_another || !keys.contains(&typed.key));
         for key in keys {
-            let Some(now) = self.now(&key) else {
+            let Some(now) = self.now(&key, cx) else {
                 continue;
             };
             match self.editors.get_mut(&key) {
@@ -232,6 +232,9 @@ impl Inspector {
                     all,
                     _hears: hears,
                 }
+            }
+            Now::File(lines, all) => {
+                Self::file_editor(key, lines, all.unwrap_or_default(), window, cx)
             }
             Now::Colour(was) => Self::colour_editor(key, was, window, cx),
         }
@@ -565,7 +568,7 @@ impl Inspector {
         let typed = self.editors.get(key).and_then(|editor| editor.typed(cx));
         self.typed_in.take_if(|typed| typed.key == *key);
         // A new field gets the value as it is.
-        let now = self.now(key);
+        let now = self.now(key, cx);
         if let (Some(editor), Some(now)) = (self.editors.get_mut(key), now) {
             editor.show(now, window, cx);
         }
@@ -573,7 +576,7 @@ impl Inspector {
     }
 
     /// Returns what a field shows when nobody types in it.
-    fn now(&self, key: &Key) -> Option<Now> {
+    fn now(&self, key: &Key, cx: &App) -> Option<Now> {
         let Shows::Thing(shown) = &self.shows else {
             return None;
         };
@@ -591,6 +594,13 @@ impl Inspector {
             } => {
                 let names = choices.iter().map(|(name, _)| Choice::new(of, name));
                 Now::Choice(names.collect(), now.clone())
+            }
+            field @ Field::File { .. } => {
+                let lines = self.lines_of(key, field, cx)?;
+                let editor = self.editors.get(key);
+                let is_same = editor.is_some_and(|it| it.lines() == Some(&lines));
+                let all = (!is_same).then(|| self.file_choices(&lines));
+                Now::File(lines, all)
             }
             Field::Colour(colour) => Now::Colour(*colour),
             Field::Range(ends) => Now::Line(number(ends.numbers.get(key.at)?, row)),

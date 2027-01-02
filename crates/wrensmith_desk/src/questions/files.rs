@@ -59,7 +59,12 @@ impl Room {
         self.questions.open = reading.map(Answering::WhoUses);
     }
 
-    pub(super) fn copy_scene(&mut self, from: PathInProject, to: PathInProject, reply: Reply<()>) {
+    pub(super) fn copy_scene(
+        &mut self,
+        from: PathInProject,
+        to: Vec<PathInProject>,
+        reply: Reply<()>,
+    ) {
         let Some(reply) = wanted(reply) else { return };
         let Some(project) = self.folder().cloned() else {
             return reply.refuse(Refusal::NoProject);
@@ -73,7 +78,12 @@ impl Room {
                 None => file::read(&read::find(&from, &project)?)
                     .map_err(|error| read::refuse_file(&error))?,
             };
-            write_new(&project, &to, &text)
+            for to in &to {
+                if write_new(&project, to, &text)? {
+                    return Ok(());
+                }
+            }
+            Err(refuse_move(&io::ErrorKind::AlreadyExists.into()))
         };
         let reading = Reading::start((), reply, &self.bell, copy);
         self.questions.open = reading.map(Answering::CopyScene);
@@ -303,11 +313,11 @@ fn change_file(
     })
 }
 
-/// Writes a scene at a place where no file is.
-fn write_new(project: &ProjectRoot, scene: &PathInProject, text: &str) -> Result<(), Refusal> {
+/// Writes a scene at a place where no file is. Returns whether the place was free.
+fn write_new(project: &ProjectRoot, scene: &PathInProject, text: &str) -> Result<bool, Refusal> {
     match scenes::make(project, Path::new(scene.as_str()), text) {
-        Ok(Saving::Saved) => Ok(()),
-        Ok(Saving::Stopped) => Err(refuse_move(&io::ErrorKind::AlreadyExists.into())),
+        Ok(Saving::Saved) => Ok(true),
+        Ok(Saving::Stopped) => Ok(false),
         Err(error) => Err(refuse(&read::describe(&error))),
     }
 }

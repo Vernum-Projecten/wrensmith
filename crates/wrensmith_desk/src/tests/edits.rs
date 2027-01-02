@@ -442,22 +442,87 @@ fn things_go_to_another_place_of_the_tree_as_one_step() -> Outcome {
 
     let engine = FakeEngine::start(Manner::Good)?;
     app.project.draw_with(Some(Arc::clone(&engine.app)));
-    app.ask(into)?;
+    let notes = app.ask(into)?.notes;
+    let codes: Vec<_> = notes.iter().map(|note| note.code).collect();
+    // The door and the window are in the house already.
+    assert_eq!(codes, [ReasonCode::GotTransform, ReasonCode::OthersCanMove]);
+    let names: Vec<_> = notes[0].values.iter().map(Text::as_str).collect();
+    assert_eq!(names, ["House"]);
+    let house_has_one = |app: &App| app.text().matches("transform::Transform").count() == 2;
+    assert!(house_has_one(&app), "{}", app.text());
     assert_eq!(tree(&app)?, ["House", ".Window", ".Door", ".Sun"]);
     assert!(app.text().contains("x: 5.0"), "{}", app.text());
     app.ask(Undo { scene: scene() })?;
     assert_eq!(tree(&app)?, ["House", ".Window", ".Door", "Sun"]);
-    assert!(!app.text().contains("x: 5.0"));
+    assert!(!app.text().contains("x: 5.0") && !house_has_one(&app));
+    let again = app.ask(Redo { scene: scene() })?;
+    assert_eq!(again.things, [sun], "the house is not what it is about");
+    assert!(app.text().contains("x: 5.0") && house_has_one(&app));
+    app.ask(Undo { scene: scene() })?;
     let (_, code, _) = refused(app.ask(goes(&[house], ThingPlace::LastIn(children(door)))));
     assert_eq!(code, ReasonCode::IntoItself);
     let note = app
         .ask(goes(&[sun], ThingPlace::LastIn(children(door))))?
-        .note;
-    assert_eq!(note.map(|note| note.code), Some(ReasonCode::ShapeChanged));
+        .notes;
+    let codes: Vec<_> = note.iter().map(|note| note.code).collect();
+    assert_eq!(codes, [ReasonCode::ShapeChanged]);
     let before = tree(&app)?;
     let (_, code, _) = refused(app.ask(goes(&[sun], ThingPlace::LastIn(children(window)))));
     assert_eq!(code, ReasonCode::NoPlaceInside);
     assert_eq!(tree(&app)?, before);
+    Ok(())
+}
+
+/// Another scene can bring things that this file does not name.
+#[test]
+fn only_a_holder_with_other_things_says_that_they_can_move() -> Outcome {
+    let got = ReasonCode::GotTransform;
+    for (holder, says) in [
+        ("#House", vec![got]),
+        ("#House\n:\"hut.bsn\"", vec![got, ReasonCode::OthersCanMove]),
+    ] {
+        let place = Place::with(&format!("{holder}\n--\n#Sun\n"))?;
+        let app = place.start()?;
+        let engine = FakeEngine::start(Manner::Good)?;
+        app.project.draw_with(Some(Arc::clone(&engine.app)));
+        let all = app.ask(ReadTree { scene: scene() })?;
+        let [house, sun] = [0, 1].map(|at| all[at].info.thing);
+        let edited = app.ask(PlaceThings {
+            scene: scene(),
+            things: vec![sun],
+            place: ThingPlace::LastIn(children(house)),
+            author: SceneAuthor::Person,
+        })?;
+        let codes: Vec<_> = edited.notes.iter().map(|note| note.code).collect();
+        assert_eq!(codes, says, "{holder}");
+        assert!(app.text().starts_with("#House"), "{}", app.text());
+    }
+    Ok(())
+}
+
+/// It would not help there. A text brings the box of a menu along without naming it.
+#[test]
+fn nothing_of_a_menu_gets_a_transform() -> Outcome {
+    for part in [
+        "bevy_ui::ui_node::Node",
+        "bevy_ui::widget::text::Text(\"Play\")",
+    ] {
+        let text = TEXT.replacen("#House", &format!("#House\n{part}"), 1);
+        let place = Place::with(&text)?;
+        let app = place.start()?;
+        let engine = FakeEngine::start(Manner::Good)?;
+        app.project.draw_with(Some(Arc::clone(&engine.app)));
+        let all = app.ask(ReadTree { scene: scene() })?;
+        let [house, sun] = [0, 3].map(|at| all[at].info.thing);
+        let edited = app.ask(PlaceThings {
+            scene: scene(),
+            things: vec![sun],
+            place: ThingPlace::LastIn(children(house)),
+            author: SceneAuthor::Person,
+        })?;
+        assert_eq!(edited.notes, [], "{part}");
+        assert_eq!(app.text().matches("transform::Transform").count(), 1);
+    }
     Ok(())
 }
 
@@ -630,24 +695,20 @@ fn an_edit_says_when_a_component_does_nothing_there() -> Outcome {
             part: part.into(),
         })
     };
-    let note = add(post, LINES)?.note.ok_or("no note")?;
+    let note = add(post, LINES)?.notes.pop().ok_or("no note")?;
     assert_eq!(note.code, ReasonCode::Misplaced);
     let values: Vec<_> = note.values.iter().map(Text::as_str).collect();
     assert_eq!(values, [LINES, "a shape", MESH]);
-    assert_eq!(add(post, MESH)?.note, None);
+    assert_eq!(add(post, MESH)?.notes, []);
     let without = change(SceneEdit::RemovePart {
         things: vec![post],
         part: MESH.into(),
     })?;
-    let note = without.note.ok_or("no note")?;
+    let note = without.notes.first().ok_or("no note")?;
     assert_eq!(note.code, ReasonCode::Misplaced);
-    assert_eq!(
-        add(gate, LINES)?.note,
-        None,
-        "the game knows what it brings"
-    );
+    assert_eq!(add(gate, LINES)?.notes, [], "the game knows what it brings");
     for thing in [home, door] {
-        assert_eq!(add(thing, LINES)?.note, None, "the house can have a shape");
+        assert_eq!(add(thing, LINES)?.notes, [], "the house can have a shape");
     }
     Ok(())
 }

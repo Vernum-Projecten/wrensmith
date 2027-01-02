@@ -50,7 +50,7 @@ fn a_key_right_after_a_click_is_for_what_the_click_chose(cx: &mut TestAppContext
     wait_rows("island-lazy.bsn House *House2 Sun PointLight", cx);
     quick("delete", window, cx);
     undo(window, cx);
-    wait_for("the step to do again", cx, can_redo);
+    wait_for_a_quick_key("the step to do again", window, cx, can_redo);
     let now = look(window, cx, rows).unwrap().replace('*', "");
     assert_eq!(now, "island-lazy.bsn House House2 Sun PointLight");
 }
@@ -192,13 +192,21 @@ fn quick_keys_each_count_for_what_the_one_before_left(cx: &mut TestAppContext) {
     press(window, "delete", cx);
     press(window, "delete", cx);
     undo(window, cx);
-    wait_rows("island-lazy.bsn House House2 *House3 Sun PointLight", cx);
+    wait_rows_for_a_quick_key(
+        "island-lazy.bsn House House2 *House3 Sun PointLight",
+        window,
+        cx,
+    );
     click("view", cx);
     press(window, keys("cmd-x", "ctrl-x"), cx);
     press(window, keys("cmd-v", "ctrl-v"), cx);
     press(window, keys("cmd-d", "ctrl-d"), cx);
     press(window, "delete", cx);
-    wait_rows("island-lazy.bsn House2 House3 Sun PointLight House", cx);
+    wait_rows_for_a_quick_key(
+        "island-lazy.bsn House2 House3 Sun PointLight House",
+        window,
+        cx,
+    );
 }
 
 /// The step makes the desk slower than the view, so the copy comes after the answer about the click.
@@ -208,7 +216,7 @@ fn a_click_counts_more_than_a_copy_from_before_it(cx: &mut TestAppContext) {
     step_and_copy(window, cx);
     click("view", cx);
     press(window, "delete", cx);
-    wait_for("the copy alone", cx, |window| {
+    wait_for_a_quick_key("the copy alone", window, cx, |window| {
         rows(window).replace('*', "") == "island-lazy-behind.bsn House2 Sun PointLight"
     });
 }
@@ -281,7 +289,7 @@ fn undo_behind_cut_takes_only_the_cut_back(cx: &mut TestAppContext) {
     click("view", cx);
     press(window, keys("cmd-x", "ctrl-x"), cx);
     undo(window, cx);
-    wait_for("the step to do again", cx, can_redo);
+    wait_for_a_quick_key("the step to do again", window, cx, can_redo);
     let now = |cx: &mut TestAppContext| look(window, cx, rows).unwrap().replace('*', "");
     assert_eq!(now(cx), "island-lazy.bsn House Sun Sun2 PointLight");
     undo(window, cx);
@@ -299,7 +307,7 @@ fn paste_right_behind_copy_has_the_new_text(cx: &mut TestAppContext) {
     click("view", cx);
     press(window, keys("cmd-c", "ctrl-c"), cx);
     press(window, keys("cmd-v", "ctrl-v"), cx);
-    wait_rows("island-lazy.bsn House *House2 Sun PointLight", cx);
+    wait_rows_for_a_quick_key("island-lazy.bsn House *House2 Sun PointLight", window, cx);
 }
 
 /// The person does not wait for the key before they go to another tab.
@@ -327,7 +335,7 @@ fn undo_is_heard_behind_the_very_first_edit(cx: &mut TestAppContext) {
     click("view", cx);
     press(window, keys("cmd-d", "ctrl-d"), cx);
     undo(window, cx);
-    wait_for("the step to do again", cx, can_redo);
+    wait_for_a_quick_key("the step to do again", window, cx, can_redo);
     wait_for("no copy", cx, |window| !rows(window).contains("House2"));
 }
 

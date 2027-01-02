@@ -14,16 +14,16 @@ use gpui_kit::{
 };
 use wrensmith_desk::Ask;
 use wrensmith_link::message::{
-    self, CopyThings, EditScene, GroupThings, PathInProject, ReasonCode, SceneAuthor, SceneCommand,
-    SceneEdit, SceneEdited, SceneText, ThingHolder, ThingNumber, ThingPlace, UngroupThings,
+    self, CopyThings, EditScene, GroupThings, PathInProject, SceneAuthor, SceneCommand, SceneEdit,
+    SceneEdited, SceneText, ThingHolder, ThingNumber, ThingPlace, UngroupThings,
 };
 
 use super::add::Add;
 use super::commands::is_in_text;
 use super::open::{OpenScenes, Opened};
-use super::tools::{FocusOnSelection, PutOnTheGround};
+use super::tools::{FocusOnSelection, PutOnTheGround, item_for};
 use super::{hidden, list, reasons, view};
-use crate::engine::{Apart, Engine, Needs, in_order_with, refuse};
+use crate::engine::{Aim, Apart, Engine, Needs, in_order_with, refuse};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
 use crate::messages::{self as corner, Topic};
@@ -110,7 +110,12 @@ pub(crate) fn add_items(menus: &mut Menus) {
 }
 
 /// Returns the groups in the menu of a right click on a thing, in the tree and in the 3D view.
-pub(crate) fn on_a_thing() -> Vec<Vec<(Text, Box<dyn Action>)>> {
+pub(crate) fn on_a_thing(aim: Option<Aim>) -> Vec<Vec<(Text, Box<dyn Action>)>> {
+    let mut goes: Vec<(Text, Box<dyn Action>)> = vec![
+        (Text::new("tools.focus"), Box::new(FocusOnSelection)),
+        (Text::new("tools.to_the_ground"), Box::new(PutOnTheGround)),
+    ];
+    goes.extend(aim.map(item_for));
     vec![
         vec![
             (Text::new("menu.edit.cut"), Box::new(Cut)),
@@ -120,10 +125,7 @@ pub(crate) fn on_a_thing() -> Vec<Vec<(Text, Box<dyn Action>)>> {
             (Text::new("things.group"), Box::new(Group)),
             (Text::new("things.ungroup"), Box::new(Ungroup)),
         ],
-        vec![
-            (Text::new("tools.focus"), Box::new(FocusOnSelection)),
-            (Text::new("tools.to_the_ground"), Box::new(PutOnTheGround)),
-        ],
+        goes,
         vec![
             (Text::new("things.hide_or_show"), Box::new(HideOrShow)),
             (Text::new("things.lock_or_unlock"), Box::new(LockOrUnlock)),
@@ -323,7 +325,7 @@ pub(super) fn ask<Q: Ask<Answer = SceneEdited>>(
     cx.spawn(async move |cx| {
         let changed = changed.answer().await;
         cx.update(|cx| match changed {
-            Ok(edited) => is_done(engine, scene, edited, &then, cx),
+            Ok(edited) => is_done(engine, scene, &edited, &then, cx),
             Err(error) => reasons::tell_not_changed(&error, cx),
         });
         drop(until);
@@ -334,7 +336,7 @@ pub(super) fn ask<Q: Ask<Answer = SceneEdited>>(
 fn is_done(
     engine: Entity<Engine>,
     scene: PathInProject,
-    edited: SceneEdited,
+    edited: &SceneEdited,
     then: &Then,
     cx: &mut App,
 ) {
@@ -345,15 +347,10 @@ fn is_done(
     engine.update(cx, |engine, cx| {
         // A part of them would make the next key work on that part alone.
         if !edited.has_others {
-            engine.select(&scene, edited.things, cx);
+            engine.select(&scene, edited.things.clone(), cx);
         }
     });
-    // The inspector says that a component does nothing. Only an agent needs it here.
-    if let Some(note) = &edited.note
-        && note.code != ReasonCode::Misplaced
-    {
-        reasons::say_changed(note, cx);
-    }
+    reasons::say_changed(edited, cx);
     if matches!(then, Then::SayHiddenIsGone) {
         hidden::say_gone(engine, scene, step, cx);
     }

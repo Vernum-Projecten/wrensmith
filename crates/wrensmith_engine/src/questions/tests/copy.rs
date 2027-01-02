@@ -13,8 +13,8 @@ use bevy::math::{Quat, Vec3};
 use bevy::transform::components::Transform;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    ChangeShown, CloseProject, CompleteValues, FindPlacesIn, ForgetScene, Refusal, SceneText,
-    ShowScene, ThingNumber, ValueInside,
+    ChangeShown, CloseProject, CompleteValues, FindPlacesIn, ForgetScene, FoundPlaces, Refusal,
+    SceneText, ShowScene, ThingNumber, ValueInside,
 };
 use wrensmith_scene::{Author, Command, Edit, OpenScene, ThingId};
 
@@ -354,6 +354,110 @@ fn a_thing_says_when_it_cannot_stay_the_same_inside_another_one() -> Outcome {
     let flat = ask(2)?;
     assert_eq!(flat.lost, [ThingNumber(3)]);
     assert_eq!(flat.places, []);
+    Ok(())
+}
+
+/// A cart that is moved and turned, with a holder in a holder that both have no `Transform`.
+fn cart(inside: &str, beside: &str) -> Outcome<Held> {
+    Held::new(&format!(
+        "#Cart {TRANSFORM} {{ translation: glam::Vec3 {{ x: 10.0 }}, \
+         rotation: glam::Quat {{ x: 0.0, y: 0.70710677, z: 0.0, w: 0.70710677 }} }} {CHILDREN} [\n\
+         #Holder {CHILDREN} [ #Inner {CHILDREN} [ {inside} ] ] ]\n--\n{beside}\n"
+    ))
+}
+
+const BOX: &str = "bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 1.0, y: 2.0, z: 3.0 } }";
+
+/// Nothing may jump on the way in, and on the way out it is where it was.
+#[test]
+fn a_thing_goes_through_holders_without_a_transform_and_back() -> Outcome {
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let mut held = cart("#Seat", &format!("#Box {BOX}"))?;
+    held.show(&mut desk)?;
+    let all = held.scene.document().all_things();
+    let [holder, inner, the_box] = [1, 2, 4].map(|at| all[at]);
+    let ask = |desk: &mut Desk, version, inside: Option<ThingId>, in_a_new_one| {
+        desk.ask(FindPlacesIn {
+            scene: scene(),
+            version,
+            things: vec![ThingNumber(the_box.number())],
+            inside: inside.map(|it| ThingNumber(it.number())),
+            in_a_new_one,
+        })
+    };
+    let first = ask(&mut desk, held.version, Some(holder), true)?;
+    assert_eq!(first.without_transform, [ThingNumber(holder.number())]);
+    let found = ask(&mut desk, held.version, Some(inner), false)?;
+    let without = [inner, holder].map(|it| ThingNumber(it.number()));
+    assert_eq!(found.without_transform, without);
+    let new = place_of(&found)?;
+    let turned = Transform::from_xyz(10.0, 0.0, 0.0)
+        .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+    let at = Vec3::new(1.0, 2.0, 3.0);
+    let world = turned * new;
+    assert!(world.translation.abs_diff_eq(at, 1e-3), "{world:?}");
+    assert!(world.rotation.angle_between(Quat::IDENTITY) < 1e-3);
+    let middle = turned.transform_point(first.middle.ok_or("a middle")?.into());
+    assert!(middle.abs_diff_eq(at, 1e-3), "{middle:?}");
+
+    // A file written by hand can have it in there without them.
+    let (to, by) = (new.translation, new.rotation);
+    let text = format!(
+        "#Box {TRANSFORM} {{ translation: glam::Vec3 {{ x: {:?}, y: {:?}, z: {:?} }}, \
+         rotation: glam::Quat {{ x: {:?}, y: {:?}, z: {:?}, w: {:?} }} }}",
+        to.x, to.y, to.z, by.x, by.y, by.z, by.w
+    );
+    held.scene = cart(&text, "#Ground")?.scene;
+    held.version += 1;
+    held.show(&mut desk)?;
+    let the_box = held.scene.document().all_things()[3];
+    let out = desk.ask(FindPlacesIn {
+        scene: scene(),
+        version: held.version,
+        things: vec![ThingNumber(the_box.number())],
+        inside: None,
+        in_a_new_one: false,
+    })?;
+    assert_eq!(out.without_transform, []);
+    let back = place_of(&out)?;
+    assert!(back.translation.abs_diff_eq(at, 1e-3), "{back:?}");
+    assert!(back.rotation.angle_between(Quat::IDENTITY) < 1e-3);
+    Ok(())
+}
+
+fn place_of(found: &FoundPlaces) -> Outcome<Transform> {
+    let place = found.places.first().ok_or("one place")?;
+    let rotation = Quat::from_array(place.rotation.ok_or("a turn")?);
+    let at = Vec3::from(place.translation.ok_or("a place")?);
+    Ok(Transform::from_translation(at).with_rotation(rotation))
+}
+
+/// An ungroup puts the things of the group into the holder that it is in.
+#[test]
+fn only_what_has_a_place_gives_a_transform_to_what_is_around_it() -> Outcome {
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let held = Held::new(&format!(
+        "#Holder {CHILDREN} [ #Group {BOX} {CHILDREN} [ #Box {BOX} ] ]\n--\n#Plain\n"
+    ))?;
+    held.show(&mut desk)?;
+    let all = held.scene.document().all_things();
+    let [holder, the_box, plain] = [0, 2, 3].map(|at| ThingNumber(all[at].number()));
+    let mut ask = |thing, inside| {
+        desk.ask(FindPlacesIn {
+            scene: scene(),
+            version: held.version,
+            things: vec![thing],
+            inside: Some(inside),
+            in_a_new_one: false,
+        })
+    };
+    let out_of_the_group = ask(the_box, holder)?;
+    assert_eq!(out_of_the_group.without_transform, [holder]);
+    let to = out_of_the_group.places[0].translation;
+    assert_eq!(to, Some([2.0, 4.0, 6.0]));
+    assert_eq!(ask(plain, holder)?.without_transform, []);
     Ok(())
 }
 

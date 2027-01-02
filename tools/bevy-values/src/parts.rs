@@ -39,6 +39,12 @@ pub struct Parts {
     pub begins: BTreeMap<String, String>,
     /// Our name for a choice, and sometimes what it does, by its whole name.
     pub choice: BTreeMap<String, Vec<String>>,
+    /// What Bevy makes of a whole file. A test loads one of each.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the test in `loaded.rs` reads it")
+    )]
+    pub file: BTreeMap<String, Vec<String>>,
     /// Parts that are there without a feature, and do nothing then.
     pub does_nothing: Vec<DoesNothing>,
 }
@@ -476,7 +482,7 @@ mod tests {
                 "types": {"a::Lamp": {SAYS "kind": "struct", "role": "component", "needs": ["rays"]}}}"#;
         let bevy: Snapshot = serde_json::from_str(&bevy.replace("SAYS", says)).unwrap();
         let parts: Parts = toml::from_str(&format!(
-            "groups = [[\"light\", \"Light\"]]\ninside_bevy = []\nthing = {{}}\nbegins = {{}}\nchoice = {{}}\nnot_offered = []\ndoes_nothing = []\n\
+            "groups = [[\"light\", \"Light\"]]\ninside_bevy = []\nthing = {{}}\nbegins = {{}}\nchoice = {{}}\nfile = {{}}\nnot_offered = []\ndoes_nothing = []\n\
              [computer.rays]\nfeatures = [\"rays\"]\nsay = \"It needs rays.\"\nabilities = [\"RAYS\"]\n\
              [part.\"a::Lamp\"]\nname = \"Lamp\"\ngroup = \"light\"\nuse = \"add\"\n{lines}"
         ))

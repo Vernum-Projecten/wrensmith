@@ -25,8 +25,9 @@ use bevy::prelude::Cuboid;
 use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldAsset, WorldAssetRoot};
 use wrensmith_link::message::{
-    Button, CameraMove, HandleTool, HelperKind, HideAndLock, NamedKey, NamedThing, Point, Refusal,
-    Select, SelectHow, SelectWhat, ThingNumber, ViewChange, ViewSide, WhyUnseen,
+    Button, CameraMove, HandleSpace, HandleTool, HelperKind, HideAndLock, NamedKey, NamedThing,
+    Point, Refusal, Select, SelectHow, SelectWhat, ThingMove, ThingNumber, ViewChange, ViewSide,
+    WhyUnseen,
 };
 use wrensmith_scene::Edit;
 
@@ -716,6 +717,10 @@ fn a_thing_that_nobody_can_see_says_why() {
     ] {
         assert_eq!(why(&mut table, name), wanted, "{name}");
     }
+    let camera = table.thing("Eye");
+    table.moves(&[camera], ThingMove::ToTheView {}, HandleSpace::World);
+    assert_eq!(why(&mut table, "Eye"), None, "the person looks from there");
+    table.undo();
     // Without its mark, something without a body is not far away for that.
     let kinds = [HelperKind::Lights, HelperKind::Cameras, HelperKind::Empty];
     let changes = kinds.map(|kind| ViewChange::Helper { kind, shown: false });

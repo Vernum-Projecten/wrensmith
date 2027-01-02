@@ -69,6 +69,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
     let mut told_late = false;
     let mut told_view = None;
     let mut told_unseen = None;
+    let mut told_aims = None;
     // Only a log that somebody follows says it, so nobody else pays for it.
     let mut still = enabled!(Level::DEBUG).then(Still::default);
     loop {
@@ -107,6 +108,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         selected.bypass_change_detection().tell(link);
         told_view = questions::tell_view(app.world_mut(), link, told_view);
         told_unseen = select::tell_unseen(app.world_mut(), link, told_unseen);
+        told_aims = select::tell_aims(app.world_mut(), link, told_aims);
         app.world_mut().resource_mut::<Problems>().tell(link);
         // An app that takes no news now hears it in a later round.
         if is_late != told_late && link.tell(Event::Preparing { goes_on: is_late }).is_ok() {

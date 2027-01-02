@@ -58,6 +58,7 @@ use crate::work::Running;
 use crate::{home, opening, projects, tools};
 
 pub(crate) use build::Stage;
+pub(crate) use ended::leave_when_known;
 pub(crate) use folder::look_again_with;
 pub(crate) use library::renew_menus;
 pub(crate) use moved::leave_the_old_place;
@@ -243,7 +244,7 @@ impl Project {
             self.look_at_the_library(cx);
             cx.notify();
         } else {
-            self.forbid(None, cx);
+            self.stop_without_trust(cx);
         }
     }
 
@@ -345,7 +346,7 @@ impl Project {
     }
 
     fn stop_trusting(&mut self, cx: &mut Context<Self>) {
-        self.forbid(None, cx);
+        self.stop_without_trust(cx);
         opening::forget(self.root.clone(), cx);
     }
 

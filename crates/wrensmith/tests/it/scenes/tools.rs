@@ -17,7 +17,7 @@ fn open(scene: &str, cx: &mut TestAppContext) -> (Desk, AnyWindowHandle) {
 }
 
 /// Does the same, and says where the file of the scene is.
-fn open_in(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+pub(super) fn open_in(scene: &str, cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
     let (desk, folder) = prepare(&[scene]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
@@ -836,7 +836,15 @@ fn a_right_click_with_an_unsteady_hand_moves_nothing(cx: &mut TestAppContext) {
         let moved = moved.take_while(|line| !line.contains(up));
         let moved = moved.filter(|line| line.contains("PointerMoved")).count();
         assert_eq!(moved > 0, is_told, "{by}, {has_wheel}: {all:?}");
+        // On Linux the menu is ours. It opens only after the answer of the engine, and would take the next press.
+        let has_menu = cfg!(target_os = "linux") && !is_told;
+        if has_menu {
+            wait_words("Duplicate", cx);
+        }
         press(window, "escape", cx);
+        if has_menu {
+            wait_without("Duplicate", cx);
+        }
     }
 }
 

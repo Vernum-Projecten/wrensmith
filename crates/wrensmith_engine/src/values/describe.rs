@@ -21,7 +21,9 @@ use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::World;
 use bevy::reflect::attributes::CustomAttributes;
 use bevy::reflect::enums::VariantInfo;
-use bevy::reflect::{NamedField, TypeInfo, TypeRegistration, TypeRegistry, UnnamedField};
+use bevy::reflect::{
+    GenericInfo, NamedField, TypeInfo, TypeRegistration, TypeRegistry, UnnamedField,
+};
 use wrensmith_link::message::{
     self, ChoiceInfo, DescribeTypes, DescribedTypes, FieldInfo, SceneText, ValueKind, ValueLimits,
 };
@@ -101,10 +103,15 @@ fn kind_of(
     kind: &TypeRegistration,
     inside: &mut Vec<TypeId>,
 ) -> ValueKind {
-    if let Some(handle) = kind.data::<ReflectHandle>() {
-        let of = registry.get_type_info(handle.asset_type_id());
+    if kind.data::<ReflectHandle>().is_some() {
+        // Most kinds of files are not in the list of types, and the type of the handle names them all the same.
+        let inside = kind.type_info().generics().iter();
+        let of = inside.filter_map(|one| match one {
+            GenericInfo::Type(of) => Some(of.type_path().into()),
+            GenericInfo::Const(_) => None,
+        });
         return ValueKind::File {
-            of: of.map(|of| of.type_path().into()),
+            of: of.take(1).next(),
         };
     }
     if let Some(found) = one_value(kind.type_id()) {

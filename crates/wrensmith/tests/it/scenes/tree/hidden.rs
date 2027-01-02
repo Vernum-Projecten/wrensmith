@@ -211,9 +211,8 @@ fn a_key_right_behind_a_click_asks_whether_that_thing_is_hidden(cx: &mut TestApp
     press(window, "h", cx);
     wait_rows("island-lazy.bsn *House, hidden Sun, hidden", cx);
     click_row("Sun, hidden", Modifiers::default(), window, cx);
-    click("view", cx);
-    press(window, "delete", cx);
-    undo(window, cx);
+    // Undo behind the answer would be a key of its own, for the step before.
+    click_with_keys(&["delete", keys("cmd-z", "ctrl-z")], window, cx);
     wait_words(SAYS, cx);
     wait_rows("island-lazy.bsn *House, hidden Sun, hidden", cx);
 }
@@ -296,6 +295,22 @@ fn the_arrows_leave_alone_what_is_locked(cx: &mut TestAppContext) {
     wait_rows("island.bsn *House Sun PointLight", cx);
     press(window, "right", cx);
     wait_so("the step", cx, can_undo);
+}
+
+/// The lock is for clicks in the view, and the tree still puts things in there.
+#[gpui_kit::test]
+fn a_locked_thing_still_takes_others_in(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("holder.bsn", TEXT, cx);
+    click_row("House", Modifiers::default(), window, cx);
+    press(window, "l", cx);
+    wait_rows("holder.bsn *House, locked Sun PointLight", cx);
+    carry("Sun", ("House, locked", 0.5), window, cx);
+    wait_words("Other things in it can stand elsewhere now.", cx);
+    undo(window, cx);
+    wait_rows(
+        "holder.bsn House, locked Door, locked Window, locked *Sun PointLight",
+        cx,
+    );
 }
 
 #[gpui_kit::test]

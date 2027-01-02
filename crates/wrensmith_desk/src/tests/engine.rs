@@ -232,10 +232,12 @@ fn places_in(question: FindPlacesIn) -> FoundPlaces {
     let mut found = FoundPlaces::default();
     found.places = places.collect();
     found.middle = question.in_a_new_one.then_some([1.0, 2.0, 3.0]);
-    // Something gets another shape in the third thing, and has no place in the fourth one.
+    // Something gets another shape in the third thing, and has no place in the fourth one. The first one has no
+    // `Transform`.
     match question.inside {
         Some(ThingNumber(3)) => found.slanted = question.things,
         Some(ThingNumber(4)) => found.lost = question.things,
+        Some(holder @ ThingNumber(1)) => found.without_transform = vec![holder],
         _ => {}
     }
     found

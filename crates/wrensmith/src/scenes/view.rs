@@ -246,7 +246,9 @@ impl Render for SceneView {
         let line = self
             .about_the_file(window, cx)
             .or_else(|| self.about_the_circle(window, cx))
-            .or_else(|| self.about_the_hidden(window, cx));
+            // This one has the button that shows everything again.
+            .or_else(|| self.about_the_hidden(window, cx))
+            .or_else(|| self.about_the_cameras(window, cx));
         let card = self.card(line.is_some(), window, cx);
         let has_card = card.is_some();
         // The card keeps the other half of a small view, and that can be too little for two buttons.

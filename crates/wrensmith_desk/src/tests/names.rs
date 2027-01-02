@@ -139,11 +139,13 @@ fn no_name_and_no_copy_goes_over_a_file() -> Outcome {
             .wait()
             .is_err()
     );
-    assert!(app.project.copy_scene(scene(), to).wait().is_err());
+    assert!(app.project.copy_scene(scene(), vec![to]).wait().is_err());
     assert_eq!(fs::read_to_string(&taken)?, "#Taken");
     assert_eq!(app.text(), "#Rock");
-    // A copy has what a person sees.
-    app.project.copy_scene(scene(), named("copy.bsn")?).wait()?;
+    // A copy has what a person sees. The first name can be taken without anybody knowing it.
+    let names = vec![scene(), named("copy.bsn")?, named("more.bsn")?];
+    app.project.copy_scene(scene(), names).wait()?;
+    assert!(!place.file().with_file_name("more.bsn").exists());
     let copy = place.file().with_file_name("copy.bsn");
     assert_eq!(fs::read_to_string(copy)?, "#Rock");
     assert_eq!(place.read()?, "#Island");

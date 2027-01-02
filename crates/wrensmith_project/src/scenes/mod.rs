@@ -7,6 +7,7 @@
 //! them from there: <https://docs.rs/bevy/0.20.1/bevy/asset/struct.AssetPlugin.html>.
 
 mod file;
+mod kinds;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -20,15 +21,17 @@ use crate::{Access, SaveError, Saving, move_to_free_place, save_in_project};
 use wrensmith_place::{PathError, ProjectRoot};
 
 pub use file::{HiddenOrLocked, SceneFile, WayToThing};
+#[cfg(test)]
+pub(crate) use kinds::features_for_files;
+pub use kinds::{
+    AssetFile, FileKind, FoundFiles, IsThere, are_there, feature_for, find_kind, path_in_assets,
+};
 
 /// The folder of a game with its scenes, models, pictures and sounds.
 pub const ASSETS: &str = "assets";
 
 /// The ending of the name of a scene, without the dot.
 pub const ENDING: &str = "bsn";
-
-/// The endings of the name of a model that Bevy reads, without the dot. It knows them only in small letters.
-const MODELS: [&str; 2] = ["glb", "gltf"];
 
 /// The scenes and models of a game.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -52,6 +55,16 @@ pub enum Stopped {
     TooMuch,
 }
 
+impl Stopped {
+    fn of(budget: &Budget<'_>) -> Option<Self> {
+        if budget.is_late() {
+            Some(Self::TookTooLong)
+        } else {
+            budget.is_spent().then_some(Self::TooMuch)
+        }
+    }
+}
+
 /// Finds the scenes and models of a game in the folder with its `Cargo.toml`.
 ///
 /// It reads folders and no files, and stops after ten seconds, so call it in a background task.
@@ -67,6 +80,26 @@ pub fn find(game: &ProjectRoot) -> Found {
 pub fn find_while(game: &ProjectRoot, time: Duration, goes_on: &dyn Fn() -> bool) -> Option<Found> {
     let budget = Budget::new(time, goes_on);
     let mut found = Found::default();
+    found.incomplete = walk(game, &budget, |file| {
+        if is_scene(&file) {
+            found.scenes.push(file);
+        } else if is_model(&file) {
+            found.models.push(file);
+        }
+    });
+    if budget.is_stopped() {
+        return None;
+    }
+    found.stopped = Stopped::of(&budget);
+    found.scenes.sort();
+    found.models.sort();
+    Some(found)
+}
+
+/// Gives each file in the folder `assets` to `take`, seen from the folder of the game. Returns whether something could
+/// not be read.
+fn walk(game: &ProjectRoot, budget: &Budget<'_>, mut take: impl FnMut(PathBuf)) -> bool {
+    let mut incomplete = false;
     let mut seen = BTreeSet::new();
     let mut waiting = vec![PathBuf::from(ASSETS)];
     while let Some(folder) = waiting.pop() {
@@ -74,7 +107,7 @@ pub fn find_while(game: &ProjectRoot, time: Duration, goes_on: &dyn Fn() -> bool
             break;
         }
         let Ok(place) = game.resolve(&folder) else {
-            found.incomplete = true;
+            incomplete = true;
             continue;
         };
         if !seen.insert(place.absolute().to_owned()) {
@@ -85,13 +118,13 @@ pub fn find_while(game: &ProjectRoot, time: Duration, goes_on: &dyn Fn() -> bool
             // A new game has no such folder.
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
             Err(_no_access) => {
-                found.incomplete = true;
+                incomplete = true;
                 continue;
             }
         };
         for entry in entries.take_while(|_| budget.step()) {
             let Ok(entry) = entry else {
-                found.incomplete = true;
+                incomplete = true;
                 continue;
             };
             let name = entry.file_name();
@@ -101,24 +134,12 @@ pub fn find_while(game: &ProjectRoot, time: Duration, goes_on: &dyn Fn() -> bool
             let path = folder.join(name);
             if is_folder(game, &entry) {
                 waiting.push(path);
-            } else if is_scene(&path) {
-                found.scenes.push(path);
-            } else if is_model(&path) {
-                found.models.push(path);
+            } else {
+                take(path);
             }
         }
     }
-    if budget.is_stopped() {
-        return None;
-    }
-    found.stopped = if budget.is_late() {
-        Some(Stopped::TookTooLong)
-    } else {
-        budget.is_spent().then_some(Stopped::TooMuch)
-    };
-    found.scenes.sort();
-    found.models.sort();
-    Some(found)
+    incomplete
 }
 
 /// Writes a scene at a place where no file is, seen from the folder of the game. Nothing is written when one is there,
@@ -301,8 +322,7 @@ pub fn is_scene(file: &Path) -> bool {
 /// Whether a file has the name of a model that Bevy reads.
 #[must_use]
 pub fn is_model(file: &Path) -> bool {
-    let ending = file.extension();
-    ending.is_some_and(|ending| MODELS.iter().any(|it| ending == *it))
+    FileKind::of(file) == Some(FileKind::Model)
 }
 
 #[cfg(test)]
@@ -314,7 +334,7 @@ mod tests {
     use super::{Found, InCode, Stopped, find, find_while, first, named_in_code};
     use wrensmith_place::ProjectRoot;
 
-    fn game(files: &[&str]) -> (tempfile::TempDir, ProjectRoot) {
+    pub(super) fn game(files: &[&str]) -> (tempfile::TempDir, ProjectRoot) {
         let around = tempfile::tempdir().unwrap();
         for file in files {
             let file = around.path().join(file);

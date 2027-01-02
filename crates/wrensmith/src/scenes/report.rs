@@ -113,6 +113,8 @@ pub(crate) enum Changes {
     Colour,
     Thing,
     Component,
+    /// A file that a value names.
+    File,
     /// What a button repairs, such as a thing without a shape.
     Repair,
 }
@@ -131,6 +133,7 @@ impl Change {
                 Changes::Colour => Text::new("unsaved.coming.colour"),
                 Changes::Thing => Text::new("unsaved.coming.thing"),
                 Changes::Component => Text::new("unsaved.coming.component"),
+                Changes::File => Text::new("unsaved.coming.file"),
                 Changes::Repair => Text::new("unsaved.coming.repair"),
             };
             let sentence = about(sentence, scene)();

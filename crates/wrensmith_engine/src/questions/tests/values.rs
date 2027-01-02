@@ -352,6 +352,47 @@ fn deep(value: &ValueNow) -> Vec<String> {
     }
 }
 
+/// Returns every text that a person can see of a value.
+fn texts(value: &ValueNow) -> Vec<&str> {
+    match value {
+        ValueNow::One(text) | ValueNow::Locked { text, .. } => vec![text.as_str()],
+        ValueNow::Fields(all) | ValueNow::Choice { values: all, .. } => {
+            all.iter().flat_map(texts).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Bevy describes what it cannot look into by the path of its type, which says nothing to a person.
+#[test]
+fn no_value_of_a_part_in_our_list_shows_a_name_of_the_code() -> Outcome {
+    let list = include_str!("../../../../../data/bevy/parts.toml");
+    let parts = list.split("\n[part.\"").skip(1).filter_map(|part| {
+        // The others are of the whole game, or Bevy makes them while it plays.
+        let can_stand = part.contains("\nuse = \"add\"") || part.contains("\nuse = \"with\"");
+        part.split_once("\"]").filter(|_| can_stand)
+    });
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let (mut told, mut raw) = (0, Vec::new());
+    for (name, _) in parts {
+        let held = Held::new(&format!("#Thing {name}\n"))?;
+        held.show(&mut desk)?;
+        let values = read(&mut desk, &held, 1)?;
+        let all = values.parts.iter();
+        let Some(part) = all.clone().find(|part| part.name.as_str() == name) else {
+            continue;
+        };
+        told += 1;
+        let found = texts(&part.value).into_iter();
+        let found = found.filter(|text| ["Reflect(", "::", "<"].iter().any(|it| text.contains(it)));
+        raw.extend(found.map(|text| format!("{name}: {text}")));
+    }
+    assert!(told > 100, "{told}");
+    assert!(raw.is_empty(), "{raw:#?}");
+    Ok(())
+}
+
 /// Our list says what a choice of Bevy begins with in the inspector. Each fits into a real component.
 #[test]
 fn what_our_list_lets_a_choice_begin_with_fits() -> Outcome {

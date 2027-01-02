@@ -22,7 +22,7 @@ mod pieces;
 mod reload;
 mod text;
 
-pub use belongs::{Misplaced, brought_by, lacking, misplaced};
+pub use belongs::{Misplaced, brought_by, is_known, lacking, misplaced};
 pub use command::{Author, Command, CommandName, Edit, Gesture, Holder, Place};
 pub use document::{
     Broken, Changes, Document, ListView, PartView, PartsChanged, ThingId, ThingView, is_other_scene,

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName;
 use gpui_kit::{Context, SharedString};
 use wrensmith_link::message::{PathInProject, SceneText};
+use wrensmith_project::scenes::IsThere;
 use wrensmith_project::{Foreign, ProjectRoot, scenes, shapes};
 use wrensmith_scene::is_name;
 
@@ -97,7 +98,7 @@ impl Shelf {
 }
 
 /// Says what a look found out about the files.
-pub(super) const fn about(missing: Option<Missing>) -> Text {
+pub(crate) const fn about(missing: Option<Missing>) -> Text {
     match missing {
         None => Text::new("add.complete"),
         Some(Missing::TookTooLong { .. }) => Text::new("add.too_long"),
@@ -125,7 +126,7 @@ fn find(
         // Nobody hears this answer.
         return before;
     };
-    let missing = patience.judge(&found);
+    let missing = patience.judge(found.stopped, found.incomplete);
     let of = |paths: Vec<PathBuf>, kind| {
         let paths = paths.into_iter().filter_map(|path| {
             let path = PathInProject::new(&game.resolve(path).ok()?).ok()?;
@@ -148,20 +149,28 @@ fn find(
 
 impl File {
     fn new(path: &PathInProject, kind: Kind) -> Option<Self> {
-        let path = path.as_str().strip_prefix(scenes::ASSETS)?;
-        let path = path.strip_prefix('/')?;
-        // Bevy reads what stands behind `#` as a part of the file. The shapes have a group of their own.
-        let can_be_named = !path.contains(['#', '"']) && path != shapes::FILE_IN_ASSETS;
-        can_be_named.then(|| Self {
-            path: path.to_owned(),
-            kind,
-        })
+        let path = scenes::path_in_assets(Path::new(path.as_str()))?;
+        // The shapes have a group of their own.
+        (path != shapes::FILE_IN_ASSETS).then_some(Self { path, kind })
+    }
+
+    /// Returns a file that somebody added before, when it is still there and can come into this scene.
+    pub(super) fn there(path: &str, scene: &PathInProject, game: &ProjectRoot) -> Option<Self> {
+        let whole = game.resolve(Path::new(scenes::ASSETS).join(path)).ok()?;
+        let whole = PathInProject::new(&whole).ok()?;
+        let is_scene = Path::new(path).extension().is_some_and(|it| it == "bsn");
+        let kind = if is_scene { Kind::Scene } else { Kind::Model };
+        let file = (whole != *scene).then(|| Self::new(&whole, kind))??;
+        file.is_in(game).then_some(file)
+    }
+
+    pub(super) fn path(&self) -> &str {
+        &self.path
     }
 
     /// Whether it is still on the disk.
     fn is_in(&self, game: &ProjectRoot) -> bool {
-        let file = game.resolve(Path::new(scenes::ASSETS).join(&self.path));
-        file.is_ok_and(|file| file.absolute().is_file())
+        scenes::are_there(game, [self.path.as_str()]) == [IsThere::Yes]
     }
 
     pub(super) const fn is_model(&self) -> bool {
@@ -182,6 +191,13 @@ impl File {
         Foreign::<String>::from(self.path.as_str())
             .to_string()
             .into()
+    }
+
+    /// Returns the name of the file without its folder and its ending, for a place with little room.
+    pub(super) fn short_label(&self) -> SharedString {
+        let stem = Path::new(&self.path).file_stem().unwrap_or_default();
+        let stem = Foreign::<String>::from(&*stem.to_string_lossy());
+        stem.to_string().into()
     }
 
     pub(super) const fn icon(&self) -> IconName {

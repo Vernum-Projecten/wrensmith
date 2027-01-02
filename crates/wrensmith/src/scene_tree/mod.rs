@@ -29,7 +29,7 @@ use gpui_kit::{
 };
 use wrensmith_link::message::{PathInProject, ReadTree, ThingNumber};
 
-use crate::engine::{Apart, Engine, Needs, in_order};
+use crate::engine::{Aim, Apart, Engine, Needs, in_order};
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::pieces::muted;
@@ -78,6 +78,8 @@ struct SceneTree {
     found: Option<Vec<ThingNumber>>,
     /// What the rows say is hidden and locked.
     apart: Option<[BTreeSet<ThingNumber>; 2]>,
+    /// The camera with which the game starts.
+    first: Option<ThingNumber>,
     /// The frame around the panel takes this one, and the rows get the focus from it.
     focus: FocusHandle,
     renaming: Option<Renaming>,
@@ -162,6 +164,7 @@ impl SceneTree {
                 search,
                 found: None,
                 apart: None,
+                first: None,
                 focus,
                 renaming: None,
                 drop: None,
@@ -201,8 +204,12 @@ impl SceneTree {
             .scene
             .as_ref()
             .map(|scene| self.engine.read(cx).all_apart(scene));
-        if self.apart != apart {
+        let aims = self.scene.as_ref();
+        let aims = aims.and_then(|scene| self.engine.read(cx).aims(scene));
+        let first = aims.and_then(|aims| aims.first);
+        if self.apart != apart || self.first != first {
             self.apart = apart;
+            self.first = first;
             self.fill(cx);
         }
     }
@@ -305,8 +312,25 @@ impl SceneTree {
         }
     }
 
+    /// Returns what the menu of this row is about, when that can look as the view does.
+    fn aim_from(&self, thing: ThingNumber, cx: &App) -> Option<Aim> {
+        let (engine, scene) = (self.engine.read(cx), self.scene.as_ref()?);
+        let is_alone = self.chosen == [thing] || !self.chosen.contains(&thing);
+        engine.aim_of(scene, thing).filter(|_| is_alone)
+    }
+
+    /// Whether the game starts with this camera.
+    fn is_first(&self, thing: ThingNumber) -> bool {
+        self.first == Some(thing)
+    }
+
     /// Returns what a screen reader hears for a row.
     fn says(&self, thing: ThingNumber, name: SharedString, cx: &App) -> SharedString {
+        let name = if self.is_first(thing) {
+            Text::new("scene_tree.row_first").with(&[("name", &name)])
+        } else {
+            name
+        };
         let is_apart = |how| self.is_apart(thing, how, cx);
         let words = match (is_apart(Apart::Hidden), is_apart(Apart::Locked)) {
             (false, false) => return name,
@@ -500,12 +524,15 @@ impl Render for SceneTree {
                     return menu;
                 }
                 let menu = menu.action_context(this.read(cx).tree.focus_handle(cx));
-                things::on_a_thing().into_iter().fold(menu, |menu, group| {
-                    let choices = group.into_iter();
-                    choices.fold(menu.separator(), |menu, (name, action)| {
-                        menu.menu(name, action)
+                let aim = thing.and_then(|thing| this.read(cx).aim_from(thing, cx));
+                things::on_a_thing(aim)
+                    .into_iter()
+                    .fold(menu, |menu, group| {
+                        let choices = group.into_iter();
+                        choices.fold(menu.separator(), |menu, (name, action)| {
+                            menu.menu(name, action)
+                        })
                     })
-                })
             }
         });
         let finds_nothing = self.found.as_ref().is_some_and(Vec::is_empty);

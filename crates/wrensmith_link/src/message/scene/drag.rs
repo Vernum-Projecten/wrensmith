@@ -135,6 +135,10 @@ pub struct FoundPlaces {
     /// What cannot stay where it is, because something is scaled to nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lost: Vec<ThingNumber>,
+    /// What is around their new place without a `Transform`, the nearest one first. The places are right only when
+    /// these get one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub without_transform: Vec<ThingNumber>,
     /// Where the new thing stands in the one that it is in, when there is one.
     pub middle: Option<[f32; 3]>,
 }

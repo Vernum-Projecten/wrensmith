@@ -107,9 +107,14 @@ pub fn lacking(part: &str, beside: &[&str]) -> Option<Misplaced> {
 /// nobody knows here can bring along what is missing, and a wrong word is worse than none.
 #[must_use]
 pub fn misplaced(part: &str, beside: &[&str]) -> Option<Misplaced> {
-    let is_known = |it: &&str| *it == NAME || is_of_bevy(it);
-    let all_known = beside.iter().all(is_known);
+    let all_known = beside.iter().all(|it| is_known(it));
     all_known.then(|| lacking(part, beside)).flatten()
+}
+
+/// Whether a key in a scene is a name or a part of Bevy, and nothing of the game, of an add-on or of another scene.
+#[must_use]
+pub fn is_known(key: &str) -> bool {
+    key == NAME || is_of_bevy(key)
 }
 
 /// Whether a part comes from Bevy, with every type between its `<` and `>`.

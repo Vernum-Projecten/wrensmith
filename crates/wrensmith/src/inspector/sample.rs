@@ -23,6 +23,8 @@ pub(super) const GARDEN: &str = "village::Garden";
 pub(super) const WEATHER: &str = "village::Weather";
 /// The same, and its two values have no names.
 pub(super) const SOIL: &str = "village::Soil";
+/// A part with values that name a file.
+pub(super) const SIGN: &str = "village::Sign";
 pub(super) const SHOWN: &str = "bevy_camera::visibility::Visibility";
 
 fn one(text: &str) -> ValueNow {
@@ -197,6 +199,23 @@ fn types_of_choices() -> [(String, TypeInfo); 9] {
     ]
 }
 
+fn types_of_files() -> [(String, TypeInfo); 4] {
+    const PICTURE: &str = "bevy_asset::handle::Handle<bevy_image::image::Image>";
+    const SOUND: &str = "bevy_asset::handle::Handle<bevy_audio::audio_source::AudioSource>";
+    const MAYBE: &str =
+        "core::option::Option<bevy_asset::handle::Handle<bevy_image::image::Image>>";
+    let file = |of: &str| ValueKind::File {
+        of: Some(of.into()),
+    };
+    let of_sign = vec![field("picture", MAYBE), field("sound", SOUND)];
+    [
+        kind(PICTURE, file("bevy_image::image::Image"), None),
+        kind(SOUND, file("bevy_audio::audio_source::AudioSource"), None),
+        kind(MAYBE, ValueKind::Optional { of: PICTURE.into() }, None),
+        kind(SIGN, ValueKind::Fields { fields: of_sign }, None),
+    ]
+}
+
 /// Returns what the types are.
 pub(super) fn types() -> BTreeMap<String, TypeInfo> {
     let fields = |fields| ValueKind::Fields { fields };
@@ -253,6 +272,7 @@ pub(super) fn types() -> BTreeMap<String, TypeInfo> {
     ]
     .into_iter()
     .chain(types_of_choices())
+    .chain(types_of_files())
     .collect()
 }
 
@@ -364,6 +384,30 @@ pub(super) fn garden(number: u64) -> (ThingContent, ThingValues) {
             value,
         })
         .into();
+    values.left_out = Vec::new();
+    (content, values)
+}
+
+/// The same for a thing that names a picture and a sound.
+pub(super) fn sign(number: u64, picture: &str, sound: &str) -> (ThingContent, ThingValues) {
+    let (mut content, mut values) = thing(number);
+    let text = format!("{SIGN} {{ picture: Some(\"{picture}\"), sound: \"{sound}\" }}");
+    let parts = [("#Inn", "#Inn".to_owned()), (SIGN, text)];
+    content.parts = parts
+        .map(|(key, text)| PartInfo {
+            key: key.into(),
+            text: text.into(),
+        })
+        .into();
+    let picture = ValueNow::Choice {
+        name: "Some".into(),
+        values: vec![one(&format!("\"{picture}\""))],
+    };
+    values.parts = vec![PartNow {
+        name: SIGN.into(),
+        from: PartFrom::File,
+        value: ValueNow::Fields(vec![picture, one(&format!("\"{sound}\""))]),
+    }];
     values.left_out = Vec::new();
     (content, values)
 }
