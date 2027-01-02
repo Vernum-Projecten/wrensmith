@@ -177,6 +177,11 @@ impl Disk {
     }
 
     #[cfg(test)]
+    pub(crate) fn may_try_again(&mut self) -> bool {
+        self.keeper.may_try_again()
+    }
+
+    #[cfg(test)]
     pub(crate) fn is_missing(&self, opened: &Opened) -> bool {
         self.keeper.is_missing(opened).is_some()
     }
