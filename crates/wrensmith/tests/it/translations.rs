@@ -128,13 +128,14 @@ fn wrong_forms(language: &str, texts: &Texts) -> Vec<String> {
 
 /// Returns the keys in the source, or the place where a key is no literal.
 fn keys(source: &str) -> Result<BTreeSet<String>, String> {
-    // `StyledText` of GPUI ends with the same letters.
-    let calls = source
-        .match_indices("Text::new")
-        .filter(|(at, _)| !source[..*at].ends_with(char::is_alphanumeric));
+    let parts: Vec<_> = source.split("Text::new").collect();
+    let calls = parts.windows(2).filter_map(|pair| match pair {
+        // `StyledText` of GPUI ends with the same letters.
+        [before, after] if !before.ends_with(char::is_alphanumeric) => Some(*after),
+        _ => None,
+    });
     // The backtick is for a mention in a comment.
     calls
-        .map(|(at, call)| &source[at + call.len()..])
         .filter(|rest| !rest.starts_with('`'))
         .map(|rest| {
             let literal = rest.strip_prefix('(').map(str::trim_start);
