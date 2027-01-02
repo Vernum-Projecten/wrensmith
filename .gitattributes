@@ -3,3 +3,7 @@
 
 # Git stores text with LF and checks it out with LF on every platform.
 * text=auto eol=lf
+
+# The pages of the design are drawings. GitHub counts the languages without them:
+# https://github.com/github-linguist/linguist/blob/main/docs/overrides.md
+scripts/design/**/*.html linguist-documentation
