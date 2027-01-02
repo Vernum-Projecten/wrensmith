@@ -8,4 +8,5 @@
   it greets in another form.
 - The recorded messages in the tests have to come back the same. Change one only together with that number.
 - The other side can say anything or end at any time: every size has a limit, and every question an end.
-- It uses neither GPUI nor Bevy, and of our own crates only `wrensmith_project`.
+- It uses neither GPUI nor Bevy, and of our own crates only `wrensmith_place`. Its tests may use
+  `wrensmith_project`.

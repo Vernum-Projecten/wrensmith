@@ -70,6 +70,12 @@ broken() {
       else empty end'
 }
 
+# Reads `cargo tree` of the engine and prints the large crate when it comes along through another one, such as through
+# `wrensmith_scene` with its feature `saving`.
+large_in_games() {
+  grep -o '^wrensmith_project ' | sort -u || true
+}
+
 # Prints each place below a folder that switches the lint against unsafe code off, and may not.
 unsafe_places() {
   grep -rn --include='*.rs' --include='Cargo.toml' 'unsafe_code' "$1" | grep -v "^$1/wrensmith_windows/src/" || true
@@ -104,6 +110,10 @@ if [[ "${1:-}" = "--self-test" ]]; then
     read -r crate uses kind <<< "$pair"
     [[ -z "$(try "$crate" "$uses" "$kind")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done
+  [[ -n "$(printf 'wrensmith_engine v1\nwrensmith_scene v1\nwrensmith_project v1 (/a)\n' | large_in_games)" ]] ||
+    { echo "self-test: a game may not get wrensmith_project through another crate" >&2; exit 1; }
+  [[ -z "$(printf 'wrensmith_engine v1\nwrensmith_scene v1\n' | large_in_games)" ]] ||
+    { echo "self-test: a game may get wrensmith_scene" >&2; exit 1; }
   folder="$(mktemp -d)"
   mkdir -p "$folder/wrensmith_windows/src" "$folder/wrensmith/src"
   echo '#[expect(unsafe_code)]' > "$folder/wrensmith_windows/src/lib.rs"
@@ -118,6 +128,12 @@ fi
 found="$(cargo metadata --locked --no-deps --format-version 1 | broken)"
 if [[ -n "$found" ]]; then
   echo "$found" >&2
+  exit 1
+fi
+found="$(cargo tree --locked --package wrensmith_engine --edges normal,build --target all --prefix none | large_in_games)"
+if [[ -n "$found" ]]; then
+  echo "wrensmith_engine gets wrensmith_project through another crate. It becomes a part of a game (ADR 0046)" >&2
+  echo "See it with: cargo tree -p wrensmith_engine -e normal -i wrensmith_project" >&2
   exit 1
 fi
 found="$(unsafe_places crates)"
