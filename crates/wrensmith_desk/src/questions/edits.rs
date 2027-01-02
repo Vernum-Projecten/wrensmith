@@ -235,9 +235,11 @@ pub(super) fn answer(scene: &OpenScene, done: &Done) -> SceneEdited {
         owner.is_some_and(|(owner, _)| added.contains(&owner))
     };
     let mut things = done.changes.added.clone();
+    let names_all = step.as_ref().is_none_or(|it| it.count <= it.things.len());
     let all = step.map_or_else(Vec::new, |step| step.things);
     things.extend(all.into_iter().filter(|thing| !added.contains(thing)));
     things.retain(|thing| scene.document().thing(*thing).is_some() && !is_inside(thing));
+    edited.has_others = !names_all && things.iter().any(|thing| !added.contains(thing));
     edited.things = words::numbers(&things);
     edited
 }

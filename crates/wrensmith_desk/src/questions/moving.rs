@@ -41,7 +41,7 @@ pub(super) enum Wanted {
 /// What happens in the tree before the things get their new places, and after that.
 struct Goes {
     first: Edit,
-    last: Option<Edit>,
+    last: Vec<Edit>,
     things: Vec<ThingId>,
     /// What they are in then, or what a new group is in.
     inside: Option<ThingId>,
@@ -92,7 +92,7 @@ impl Wanted {
                         things: things.clone(),
                         place,
                     },
-                    last: None,
+                    last: Vec::new(),
                     things,
                     inside,
                 }))
@@ -107,7 +107,7 @@ impl Wanted {
                         into: drag::group_at(found.middle.unwrap_or_default()),
                         relationship: CHILDREN.to_owned(),
                     },
-                    last: None,
+                    last: Vec::new(),
                     things,
                     inside: owner(document, first.ok_or(Refusal::NoSuchThing)?),
                 }))
@@ -120,9 +120,16 @@ impl Wanted {
                         things: things.clone(),
                         place: Place::After(group),
                     },
-                    last: Some(Edit::Remove {
-                        things: vec![group],
-                    }),
+                    last: vec![
+                        // Refused when a value points to the group by its name.
+                        Edit::Rename {
+                            thing: group,
+                            name: None,
+                        },
+                        Edit::Remove {
+                            things: vec![group],
+                        },
+                    ],
                     things,
                     inside: owner(document, group),
                 }))
@@ -312,7 +319,7 @@ fn run(room: &mut Room, question: &Wanted, found: &FoundPlaces) -> Result<SceneE
     let author = words::author(question.author()).ok_or(Refusal::NotUnderstood)?;
     let opened = room.scenes.get(scene).ok_or(Refusal::SceneNotOpen)?;
     let goes = question.goes(opened.scene.document(), found)?;
-    let (first, last) = goes.map_or((None, None), |goes| (Some(goes.first), goes.last));
+    let (first, last) = goes.map_or((None, Vec::new()), |goes| (Some(goes.first), goes.last));
     let mut edits: Vec<Edit> = first.into_iter().collect();
     let gesture = question.gesture();
     let done = room.edit(scene, |opened| {

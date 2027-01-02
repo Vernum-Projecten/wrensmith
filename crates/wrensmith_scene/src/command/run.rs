@@ -150,7 +150,8 @@ impl Work<'_> {
             relationship: relationship.to_owned(),
         };
         self.move_things(&things, &Place::LastIn(holder))?;
-        Ok(new)
+        // Undo takes the new one away, and then the step is about the others.
+        Ok(new.into_iter().chain(things).collect())
     }
 
     /// Whether the things stand behind each other in this place already.

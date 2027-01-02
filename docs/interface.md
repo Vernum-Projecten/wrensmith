@@ -266,7 +266,9 @@ apart from what is inside a thing that it found. The search ends when you choose
 
 `Mod+G` puts what is selected into a new group, which comes in the place of the first thing and stands in the middle of
 them. Everything stays where it is in the world. A group has the sign of a folder. It is a thing that does nothing but hold others, so `Mod+Shift+G`
-takes the things out of it and removes it. Anything that is more than that says so and stays.
+takes the things out of it and removes it. Anything that is more than that says so and stays. When a group is hidden or locked while you take it
+apart, its things stay so. Something that looks different in its new place, because what is around it is scaled unevenly,
+says so in a message. A group stays when a value in the scene points to it by its name.
 
 The eye at the end of a row hides a thing in the 3D view with everything in it, and the lock lets a click there go past
 it. Both show on a selected row, below the pointer, and always when they are on. The names of what is hidden along with

@@ -178,7 +178,8 @@ impl Engine {
 impl Row {
     /// Whether a command has to wait, also when no click does.
     fn holds(&self, needs: &Needs) -> bool {
-        matches!(needs, Needs::TheText) && self.holds.iter().any(|it| !it.is_closed())
+        let needs_an_answer = matches!(needs, Needs::TheText | Needs::Choice(_));
+        needs_an_answer && self.holds.iter().any(|it| !it.is_closed())
     }
 
     fn is_unclear_for(&self, needs: &Needs) -> bool {

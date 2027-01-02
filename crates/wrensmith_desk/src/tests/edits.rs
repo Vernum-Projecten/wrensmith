@@ -396,3 +396,89 @@ fn things_go_into_a_group_and_out_again() -> Outcome {
     assert_eq!(app.text(), TEXT);
     Ok(())
 }
+
+const GROUPS: &str = "\
+#Group
+bevy_ecs::hierarchy::Children [
+    #Door
+    --
+    #Window
+]
+--
+#Sign Link(#Needed)
+--
+#Needed
+bevy_ecs::hierarchy::Children [
+    #Board
+]
+";
+
+/// A person who closes hears that both were not done.
+#[test]
+fn a_group_that_the_busy_view_holds_up_counts_as_refused() -> Outcome {
+    let place = Place::with(GROUPS)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Hangs)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let [group, door] = [0, 1].map(|at| all[at].info.thing);
+    let author = SceneAuthor::Person;
+    let (_, code, _) = refused(app.ask(GroupThings {
+        scene: scene(),
+        things: vec![door],
+        author: author.clone(),
+    }));
+    assert_eq!(code, ReasonCode::ViewTooBusy);
+    assert_eq!(app.project.refused_edits(), 1);
+    let (_, code, _) = refused(app.ask(UngroupThings {
+        scene: scene(),
+        group,
+        author,
+    }));
+    assert_eq!(code, ReasonCode::ViewTooBusy);
+    assert_eq!(app.project.refused_edits(), 2);
+    assert_eq!(app.text(), GROUPS);
+    Ok(())
+}
+
+#[test]
+fn a_group_that_a_value_points_to_stays() -> Outcome {
+    let place = Place::with(GROUPS)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let ungroup = |at: usize| UngroupThings {
+        scene: scene(),
+        group: all[at].info.thing,
+        author: SceneAuthor::Person,
+    };
+    let (_, code, _) = refused(app.ask(ungroup(4)));
+    assert_eq!(code, ReasonCode::NameIsNeeded);
+    assert_eq!(app.text(), GROUPS);
+    app.ask(ungroup(0))?;
+    app.ask(Undo { scene: scene() })?;
+    assert_eq!(app.text(), GROUPS);
+    Ok(())
+}
+
+/// The next key works on what is selected, so nobody may take a part of them for all.
+#[test]
+fn an_answer_says_when_it_does_not_name_everything() -> Outcome {
+    let text = vec!["#Tree"; 1_001].join("\n--\n");
+    let place = Place::with(&text)?;
+    let app = place.start()?;
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let things: Vec<_> = all.iter().map(|row| row.info.thing).collect();
+    let part = "village::Tree".into();
+    app.edit(SceneEdit::AddPart {
+        things: things.clone(),
+        part,
+    })?;
+    let edited = app.ask(Undo { scene: scene() })?;
+    assert!(edited.has_others);
+    app.edit(SceneEdit::Remove { things })?;
+    let edited = app.ask(Undo { scene: scene() })?;
+    assert_eq!((edited.things.len(), edited.has_others), (1_001, false));
+    Ok(())
+}

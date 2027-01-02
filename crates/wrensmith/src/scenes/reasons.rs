@@ -71,6 +71,21 @@ pub(crate) fn say_not_changed(why: SharedString, cx: &mut App) {
     messages::show(message, cx);
 }
 
+/// Says in the corner what came out of a change in another way than a person expects.
+pub(super) fn say_changed(reason: &Reason, cx: &mut App) {
+    let what = note(reason);
+    let message = Message {
+        // The next change takes it away.
+        topic: Topic::NotChanged,
+        kind: NotificationType::Info,
+        title: Rc::new(move || what.clone()),
+        lines: Vec::new(),
+        offers: Vec::new(),
+        on_close: None,
+    };
+    messages::show(message, cx);
+}
+
 /// Says what came out of a change in another way than a person expects.
 pub(crate) fn note(reason: &Reason) -> SharedString {
     words(Some(reason), &message::Text::shortened("")).into()

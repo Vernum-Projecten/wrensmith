@@ -71,6 +71,9 @@ fn describe(question: DescribeTypes) -> DescribedTypes {
 
 /// Puts everything to one place in something else.
 fn places_in(question: FindPlacesIn) -> FoundPlaces {
+    let is_slanted = question.scene.as_str().contains("slant");
+    let slanted = question.things.clone().into_iter().filter(|_| is_slanted);
+    let slanted = slanted.collect();
     let places = question.things.into_iter().map(|thing| ThingAt {
         thing,
         translation: Some([5.0, 0.0, 0.0]),
@@ -80,6 +83,7 @@ fn places_in(question: FindPlacesIn) -> FoundPlaces {
     let mut found = FoundPlaces::default();
     found.places.extend(places);
     found.middle = question.in_a_new_one.then_some([1.0, 2.0, 3.0]);
+    found.slanted = slanted;
     found
 }
 

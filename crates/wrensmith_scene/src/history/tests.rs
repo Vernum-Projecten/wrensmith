@@ -187,7 +187,7 @@ struct Random {
 fn random() -> impl Strategy<Value = Random> {
     let things = prop::collection::vec(any::<Index>(), 1..4);
     (
-        0_u8..12,
+        0_u8..13,
         things,
         any::<Index>(),
         0_u8..6,
@@ -332,6 +332,11 @@ fn make_edit(document: &Document, random: &Random) -> Option<Edit> {
             }
         }
         10 => Edit::AddPart { things, part: new },
+        12 => Edit::Gather {
+            things,
+            into: "#Group /* new */ Place { x: 1 }".to_owned(),
+            relationship: "Children".to_owned(),
+        },
         _ if random.where_to < 3 => Edit::RemovePart {
             things: vec![first],
             part: key,

@@ -132,7 +132,7 @@ fn select(what: SelectWhat, copy: &Copy) -> Option<Selection> {
 }
 
 fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
-    let (mut kept, mut held) = (Vec::new(), Vec::new());
+    let (mut kept, mut held, mut held_in) = (Vec::new(), Vec::new(), Vec::new());
     let (mut ends_held, mut follows) = (Vec::new(), None);
     // Its test can also be over without a word.
     while matches!(ends.try_recv(), Err(TryRecvError::Empty)) {
@@ -203,6 +203,7 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                 Some(selected) => reply.give(selected),
                 None => reply.refuse(Refusal::NoSuchThing),
             },
+            Asked::FindPlacesIn(_, reply) if manner == Manner::Hangs => held_in.push(reply),
             Asked::FindPlacesIn(question, reply) => reply.give(places_in(question)),
             Asked::CompleteValues(_, reply) if manner == Manner::Hangs => kept.push(reply),
             Asked::CompleteValues(question, reply) => {

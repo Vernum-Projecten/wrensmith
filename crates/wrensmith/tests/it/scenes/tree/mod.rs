@@ -671,6 +671,41 @@ fn things_go_into_a_group_and_out_again(cx: &mut TestAppContext) {
     wait_rows("island.bsn House *Sun *PointLight", cx);
 }
 
+/// Nobody waits for the group before the next key.
+#[gpui_kit::test]
+fn a_quick_key_behind_a_group_is_for_the_group(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    click_row("PointLight", more(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    press(window, "delete", cx);
+    wait_rows("island.bsn House", cx);
+    undo(window, cx);
+    wait_rows("island.bsn House *Group", cx);
+}
+
+#[gpui_kit::test]
+fn a_group_says_when_something_looks_different_in_it(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-slant.bsn", TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    wait_words("It looks different in there", cx);
+    wait_rows("island-slant.bsn House *Group PointLight", cx);
+}
+
+/// What was hidden with its group does not appear without a word.
+#[gpui_kit::test]
+fn what_was_hidden_with_its_group_stays_hidden(cx: &mut TestAppContext) {
+    let (_desk, window) = open(TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    wait_rows("island.bsn House *Group PointLight", cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Group, hidden PointLight", cx);
+    press(window, keys("cmd-shift-g", "ctrl-shift-g"), cx);
+    wait_rows("island.bsn House *Sun, hidden PointLight", cx);
+}
+
 #[gpui_kit::test]
 fn undo_and_redo_choose_what_the_step_was_about(cx: &mut TestAppContext) {
     let (_desk, window) = open(TEXT, cx);

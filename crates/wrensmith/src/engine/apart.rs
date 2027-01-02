@@ -53,6 +53,7 @@ enum Work {
     Find,
     Turn(Vec<ThingNumber>, Apart),
     TurnOne(ThingNumber, Apart),
+    Also(Vec<ThingNumber>, Vec<Apart>),
     ShowAll,
     Keep,
 }
@@ -277,6 +278,19 @@ impl Engine {
         }
     }
 
+    /// Hides or locks these things too, because what they were in was so.
+    pub(crate) fn hand_on(
+        &self,
+        scene: &PathInProject,
+        things: Vec<ThingNumber>,
+        marks: Vec<Apart>,
+        cx: &Context<Self>,
+    ) {
+        if !marks.is_empty() {
+            self.work_on_apart(scene, Work::Also(things, marks), cx);
+        }
+    }
+
     /// Hides or locks things, or takes that back when all of them are so already.
     pub(crate) fn turn_apart(
         &self,
@@ -381,6 +395,11 @@ impl Engine {
                 let named = of_scene.of_mut(how);
                 if !named.remove(&thing) {
                     named.insert(thing);
+                }
+            }
+            Work::Also(things, marks) => {
+                for how in marks {
+                    of_scene.of_mut(how).extend(&things);
                 }
             }
             Work::ShowAll => of_scene.hidden.clear(),

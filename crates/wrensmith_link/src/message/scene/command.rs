@@ -65,6 +65,8 @@ pub struct SceneEdited {
     /// The things that it is about and that are still there: what it added, and at most 1,000 others. What is inside
     /// something that it added is not named.
     pub things: Vec<ThingNumber>,
+    /// Whether it is about more things than it names.
+    pub has_others: bool,
     /// What came out in another way than somebody expects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<Reason>,

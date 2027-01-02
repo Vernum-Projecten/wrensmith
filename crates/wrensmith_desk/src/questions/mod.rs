@@ -356,11 +356,13 @@ impl Room {
             }
             Asked::GroupThings(question, reply) => {
                 if let Some(reply) = wanted(reply) {
+                    let reply = self.counts_for(&question.author, reply);
                     self.go_on_moving(Moving::new(Wanted::Group(question), number, reply));
                 }
             }
             Asked::UngroupThings(question, reply) => {
                 if let Some(reply) = wanted(reply) {
+                    let reply = self.counts_for(&question.author, reply);
                     self.go_on_moving(Moving::new(Wanted::Ungroup(question), number, reply));
                 }
             }

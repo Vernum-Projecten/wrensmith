@@ -21,7 +21,7 @@ use gpui_kit::{
 use wrensmith_link::message::{self, PathInProject};
 
 use super::open::{OpenScenes, Opened, has_work, send_typed};
-use super::things;
+use super::things::{self, Then};
 use crate::bars::{self, Spot};
 use crate::engine::{Engine, Needs, in_order, in_order_with};
 use crate::inspector;
@@ -161,8 +161,8 @@ pub(crate) enum Way {
 pub(crate) fn travel(engine: &Entity<Engine>, scene: PathInProject, way: Way, cx: &mut App) {
     let (own, about) = (engine.clone(), scene.clone());
     in_order(engine, Needs::TheOneBefore, cx, move |cx| match way {
-        Way::Back => things::ask(own, message::Undo { scene }, about, false, cx),
-        Way::On => things::ask(own, message::Redo { scene }, about, false, cx),
+        Way::Back => things::ask(own, message::Undo { scene }, about, Then::Nothing, cx),
+        Way::On => things::ask(own, message::Redo { scene }, about, Then::Nothing, cx),
     });
 }
 

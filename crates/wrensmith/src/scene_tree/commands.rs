@@ -155,6 +155,10 @@ impl SceneTree {
 
     /// Removes the chosen things. The one beside them is chosen then, so that the keys go on from there.
     pub(super) fn delete(&mut self, cx: &mut Context<Self>) {
+        if self.chosen.iter().any(|thing| !self.rows.has(*thing)) {
+            // They are so new that the rows do not have them yet.
+            return self.remove(self.chosen.clone(), Vec::new(), cx);
+        }
         let things = self.rows.outer(&self.chosen);
         let (Some(first), Some(last)) = (things.first(), things.last()) else {
             return;
@@ -286,6 +290,8 @@ impl SceneTree {
         let Some(changed) = self.scenes.read(cx).ask(question) else {
             return;
         };
+        // The next key is for what this leaves chosen.
+        let until = self.engine.update(cx, |engine, _| engine.hold_the_row());
         cx.spawn(async move |this, cx| {
             let changed = changed.answer().await;
             // Fails when the panel closed in the meantime.
@@ -296,6 +302,7 @@ impl SceneTree {
                     cx.notify();
                 }
             }));
+            drop(until);
         })
         .detach();
     }

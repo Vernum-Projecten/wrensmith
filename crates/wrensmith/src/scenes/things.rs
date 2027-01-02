@@ -223,7 +223,11 @@ impl Selected {
     fn change(self, name: Option<&str>, edit: SceneEdit, cx: &mut App) {
         let removes = matches!(edit, SceneEdit::Remove { .. });
         let engine = self.engine.read(cx);
-        let takes_hidden = removes && engine.has_hidden_inside(&self.scene, &self.things);
+        let then = if removes && engine.has_hidden_inside(&self.scene, &self.things) {
+            Then::SayHiddenIsGone
+        } else {
+            Then::Nothing
+        };
         let command = SceneCommand {
             name: name.map(message::Text::shortened),
             author: SceneAuthor::Person,
@@ -235,7 +239,7 @@ impl Selected {
             self.engine,
             EditScene { scene, command },
             self.scene,
-            takes_hidden,
+            then,
             cx,
         );
     }
@@ -292,12 +296,21 @@ impl Selected {
     }
 }
 
-/// Asks for an edit, and selects what it is about. Say with it whether something hidden goes with what it removes.
+/// What else happens when an edit is done.
+pub(super) enum Then {
+    Nothing,
+    /// Something hidden was in what it removed.
+    SayHiddenIsGone,
+    /// What was hidden or locked with the group stays so.
+    HandOn(Vec<Apart>),
+}
+
+/// Asks for an edit, and selects what it is about.
 pub(super) fn ask<Q: Ask<Answer = SceneEdited>>(
     engine: Entity<Engine>,
     edit: Q,
     scene: PathInProject,
-    takes_hidden: bool,
+    then: Then,
     cx: &mut App,
 ) {
     let Some(changed) = engine.read(cx).scenes().read(cx).ask(edit) else {
@@ -308,22 +321,41 @@ pub(super) fn ask<Q: Ask<Answer = SceneEdited>>(
     cx.spawn(async move |cx| {
         let changed = changed.answer().await;
         cx.update(|cx| match changed {
-            Ok(edited) => {
-                corner::withdraw(Topic::NotChanged, cx);
-                // Nothing happened without a step, such as with an undo behind the last one.
-                let Some(step) = edited.step else {
-                    return;
-                };
-                engine.update(cx, |engine, cx| engine.select(&scene, edited.things, cx));
-                if takes_hidden {
-                    hidden::say_gone(engine, scene, step, cx);
-                }
-            }
+            Ok(edited) => is_done(engine, scene, edited, &then, cx),
             Err(error) => reasons::tell_not_changed(&error, cx),
         });
         drop(until);
     })
     .detach();
+}
+
+fn is_done(
+    engine: Entity<Engine>,
+    scene: PathInProject,
+    edited: SceneEdited,
+    then: &Then,
+    cx: &mut App,
+) {
+    corner::withdraw(Topic::NotChanged, cx);
+    // Nothing happened without a step, such as with an undo behind the last one.
+    let Some(step) = edited.step else {
+        return;
+    };
+    engine.update(cx, |engine, cx| {
+        if let Then::HandOn(marks) = then {
+            engine.hand_on(&scene, edited.things.clone(), marks.clone(), cx);
+        }
+        // A part of them would make the next key work on that part alone.
+        if !edited.has_others {
+            engine.select(&scene, edited.things, cx);
+        }
+    });
+    if let Some(note) = &edited.note {
+        reasons::say_changed(note, cx);
+    }
+    if matches!(then, Then::SayHiddenIsGone) {
+        hidden::say_gone(engine, scene, step, cx);
+    }
 }
 
 /// Returns what the clipboard has of a scene. Text from elsewhere is none of it.
@@ -402,7 +434,7 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
                 things,
                 author,
             };
-            ask(it.engine, edit, it.scene, false, cx);
+            ask(it.engine, edit, it.scene, Then::Nothing, cx);
         }
     });
     let ungroup = on(|it, window, cx| {
@@ -416,7 +448,11 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
                 group,
                 author,
             };
-            ask(it.engine, edit, it.scene, false, cx);
+            let marks = [Apart::Hidden, Apart::Locked].into_iter();
+            let engine = it.engine.read(cx);
+            let marks = marks.filter(|how| engine.is_apart(&it.scene, group, *how));
+            let then = Then::HandOn(marks.collect());
+            ask(it.engine, edit, it.scene, then, cx);
         }
     });
     let is_one = selected.things.len() == 1 || selected.engine.read(cx).is_waiting();
