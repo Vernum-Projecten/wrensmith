@@ -9,7 +9,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::notification::NotificationType;
-use gpui_kit::{App, Entity, Task};
+use gpui_kit::{App, Entity, SharedString, Task};
 use semver::Version;
 use wrensmith_project::features::{self, ByHand, Features, Wanted};
 use wrensmith_project::loader::{LoaderSource, TextChange, WriteProblem};
@@ -18,7 +18,8 @@ use crate::bevy_names::PartName;
 use crate::language::Text;
 use crate::messages::{self, Message, Topic};
 use crate::project::Project;
-use crate::tasks;
+use crate::scenes::report::Change;
+use crate::{tasks, tools};
 
 /// What the file of a game needs for a part.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -47,14 +48,18 @@ pub(super) fn look(part: &PartName, project: &Entity<Project>, cx: &App) -> Task
     };
     let root = project.root().clone();
     let source = LoaderSource::of_this_version();
-    let work = move || match features::propose(&root, &game, &wanted, &source) {
-        Ok(Features::AreThere) => Needs::Nothing,
-        Ok(Features::Change(change)) => Needs::Change(change),
-        Ok(Features::ByHand(lines)) => Needs::ByHand(lines),
-        Ok(Features::OlderLibrary { from, to }) => Needs::NewerLibrary { from, to },
-        Err(error) => {
-            tracing::warn!(%error, "nobody knows which features a game has");
-            unknown(&wanted)
+    let disk = tools::disk(cx);
+    let work = move || {
+        disk.begins();
+        match features::propose(&root, &game, &wanted, &source) {
+            Ok(Features::AreThere) => Needs::Nothing,
+            Ok(Features::Change(change)) => Needs::Change(change),
+            Ok(Features::ByHand(lines)) => Needs::ByHand(lines),
+            Ok(Features::OlderLibrary { from, to }) => Needs::NewerLibrary { from, to },
+            Err(error) => {
+                tracing::warn!(%error, "nobody knows which features a game has");
+                unknown(&wanted)
+            }
         }
     };
     tasks::on_own_thread("the features of a game", work, cx)
@@ -80,25 +85,34 @@ fn unknown(wanted: &[Wanted]) -> Needs {
 pub(super) fn write(
     change: TextChange,
     project: &Entity<Project>,
+    _for: &Change,
     cx: &App,
 ) -> Task<Result<(), WriteProblem>> {
     let root = project.read(cx).root().clone();
-    let work = move || change.write(&root).map_err(|error| error.reason);
+    let disk = tools::disk(cx);
+    let work = move || {
+        disk.begins();
+        change.write(&root).map_err(|error| error.reason)
+    };
     tasks::on_own_thread("a change of Cargo.toml", work, cx)
+}
+
+pub(super) fn why(problem: &WriteProblem) -> SharedString {
+    match problem {
+        WriteProblem::Changed => Text::new("add_component.manifest.changed").into(),
+        _ => Text::new("add_component.manifest.not_written").into(),
+    }
 }
 
 /// Says that the file stayed as it was, and so did the scene.
 pub(super) fn tell(problem: &WriteProblem, cx: &mut App) {
     tracing::warn!(%problem, "a game did not get a feature");
-    let why = match problem {
-        WriteProblem::Changed => Text::new("add_component.manifest.changed"),
-        _ => Text::new("add_component.manifest.not_written"),
-    };
+    let why = why(problem);
     let message = Message {
         topic: Topic::NotChanged,
         kind: NotificationType::Error,
         title: messages::words(Text::new("add_component.manifest.title")),
-        lines: vec![Rc::new(move || why.into())],
+        lines: vec![Rc::new(move || why.clone())],
         offers: Vec::new(),
         on_close: None,
     };

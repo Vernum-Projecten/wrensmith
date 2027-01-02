@@ -92,6 +92,40 @@ fn nothing_goes_when_the_view_does_not_say_what_a_click_chose(cx: &mut TestAppCo
     assert_eq!(now, "island-numb.bsn House Sun Sun2 PointLight");
 }
 
+/// A key waits for the click, and the scene closes meanwhile. Nothing closes before the person knows how it went.
+#[gpui_kit::test]
+fn closing_takes_along_what_waits_for_a_click(cx: &mut TestAppContext) {
+    let (_desk, file, window) = open_with_its_file("island-lazy.bsn", TEXT, cx);
+    click("view", cx);
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    act(window, "panel::CloseTab", cx);
+    save_and_close(cx);
+    assert!(fs::read_to_string(&file).unwrap().contains("#House2"));
+
+    let mut cx = cx.new_app();
+    let (_desk, _, window) = open_with_its_file("island-numb.bsn", TEXT, &mut cx);
+    click("view", &mut cx);
+    press(window, "delete", &mut cx);
+    act(window, "panel::CloseTab", &mut cx);
+    wait_id("unsaved-question", &mut cx);
+    let says_why = |cx: &mut TestAppContext| {
+        look(window, cx, |it| it.find_all(("no-value", 0_usize)).len()) == Some(1)
+    };
+    // The view has as long for the click as the question waits, so either can be first.
+    wait_so("the reason in the question", &mut cx, |cx| {
+        let can_save = look(window, cx, |it| {
+            it.try_find("save-and-close")
+                .is_some_and(|it| it.disabled() != Some(true))
+        });
+        let is_said = says_why(cx);
+        if !is_said && can_save == Some(true) {
+            click("save-and-close", cx);
+        }
+        is_said
+    });
+    wait_words("3D view of island-numb.bsn", &mut cx);
+}
+
 /// The save shows that nothing waits any more.
 #[gpui_kit::test]
 fn a_key_long_after_an_unclear_click_takes_nothing_else(cx: &mut TestAppContext) {

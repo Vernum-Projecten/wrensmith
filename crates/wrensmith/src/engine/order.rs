@@ -10,11 +10,12 @@ use std::collections::{BTreeSet, VecDeque};
 use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
-use gpui_kit::{App, AsyncApp, Context, Entity, FutureExt, WeakEntity, Window};
+use gpui_kit::{App, AsyncApp, Context, Entity, FutureExt, SharedString, WeakEntity, Window};
 use wrensmith_link::message::{PathInProject, ReadSelection, ThingNumber};
 
 use super::Engine;
 use crate::language::Text;
+use crate::scenes::open::OpenScenes;
 use crate::scenes::reasons::{self, CLICK_UNCLEAR, TOO_SLOW};
 
 /// How long the engine has for a click. After that nobody knows what it chose.
@@ -63,6 +64,14 @@ pub(crate) enum Needs {
     TheText,
     /// It also needs to know what is chosen in this scene.
     Choice(PathInProject),
+    /// The same for what changes nothing in the scene, such as a copy, so nothing is lost without it.
+    Look(PathInProject),
+}
+
+impl Needs {
+    const fn changes_the_scene(&self) -> bool {
+        !matches!(self, Self::Nothing | Self::Look(_))
+    }
 }
 
 impl Engine {
@@ -150,12 +159,11 @@ impl Engine {
             Needs::Nothing => true,
             _ if self.row.is_refused => false,
             Needs::TheOneBefore | Needs::TheText => true,
-            Needs::Choice(_) => {
+            Needs::Choice(_) | Needs::Look(_) => {
                 if self.row.is_unclear_for(&needs) {
                     self.row.is_refused = true;
-                    return Some(Box::new(|cx| {
-                        reasons::say_not_changed(CLICK_UNCLEAR.into(), cx);
-                    }));
+                    let scenes = needs.changes_the_scene().then(|| self.scenes().clone());
+                    return Some(Box::new(move |cx| say(scenes.as_ref(), CLICK_UNCLEAR, cx)));
                 }
                 true
             }
@@ -170,7 +178,10 @@ impl Engine {
         let is_for_it = |it: &Waiting| matches!(it, Waiting::Command { needs, .. } if !matches!(needs, Needs::Nothing));
         if self.row.waits.iter().any(is_for_it) && !self.row.is_refused {
             self.row.is_refused = true;
-            cx.defer(|cx| reasons::say_not_changed(TOO_SLOW.into(), cx));
+            let changes = |it: &Waiting| matches!(it, Waiting::Command { needs, .. } if needs.changes_the_scene());
+            let is_lost = self.row.waits.iter().any(changes);
+            let scenes = is_lost.then(|| self.scenes().clone());
+            cx.defer(move |cx| say(scenes.as_ref(), TOO_SLOW, cx));
         }
     }
 }
@@ -183,7 +194,7 @@ impl Row {
     }
 
     fn is_unclear_for(&self, needs: &Needs) -> bool {
-        matches!(needs, Needs::Choice(scene) if self.unclear.contains(scene))
+        matches!(needs, Needs::Choice(scene) | Needs::Look(scene) if self.unclear.contains(scene))
     }
 
     fn hears(&mut self, click: u64, chosen: Answer) {
@@ -229,7 +240,27 @@ async fn go_on(engine: &WeakEntity<Engine>, cx: &mut AsyncApp) {
 /// Says why a command did nothing, and takes along what stands behind it.
 pub(crate) fn refuse(engine: &Entity<Engine>, why: Text, cx: &mut App) {
     engine.update(cx, |engine, _| engine.row.is_refused = engine.row.is_going);
-    reasons::say_not_changed(why.into(), cx);
+    let scenes = engine.read(cx).scenes().clone();
+    say(Some(&scenes), why, cx);
+}
+
+fn refuse_unclear(engine: &Entity<Engine>, needs: &Needs, cx: &mut App) {
+    if needs.changes_the_scene() {
+        refuse(engine, CLICK_UNCLEAR, cx);
+    } else {
+        say(None, CLICK_UNCLEAR, cx);
+    }
+}
+
+/// Says it in the corner. With the scenes it is a change that is lost, and the question says it too when something closes.
+fn say(scenes: Option<&Entity<OpenScenes>>, why: Text, cx: &mut App) {
+    let why = SharedString::from(why);
+    if let Some(scenes) = scenes {
+        scenes.update(cx, |scenes, _| {
+            scenes.did_not_take(reasons::in_the_question(&why));
+        });
+    }
+    reasons::say_not_changed(why, cx);
 }
 
 /// Does something behind the clicks that have no answer yet, which is mostly at once.
@@ -244,7 +275,7 @@ pub(crate) fn in_order(
     if begins && !now.row.holds(&needs) {
         let is_unclear = now.row.is_unclear_for(&needs);
         return if is_unclear {
-            refuse(engine, CLICK_UNCLEAR, cx);
+            refuse_unclear(engine, &needs, cx);
         } else {
             does(cx);
         };
@@ -271,7 +302,7 @@ pub(crate) fn in_order_with(
     if !now.is_waiting() && !now.row.holds(&needs) {
         let is_unclear = now.row.is_unclear_for(&needs);
         return if is_unclear {
-            refuse(engine, CLICK_UNCLEAR, cx);
+            refuse_unclear(engine, &needs, cx);
         } else {
             does(window, cx);
         };

@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use async_channel::Receiver;
+use async_channel::{Receiver, Sender};
 use gpui_kit::{
     App, Context, EventEmitter, FutureExt as _, Global, SharedString, Task, WeakEntity,
 };
@@ -123,12 +123,22 @@ pub(crate) struct OpenScenes {
     told: BTreeSet<PathInProject>,
     looks: Option<Task<()>>,
     typed: typed::Typed,
-    /// A sentence for each text from a field that the scene did not take.
+    /// A sentence for each change that the scene did not take.
     not_taken: Vec<SharedString>,
+    /// The changes that wait for a file, which the desk knows nothing of.
+    coming: Vec<Coming>,
     /// The scene that the desk has in front.
     front: Option<PathInProject>,
     /// The scene that is asked for as soon as the project is open.
     wanted: Option<PathInProject>,
+}
+
+/// A change that waits for its file.
+pub(crate) struct Coming {
+    pub(crate) scene: PathInProject,
+    pub(crate) sentence: SharedString,
+    /// Closes when the desk has it, or when it did not work.
+    pub(crate) ends: Receiver<()>,
 }
 
 /// The project while a person decides about unsaved work. No agent changes a scene or saves one until this is gone.
@@ -233,24 +243,33 @@ async fn until_written(all: Vec<Writes>, folder: &Path) {
 }
 
 /// What the desks of all windows write while the app ends.
-pub(crate) struct LastWrites(Vec<Writes>);
+pub(crate) struct LastWrites {
+    writes: Vec<Writes>,
+    /// The changes that still waited for a file. No scene gets them any more.
+    came_too_late: Vec<LostWork>,
+}
 
 /// Closes every desk, because the app ends.
 pub(crate) fn write_the_rest(cx: &mut App) -> LastWrites {
     let scenes = cx.default_global::<Desks>().scenes.clone();
+    let mut came_too_late = Vec::new();
     for scenes in scenes {
         if let Some(scenes) = scenes.upgrade() {
             drop(send_typed(&scenes, None, cx));
+            came_too_late.extend(scenes.read(cx).lost_on_the_way());
         }
         // Fails when that window is gone, and its desk closes already.
         drop(scenes.update(cx, |scenes, cx| scenes.write_and_close(cx)));
     }
-    LastWrites(Desks::writes(cx))
+    LastWrites {
+        writes: Desks::writes(cx),
+        came_too_late,
+    }
 }
 
 impl LastWrites {
     pub(crate) async fn done(&self) {
-        for writes in &self.0 {
+        for writes in &self.writes {
             writes.done().await;
         }
     }
@@ -258,7 +277,8 @@ impl LastWrites {
     /// Returns the files of the scenes whose work is not written down until now, each one once.
     pub(crate) fn lost(&self) -> Vec<LostWork> {
         let mut files = BTreeMap::new();
-        for lost in self.0.iter().flat_map(Writes::lost) {
+        let written = self.writes.iter().flat_map(Writes::lost);
+        for lost in written.chain(self.came_too_late.iter().cloned()) {
             *files.entry(lost.file).or_default() |= lost.is_sure;
         }
         let files = files.into_iter();
@@ -506,7 +526,7 @@ impl OpenScenes {
                         // From now on the desk says what is not saved.
                         this.kept.retain(|kept| kept.scene != path);
                         this.told.insert(path.clone());
-                        this.scenes.insert(path.clone(), Opened::IsOpen(state));
+                        this.stands(&path, state);
                         this.front = Some(path.clone());
                         cx.emit(Heard::InFront(path));
                         cx.notify();
@@ -566,6 +586,15 @@ impl OpenScenes {
         }
     }
 
+    /// Takes from an answer how a scene stands. The news of a later edit can be here already, and then that counts.
+    fn stands(&mut self, scene: &PathInProject, state: SceneState) {
+        let now = self.scenes.get(scene);
+        let is_old = matches!(now, Some(Opened::IsOpen(now)) if now.revision > state.revision);
+        if !is_old {
+            self.scenes.insert(scene.clone(), Opened::IsOpen(state));
+        }
+    }
+
     /// Gives the scene in front to an engine, or to none.
     pub(crate) fn draw_with(&self, engine: Option<Arc<Link>>) {
         let project = self.held.as_ref().and_then(|held| held.project.as_ref());
@@ -604,8 +633,8 @@ impl OpenScenes {
                 .map_err(NotSaved::Said)?;
             // The news can come later than this answer. It fails when the window closed in the meantime.
             drop(this.update(cx, |this, cx| {
-                if let Some(opened) = this.scenes.get_mut(&scene) {
-                    *opened = Opened::IsOpen(state);
+                if this.scenes.contains_key(&scene) {
+                    this.stands(&scene, state);
                     cx.notify();
                 }
             }));
@@ -750,9 +779,40 @@ impl OpenScenes {
         project.map_or(0, Project::refused_edits)
     }
 
-    /// Notes which text of a field the scene did not take, for the question before something closes.
+    /// Notes a change that comes to the desk only after its file. It is there or refused when the sender is dropped. The
+    /// sentence names it in the question before something closes.
+    pub(crate) fn comes_later(
+        &mut self,
+        scene: PathInProject,
+        sentence: SharedString,
+    ) -> Sender<()> {
+        let (until, ends) = async_channel::bounded(1);
+        self.coming.retain(|it| !it.ends.is_closed());
+        self.coming.push(Coming {
+            scene,
+            sentence,
+            ends,
+        });
+        until
+    }
+
+    /// Returns what waits for its file now.
+    pub(crate) fn coming(&self) -> impl Iterator<Item = &Coming> {
+        self.coming.iter().filter(|it| !it.ends.is_closed())
+    }
+
+    /// Forgets what waits for its file in these scenes, because the person gave it up.
+    pub(crate) fn give_up_what_comes(&mut self, is_given_up: impl Fn(&PathInProject) -> bool) {
+        self.coming.retain(|it| !is_given_up(&it.scene));
+    }
+
+    /// Notes which change the scene did not take, for the question before something closes.
     pub(crate) fn did_not_take(&mut self, sentence: SharedString) {
         self.not_taken.push(sentence);
+    }
+
+    pub(crate) const fn has_not_taken(&self) -> bool {
+        !self.not_taken.is_empty()
     }
 
     pub(crate) fn take_not_taken(&mut self) -> Vec<SharedString> {
@@ -847,6 +907,18 @@ impl OpenScenes {
             self.look_for_kept(folder, cx);
         }
         cx.notify();
+    }
+
+    /// Returns the files of the scenes with a change that waits for a file, for the next start.
+    fn lost_on_the_way(&self) -> Vec<LostWork> {
+        let folder = self.held.as_ref().map(|held| held.folder.path());
+        let lost = self.coming().filter_map(|it| {
+            Some(LostWork {
+                file: folder?.join(it.scene.as_str()).display().to_string(),
+                is_sure: true,
+            })
+        });
+        lost.collect()
     }
 
     fn write_and_close(&mut self, cx: &mut App) {

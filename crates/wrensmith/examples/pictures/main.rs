@@ -102,6 +102,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("gone") => return scenes::gone(&folder),
         #[cfg(target_os = "macos")]
         Some("disks") => return scenes::disks(&folder),
+        Some("coming") => return scenes::coming(&folder),
         Some("tree") => return scenes::tree(&folder),
         Some("add-component") => return inspector::add_component(&folder),
         Some("inspector") => return inspector::draw_all(&folder),

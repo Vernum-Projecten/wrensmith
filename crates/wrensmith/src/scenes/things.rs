@@ -202,7 +202,7 @@ impl Selected {
             }
             let mut selected = selected.clone();
             let needs = needs(selected.scene.clone());
-            let is_for_things = matches!(needs, Needs::Choice(_));
+            let is_for_things = matches!(needs, Needs::Choice(_) | Needs::Look(_));
             in_order_with(
                 &selected.engine.clone(),
                 needs,
@@ -382,7 +382,7 @@ pub(crate) fn handle_clipboard<E: InteractiveElement + FluentBuilder>(
             }
         },
     );
-    let copy = selected.hears(Needs::Choice, |it, _, cx| it.copy(false, cx));
+    let copy = selected.hears(Needs::Look, |it, _, cx| it.copy(false, cx));
     let cut = selected.hears(Needs::Choice, |it, window, cx| {
         if !it.is_hidden(window, cx) {
             it.copy(true, cx);
@@ -459,8 +459,8 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         it.change(None, SceneEdit::Remove { things }, cx);
     });
     let delete_too = delete.clone();
-    let hide = on(|it, _, cx| it.turn(Apart::Hidden, cx));
-    let lock = on(|it, _, cx| it.turn(Apart::Locked, cx));
+    let hide = selected.hears(Needs::Look, |it, _, cx| it.turn(Apart::Hidden, cx));
+    let lock = selected.hears(Needs::Look, |it, _, cx| it.turn(Apart::Locked, cx));
     let rename = on(|it, window, cx| {
         if it.engine.read(cx).scene_in_view() == Some(&it.scene) {
             ask_the_tree(Wants::ToRename, it.engine, window, cx);

@@ -29,7 +29,8 @@ use wrensmith_project::used::UsedFile;
 
 use self::manifest::Needs;
 use super::commands::has_scene;
-use super::reasons::tell_not_changed;
+use super::reasons::{not_changed, tell_not_changed};
+use super::report::{Change, Changes};
 use crate::bevy_names::{self, PartName};
 use crate::language::Text;
 use crate::menus::{self, MenuName, Menus, Place};
@@ -317,9 +318,21 @@ fn remember(kind: &'static str, cx: &App) {
     tasks::on_own_thread("the used components", write, cx).detach();
 }
 
+/// From now on nothing closes the scene without the part.
+fn begins(target: &Target, cx: &mut App) -> Change {
+    Change::begin(&target.project, &target.scene, Changes::Component, cx)
+}
+
 /// Goes on with a part that a person chose: asks what has to be asked, or adds it.
-fn choose(kind: &'static str, part: &'static PartName, target: Target, window: &Window, cx: &App) {
+fn choose(
+    kind: &'static str,
+    part: &'static PartName,
+    target: Target,
+    window: &Window,
+    cx: &mut App,
+) {
     let needs_camera = part.is_for_camera() && target.has_no_camera();
+    let change = begins(&target, cx);
     let needs = manifest::look(part, &target.project, cx);
     window
         .spawn(cx, async move |cx| {
@@ -335,7 +348,7 @@ fn choose(kind: &'static str, part: &'static PartName, target: Target, window: &
                 || part.computer().is_some();
             if !asks {
                 let things = target.getting(kind, part);
-                add(adding, &target, things, cx).await;
+                add(adding, &target, things, change, cx).await;
                 return;
             }
             let cameras = if needs_camera {
@@ -343,6 +356,8 @@ fn choose(kind: &'static str, part: &'static PartName, target: Target, window: &
             } else {
                 None
             };
+            // Nothing changes before the answer.
+            drop(change);
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| question::ask(adding, target, cameras, window, cx)));
         })
@@ -374,11 +389,21 @@ async fn cameras(kind: &str, target: &Target, cx: &AsyncApp) -> Cameras {
 }
 
 /// Gives the game what it needs for a part, and then the part to things, as one step of undo.
-async fn add(adding: Adding, target: &Target, things: Vec<ThingNumber>, cx: &mut AsyncApp) {
-    if let Needs::Change(change) = adding.needs {
-        let written = cx.update(|cx| manifest::write(change, &target.project, cx));
+async fn add(
+    adding: Adding,
+    target: &Target,
+    things: Vec<ThingNumber>,
+    change: Change,
+    cx: &mut AsyncApp,
+) {
+    let project = &target.project;
+    if let Needs::Change(needed) = adding.needs {
+        let written = cx.update(|cx| manifest::write(needed, project, &change, cx));
         if let Err(problem) = written.await {
-            cx.update(|cx| manifest::tell(&problem, cx));
+            cx.update(|cx| {
+                change.end(Err(manifest::why(&problem)), cx);
+                manifest::tell(&problem, cx);
+            });
             return;
         }
     }
@@ -401,6 +426,8 @@ async fn add(adding: Adding, target: &Target, things: Vec<ThingNumber>, cx: &mut
         Some(asked) => asked.answer().await,
         None => Err(DeskError::Closed),
     };
+    let went = answer.as_ref().map(|_| ()).map_err(not_changed);
+    cx.update(|cx| change.end(went, cx));
     match answer {
         Ok(edited) if edited.step.is_some() => cx.update(|cx| remember(adding.kind, cx)),
         Ok(_) => {}

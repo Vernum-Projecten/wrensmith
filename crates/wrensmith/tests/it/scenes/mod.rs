@@ -33,7 +33,7 @@ use gpui_kit::{
 };
 use sysinfo::{Pid, ProcessesToUpdate, System};
 
-use crate::desk::{Desk, write};
+use crate::desk::{Desk, wait_until, write};
 use crate::person::*;
 
 /// A scene whose last line is not finished.
@@ -154,14 +154,44 @@ fn two_engines_with_the_same_number_are_told_apart() {
 
 /// Opens a scene of the list with the mouse.
 pub(crate) fn choose(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
-    wait_words(name, cx);
-    let row = look(window, cx, |window| {
-        let rows = window.find_all_by_role(Role::ListItem);
-        let found = rows.iter().find(|row| row.label() == Some(name));
-        found.map(|row| row.bounds().center())
-    });
-    let row = row.flatten().unwrap_or_else(|| panic!("{name}"));
+    let row = |cx: &mut TestAppContext| {
+        let row = look(window, cx, |window| {
+            let rows = window.find_all_by_role(Role::ListItem);
+            let found = rows.iter().find(|row| row.label() == Some(name));
+            found.map(|row| row.bounds().center())
+        });
+        row.flatten()
+    };
+    // Another window can have such a row already.
+    wait_so(name, cx, |cx| row(cx).is_some());
+    let row = row(cx).unwrap();
     click_at(window, row, cx);
+}
+
+/// Waits for a disk. The clock of a test runs ahead of a busy one, and then the app stops waiting, so it stands still here.
+pub(crate) fn wait_for_the_disk(
+    what: &str,
+    cx: &mut TestAppContext,
+    is_so: impl Fn(&mut TestAppContext) -> bool,
+) {
+    let cell = std::cell::RefCell::new(&mut *cx);
+    let came = wait_until(
+        SOON,
+        || cell.borrow_mut().run_until_parked(),
+        || is_so(&mut cell.borrow_mut()),
+    );
+    assert!(came, "{what} never came: {:?}", all_words(cx));
+}
+
+/// Saves and closes with one press, however long the disk takes.
+pub(crate) fn save_and_close(cx: &mut TestAppContext) {
+    click("save-and-close", cx);
+    wait_for_the_disk("the end of the question", cx, |cx| {
+        let mut windows = cx.windows().into_iter();
+        !windows.any(|window| {
+            look(window, cx, |it| it.try_find("unsaved-question").is_some()) == Some(true)
+        })
+    });
 }
 
 /// Whether a picture of this scene is in the window, with nothing over it.
