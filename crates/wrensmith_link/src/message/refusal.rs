@@ -113,6 +113,15 @@ pub enum Refusal {
     /// [`ShowScene`](super::ShowScene).
     #[error("the engine has another version of the scene")]
     OtherVersion,
+    /// There is no small picture of this file.
+    #[error("there is no small picture of this file")]
+    NoPicture {
+        /// Why, in English.
+        problem: Text,
+        /// The same for an app that speaks another language.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<Reason>,
+    },
     /// A reason that this version does not know.
     #[serde(skip)]
     #[error("the engine refused for a reason that this version does not know")]

@@ -24,6 +24,7 @@ use crate::questions::QuestionPlugin;
 use crate::scene::{FILE_THREADS, Files, ScenePlugin};
 use crate::select::SelectPlugin;
 use crate::show::ShowPlugin;
+use crate::small::SmallPlugin;
 use crate::tools::ToolsPlugin;
 use crate::view::ViewPlugin;
 
@@ -118,7 +119,7 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
         ViewPlugin,
         (GazePlugin, SelectPlugin, ShowPlugin, ToolsPlugin),
         ScenePlugin,
-        QuestionPlugin,
+        (QuestionPlugin, SmallPlugin),
         PacePlugin,
         PicturePlugin(Mutex::new(Some(pictures))),
     ));

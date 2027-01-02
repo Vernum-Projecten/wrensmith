@@ -57,7 +57,8 @@ files, so any of them can be replaced.
 
 The window the user sees is a GPUI app with components from GPUI Kit
 ([ADR 0010](adr/0010-gpui-shell.md)). It draws all panels, holds the terminal
-and starts the engine.
+and starts the engine. For small pictures of the files of a project it starts a second one for a while
+([ADR 0059](adr/0059-small-pictures-from-a-second-engine.md)).
 
 ### Code editor
 

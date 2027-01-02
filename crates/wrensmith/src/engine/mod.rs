@@ -16,6 +16,7 @@
 //! - `process`: the program, from its start to its end
 //! - `running`: how the app joins it, listens to it and lets it go
 //! - `showing`: the scene on its way into the view
+//! - `small`: small pictures of files, from an engine of their own
 //! - `tries`: how often it starts again
 //! - `screen`: its pictures
 //! - `trusted`: the folder that it may open
@@ -33,6 +34,7 @@ mod process;
 mod running;
 mod screen;
 mod showing;
+mod small;
 mod tries;
 mod trusted;
 mod values;
@@ -62,6 +64,7 @@ use folder::Misses;
 use problems::Problems;
 use running::Stage;
 use showing::NotTaken;
+use small::Painter;
 use tries::Tries;
 use trusted::Trusted;
 use viewing::Viewing;
@@ -72,6 +75,7 @@ pub(crate) use order::{Needs, in_order, in_order_with, refuse, when_all_went};
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
+pub use small::small_picture;
 pub(crate) use viewing::{Aim, Eye, Looks, Sight, Tools, steps_of};
 
 /// The engine of one project, as its window sees it.
@@ -137,6 +141,7 @@ pub(crate) struct Engine {
     of_scenes: Problems,
     tries: Tries,
     screen: Entity<Screen>,
+    painter: Painter,
     /// Starts the engine and listens to it. Another one takes its place.
     work: Option<Task<()>>,
     /// Looks at the folder before the scene of the tab in front opens.
@@ -214,6 +219,7 @@ impl Engine {
             of_scenes: Problems::default(),
             tries: Tries::default(),
             screen: cx.new(|_| Screen::default()),
+            painter: Painter::default(),
             work: None,
             looking: None,
             pictures: None,
@@ -272,6 +278,7 @@ impl Engine {
     /// Ends the engine, because the person does not trust the project any more. Returns the unsaved work of its scenes.
     pub(crate) fn forbid(&mut self, cx: &mut Context<Self>) -> Option<LeftWork> {
         self.game = None;
+        self.painter = Painter::default();
         self.misses = Misses::default();
         self.stop(cx);
         self.looking = None;

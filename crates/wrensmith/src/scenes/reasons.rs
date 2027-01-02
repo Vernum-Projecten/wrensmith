@@ -234,6 +234,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::SceneInItself => Text::new("reason.scene_in_itself"),
         ReasonCode::NameIsTaken => Text::new("reason.name_is_taken"),
         ReasonCode::NameIsNeeded => Text::new("reason.name_is_needed"),
+        ReasonCode::NothingToSee => Text::new("reason.nothing_to_see"),
         _ => return None,
     })
 }
@@ -251,6 +252,13 @@ mod tests {
         let needs = |shape: &str| words(Some(&reason.clone().with(shape)), &Text::shortened(""));
         assert!(needs("cube").contains("the six sides of a cube"));
         assert!(!needs("flat").contains("six sides"));
+    }
+
+    #[test]
+    fn a_model_that_shows_nothing_says_so_in_the_language_of_the_app() {
+        let reason = Reason::new(ReasonCode::NothingToSee);
+        let said = words(Some(&reason), &Text::shortened("the words of the engine"));
+        assert_eq!(said, "This model shows nothing.");
     }
 
     #[test]

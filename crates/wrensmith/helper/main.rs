@@ -25,8 +25,9 @@ use std::{env, process, thread};
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat, Reply};
 use wrensmith_link::message::{
-    Asked, CameraStand, Done, Event, FolderFound, Input, InputNumber, Key, Loaded, OpenProject,
-    PathInProject, PixelSize, Position, Reason, ReasonCode, Refusal, Text, ViewState,
+    Asked, CameraStand, Done, DrawSmallPicture, Event, FolderFound, Input, InputNumber, Key,
+    Loaded, OpenProject, PathInProject, PixelSize, Position, Reason, ReasonCode, Refusal,
+    SmallPicture, Text, ViewState,
 };
 
 use hand::Hand;
@@ -104,6 +105,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
                 reply.give(Loaded::new(false));
             }
+            FromApp::Asked(Asked::DrawSmallPicture(question, reply)) => {
+                draw_small(&program, question, reply)?;
+            }
             FromApp::Asked(Asked::ForgetScene(_, reply)) => reply.give(Done::new()),
             FromApp::Asked(Asked::ReadView(_, reply)) => reply.give(view(shown.as_ref(), &program)),
             FromApp::Asked(Asked::End(_, reply)) => {
@@ -134,6 +138,36 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => {}
         }
     }
+    Ok(())
+}
+
+/// Draws a red square. A file with `ends` in its name ends this process, one with `nothing` shows nothing, and one with
+/// `never` gets no answer. The list `small` has each file that the app asked for.
+fn draw_small(
+    program: &Path,
+    question: DrawSmallPicture,
+    reply: Reply<DrawSmallPicture>,
+) -> Result<(), Box<dyn Error>> {
+    let file = question.file.as_str();
+    add_line(program, "small", file)?;
+    if file.contains("ends") {
+        crash();
+    }
+    if file.contains("nothing") {
+        reply.refuse(Refusal::NoPicture {
+            problem: Text::shortened("This model shows nothing."),
+            reason: Some(Reason::new(ReasonCode::NothingToSee)),
+        });
+        return Ok(());
+    }
+    let mut png = io::Cursor::new(Vec::new());
+    let red = image::Rgba([200, 10, 20, 255]);
+    image::RgbaImage::from_pixel(question.side, question.side, red)
+        .write_to(&mut png, image::ImageFormat::Png)?;
+    let mut picture = SmallPicture::default();
+    picture.png = png.into_inner().into();
+    picture.files = vec![question.file];
+    reply.give(picture);
     Ok(())
 }
 

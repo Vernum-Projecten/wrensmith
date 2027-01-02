@@ -69,5 +69,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0056](0056-parts-in-place-of-bevy.md) | Parts of our own for the ones that Bevy cannot read | Accepted |
 | [0057](0057-places-at-the-left.md) | Each kind of work has its own place, in a bar at the left | Accepted |
 | [0058](0058-no-old-versions-before-stable.md) | Before 1.0.0 nothing reads what an older version wrote | Accepted |
+| [0059](0059-small-pictures-from-a-second-engine.md) | Small pictures of files come from a second engine | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

@@ -95,6 +95,8 @@ struct Now {
     /// The files that are done, until the watch sees all that they take.
     done: Vec<Done>,
     watch: Option<Sender<Signal>>,
+    /// The names of the files that were asked for, while somebody wants to know them.
+    asked_for: Option<BTreeSet<String>>,
 }
 
 struct File {
@@ -186,6 +188,16 @@ impl Loading {
         }
     }
 
+    /// Notes the name of each file that is asked for from now on.
+    pub(crate) fn listen(&self) {
+        self.now().asked_for = Some(BTreeSet::new());
+    }
+
+    /// Returns these names, and notes no more of them.
+    pub(crate) fn heard(&self) -> BTreeSet<String> {
+        self.now().asked_for.take().unwrap_or_default()
+    }
+
     /// Forgets the models of a project that is closed.
     pub(super) fn forget_models(&self) {
         self.now().named.clear();
@@ -216,6 +228,9 @@ impl Loading {
     /// Notes a file that is read from now on. It is done when the return value is dropped.
     pub(crate) fn begins(&self, name: String) -> Underway {
         let mut now = self.now();
+        if let Some(asked_for) = &mut now.asked_for {
+            asked_for.insert(name.clone());
+        }
         now.last_file = now.last_file.saturating_add(1);
         let (number, scene, turn) = (now.last_file, now.shown.clone(), now.turn);
         let file = File {

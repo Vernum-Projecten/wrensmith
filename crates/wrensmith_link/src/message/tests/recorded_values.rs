@@ -4,16 +4,20 @@
 //! The messages about types and their values, for `recorded.rs`.
 
 use super::super::{
-    ChoiceInfo, DescribeTypes, DescribedTypes, FieldInfo, LeftOutPart, PartFrom, PartNow,
-    ReadValues, ThingNumber, ThingValues, TypeInfo, ValueKind, ValueLimits, ValueNow, WhyLeftOut,
-    WhyLocked,
+    ChoiceInfo, DescribeTypes, DescribedTypes, DrawSmallPicture, FieldInfo, LeftOutPart, PartFrom,
+    PartNow, ReadValues, Reason, ReasonCode, Refusal, SmallPicture, ThingNumber, ThingValues,
+    TypeInfo, ValueKind, ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
 };
-use super::recorded::{Sample, path, question, sample};
+use super::recorded::{Sample, path, question, sample, text};
 use crate::wire::Kind;
 
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 
 pub(super) fn samples() -> Vec<Sample> {
+    let no_picture = Refusal::NoPicture {
+        problem: text("The model shows nothing."),
+        reason: Some(Reason::new(ReasonCode::NothingToSee)),
+    };
     vec![
         question(DescribeTypes {
             types: vec![TRANSFORM.into()],
@@ -25,7 +29,23 @@ pub(super) fn samples() -> Vec<Sample> {
         }),
         sample("described_types", Kind::Answer, &types()),
         sample("thing_values", Kind::Answer, &values()),
+        question(DrawSmallPicture {
+            file: path("assets/models/hut.glb"),
+            side: 112,
+        }),
+        sample("small_picture", Kind::Answer, &small_picture()),
+        sample("no_picture", Kind::Refusal, &no_picture),
     ]
+}
+
+fn small_picture() -> SmallPicture {
+    SmallPicture {
+        png: vec![137, 80, 78, 71].into(),
+        files: vec![
+            path("assets/models/hut.glb"),
+            path("assets/models/wood.png"),
+        ],
+    }
 }
 
 fn field(name: Option<&str>, of: &str) -> FieldInfo {

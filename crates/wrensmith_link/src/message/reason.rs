@@ -265,6 +265,8 @@ pub enum ReasonCode {
     MayNotWrite,
     /// A file was not written for another reason. Its value is what the system said.
     NotWritten,
+    /// The model or the picture shows nothing.
+    NothingToSee,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,

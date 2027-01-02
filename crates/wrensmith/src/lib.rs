@@ -42,6 +42,7 @@ mod workspace;
 pub use about::About;
 pub use app::{Icons, StartError, add_items, open_in, open_with, run, start};
 pub use editor_settings::EditorSettings;
+pub use engine::small_picture;
 pub use language::{Text, UnknownLanguage, set_language};
 pub use moments::Writing;
 pub use tools::{Disk, Outside, Trash};

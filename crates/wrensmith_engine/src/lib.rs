@@ -15,6 +15,7 @@
 //! - `view` is the picture and the camera in it.
 //! - `gaze` moves that camera, and `show` says how the view shows a scene.
 //! - `select` knows what is selected, and `tools` what the mouse does.
+//! - `small` makes small pictures of files, in an engine that the app starts for it.
 //! - `picture` copies what the graphics card drew and hands it to the app.
 //! - `input` turns the mouse and the keys into the events of Bevy.
 //!
@@ -53,6 +54,7 @@ mod questions;
 mod scene;
 mod select;
 mod show;
+mod small;
 mod start;
 mod tools;
 mod values;

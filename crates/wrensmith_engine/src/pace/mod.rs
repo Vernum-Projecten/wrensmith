@@ -29,6 +29,7 @@ use crate::picture::Outlook;
 use crate::questions::Questions;
 use crate::scene::{Files, Problems};
 use crate::select::{self, Selected};
+use crate::small::SmallPictures;
 use crate::start::CardWatch;
 use crate::{input, picture, questions, scene, show, view};
 pub(crate) use breakage::Breakage;
@@ -114,7 +115,9 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         if is_late != told_late && link.tell(Event::Preparing { goes_on: is_late }).is_ok() {
             told_late = is_late;
         }
-        let busy = moves || app.world().resource::<Questions>().is_busy();
+        let world = app.world();
+        let draws_small = world.resource::<SmallPictures>().is_busy();
+        let busy = moves || draws_small || world.resource::<Questions>().is_busy();
         if let Some(still) = &mut still
             && still.note(app.world(), busy, heard, outlook)
         {
