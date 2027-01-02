@@ -39,6 +39,7 @@ slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
    fixed before new work.
 6. **Compiled libraries are saved** by `main` and reused by pull requests, also when a step fails. Before that,
    `scripts/checks/keep-used.sh` asks Cargo which builds the job used, and takes the others away.
+   A set is saved only when the job needed a library that the set it found did not have. Without an answer it is saved.
 7. **Packages of Ubuntu come from a mirror of our own**, so a job needs their servers only when it wants something new. The night makes
    one mirror for all jobs, always from Ubuntu, with the signed lists as they came. apt checks the signature and each hash every time, and each job says how
    old the lists are. When a job has to ask Ubuntu, it leaves a server that is too slow after two minutes, and stops after six. A release
@@ -47,7 +48,7 @@ slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
 8. **Nothing is tested twice after a merge.** `main` leaves out the jobs with Rust when the pull request was checked with the same files, and
    says in which run. `scripts/checks/same.sh` asks GitHub: the last commit of the pull request has the same tree, it had all of `main` in it, and
    its checks passed. When that pull request left something out, the checks of the commit before have to have passed too. Any other answer, or none, runs
-   everything. When the saved libraries can have a new name, one job builds and saves them without tests. The night runs all checks on `main` once, so what
+   everything. When the saved libraries can have a new name, one job builds them without tests, and saves them when one is new. The night runs all checks on `main` once, so what
    passes only sometimes, or fails with a new computer of GitHub, is found within a day.
 
 Three systems and strict lints stay. Speed never comes from checking less of what the change
@@ -94,3 +95,19 @@ touches.
   [wants to give `D:` that kind of disk](https://github.com/actions/runner-images/issues/15315). It is a disk of the computer, and is gone after the job.
 - `rust-cache` 2.9.3 keeps every build of a library that is still in use, and one set went from 5.5 to 7.1 GB in a day, by new
   libraries and by old builds together. So we take the old ones away ourselves. The number in `CACHE` in `ci.yml` starts all sets again, at the price of one slow run on `main`.
+- On 2 January 2027 the tests on macOS were cut off at 20 minutes twice, because their saved libraries were gone and 673 crates were built.
+  #480 had added a line for a library that the app used already. That gave every set a new name, and `main` saved 5.2 GB of new sets for Linux and Windows
+  between 01:26 and 01:33. The Macs still waited for their turn. The set of `test` on macOS was last used at 01:22 and that of `bevy-parts` at 01:24, and
+  both were gone at 01:37. The sets that we saw used later were still there. So GitHub removed the sets that were used longest ago, as its page says.
+- One set for all jobs was 9.4 GB that day, so a second one never fits. `bevy-parts` takes the set of `bevy` now, because both build `tools/bevy-values`
+  with the same lock file. That leaves 8.4 GB. More room costs $0.07 for each GB in a month, says
+  [GitHub's page](https://docs.github.com/en/billing/concepts/product-billing/github-actions) (read on 2 January 2027).
+- `rust-cache` 2.9.3 has no input for a name made of the libraries alone. Its name holds every `Cargo.toml` of ours. With `add-rust-environment-hash-key: false`
+  it leaves out the version of Rust too, and no longer looks for an older set, so each new library would mean a build from nothing.
+  A name without the features of the libraries has a fault of its own: Cargo builds a library with other features again, and `rust-cache` does not save it, because a set
+  with that name is there. Every run would build it again.
+- From 1 January to that run, 20 commits on `main` changed a `Cargo.toml` or the lock file of the app, and 14 of them changed no version of a library there. At least four of the 14
+  changed features or how a library is built. So `keep-used.sh` compares what Cargo used with what the set had, and a new name alone saves nothing. The older set is found
+  by the start of its name, and being used keeps it. The answer does not come from the files of a commit, because then nobody saves what an earlier run lost when somebody
+  stopped it, or what GitHub removed. At night the Macs began 40 minutes after Linux (1 January 2027), so a night that saves every new name would push their sets out too.
+- A new library still makes new sets for the jobs that use it, and these can push out a set of macOS that waits. Then that job builds from nothing once.
