@@ -1,32 +1,47 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::actions::{Cancel, Confirm, SelectDown, SelectUp};
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
+use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, ThemeStyled, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme, Icon, IndexPath, Sizable, StyledExt, ThemeStyled, h_flex, v_flex,
+};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, div, rems,
+    AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Task, WeakEntity, Window, anchored, deferred, div, rems,
 };
 use wrensmith_link::message::{PathInProject, SceneFile};
 use wrensmith_project::{Foreign, scenes};
 
 use super::look::{self, Found, Missing, Patience};
-use super::{SCENE, name};
+use super::manage::name::Problem;
+use super::open::FilesChanged;
+use super::things::{Delete, DeleteFromMenu, Duplicate, Rename, RenameFromMenu};
+use super::{SCENE, manage, name};
 use crate::language::Text;
 use crate::panels::documents::{self, Open};
-use crate::pieces::{at_start, button, mark, muted, spoken, text};
+use crate::pieces::{WithTip, at_start, button, button_with_icon, mark, muted, spoken, text};
 use crate::project::Project;
 use crate::tasks::{EVERY, Look};
 use crate::theme::TextSizes;
+use crate::{menus, messages};
+
+/// The keys for a scene work while the list has the focus, which its search field holds.
+pub(super) const KEYS: &str = "SceneList > Input";
+const KEY_CONTEXT: &str = "SceneList";
 
 /// The panel with every scene of the game. A click or Enter opens one.
 pub(super) struct SceneList {
@@ -46,7 +61,7 @@ pub(super) struct SceneList {
     listens: Option<Task<()>>,
     /// Asks for a look again and again, while the window is in front.
     repeats: Option<Task<()>>,
-    _changes: [Subscription; 3],
+    _changes: [Subscription; 4],
 }
 
 impl SceneList {
@@ -67,6 +82,11 @@ impl SceneList {
                     this.fill(window, cx);
                 }),
                 cx.observe_in(&scenes, window, |this, _, window, cx| this.fill(window, cx)),
+                cx.subscribe(&scenes, |this, _, _: &FilesChanged, _| {
+                    if let Some(look) = &this.look {
+                        look.at_once();
+                    }
+                }),
                 // The person comes back from another program, which can have made a scene.
                 cx.observe_window_activation(window, |this, window, cx| {
                     if let Some(look) = &this.look
@@ -150,6 +170,7 @@ impl SceneList {
         };
         let on_the_disk = found.scenes.iter().map(|scene| (scene.clone(), None));
         let mut all: BTreeMap<_, _> = on_the_disk.collect();
+        let mut open = BTreeSet::new();
         let project = self.project.read(cx);
         // While the folder is away, the window says that in another place.
         if project.gone().is_none() {
@@ -170,10 +191,17 @@ impl SceneList {
                     _ => state.is_unsaved.then_some(Work::NotSaved),
                 };
                 all.insert(scene.clone(), work);
+                open.insert(scene.clone());
             }
         }
         let rows = all.into_iter();
-        let all: Vec<_> = rows.map(|(scene, work)| Row { scene, work }).collect();
+        let all = rows.map(|(scene, work)| Row {
+            is_first: found.first.as_ref() == Some(&scene),
+            is_open: open.contains(&scene),
+            scene,
+            work,
+        });
+        let all: Vec<_> = all.collect();
         if self.list.read(cx).delegate().all == all {
             return;
         }
@@ -198,6 +226,149 @@ impl SceneList {
     }
 }
 
+/// Something that a person does with the file of the chosen scene.
+type Does = fn(&Entity<Project>, PathInProject, &mut Window, &mut App);
+
+impl SceneList {
+    /// Lets the part hear the keys and the menus, as far as the chosen scene can do it.
+    fn handle(&self, part: Div, cx: &Context<Self>) -> Div {
+        let chosen = self.list.read(cx).delegate().row();
+        let chosen =
+            chosen.filter(|row| row.has_a_whole_file() && manage::can_make(&self.project, cx));
+        let Some(scene) = chosen.map(|row| row.scene.clone()) else {
+            return part;
+        };
+        let does = |does: Does| {
+            let (project, scene) = (self.project.clone(), scene.clone());
+            move |window: &mut Window, cx: &mut App| {
+                let (project, scene) = (project.clone(), scene.clone());
+                menus::close_open(window, cx, move |window, cx| {
+                    does(&project, scene, window, cx);
+                });
+            }
+        };
+        let own = cx.weak_entity();
+        let rename = move |window: &mut Window, cx: &mut App| {
+            let own = own.clone();
+            menus::close_open(window, cx, move |window, cx| {
+                // Fails when the panel is gone.
+                drop(own.update(cx, |this, cx| this.begin_to_rename(window, cx)));
+            });
+        };
+        let duplicate =
+            does(|project, scene, window, cx| manage::duplicate(project, scene, window, cx));
+        let away: Does = |project, scene, window, cx| manage::delete(project, scene, window, cx);
+        let (delete, delete_too) = (does(away), does(away));
+        let rename_too = rename.clone();
+        part.on_action(move |_: &Rename, window, cx| rename(window, cx))
+            .on_action(move |_: &RenameFromMenu, window, cx| rename_too(window, cx))
+            .on_action(move |_: &Duplicate, window, cx| duplicate(window, cx))
+            .on_action(move |_: &DeleteFromMenu, window, cx| delete_too(window, cx))
+            .on_action(move |_: &Delete, window, cx| delete(window, cx))
+    }
+
+    /// Shows a field in the row of the chosen scene.
+    fn begin_to_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rows = self.list.read(cx).delegate();
+        let Some(scene) = rows.chosen().cloned() else {
+            return;
+        };
+        if rows.renaming.as_ref().is_some_and(|it| it.scene == scene) {
+            return;
+        }
+        let now = SharedString::from(manage::name::of(&scene).to_owned());
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(now));
+        let hears = cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
+            InputEvent::PressEnter { .. } => this.rename(true, window, cx),
+            // As in the file managers of the systems, a click elsewhere keeps the name.
+            InputEvent::Blur if window.is_window_active() => this.rename(false, window, cx),
+            InputEvent::Change => this.list.update(cx, |_, cx| cx.notify()),
+            // The name waits while another app is in front.
+            InputEvent::Blur | InputEvent::Focus => {}
+        });
+        input.focus_handle(cx).focus(window, cx);
+        // The first letter then replaces the old name.
+        input.update(cx, |input, cx| input.select_all(window, cx));
+        let panel = cx.weak_entity();
+        self.list.update(cx, |list, cx| {
+            list.delegate_mut().renaming = Some(Renaming {
+                scene,
+                input,
+                panel,
+                _hears: hears,
+            });
+            cx.notify();
+        });
+    }
+
+    /// Takes the typed name. One that does not work stays in its field for Enter, and is given up by a click elsewhere.
+    fn rename(&mut self, is_enter: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let rows = self.list.read(cx).delegate();
+        let Some(renaming) = &rows.renaming else {
+            return;
+        };
+        let (from, to) = (renaming.scene.clone(), renaming.name(&rows.all, cx));
+        if is_enter && to.is_err() {
+            return;
+        }
+        self.stop_renaming(is_enter, window, cx);
+        if let Ok(to) = to
+            && to != from
+        {
+            manage::rename(&self.project, from, to, window, cx);
+        }
+    }
+
+    fn stop_renaming(&self, takes_the_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.list.update(cx, |list, cx| {
+            list.delegate_mut().renaming = None;
+            cx.notify();
+        });
+        if takes_the_keys {
+            self.focus_handle(cx).focus(window, cx);
+        }
+    }
+
+    /// The menu of the chosen scene.
+    fn menu(&self, menu: PopupMenu, cx: &App) -> PopupMenu {
+        let rows = self.list.read(cx).delegate();
+        let Some(row) = rows.row() else {
+            return menu;
+        };
+        let folder = self
+            .folder
+            .as_ref()
+            .filter(|_| row.work != Some(Work::NotOnDisk));
+        let menu = menu
+            .action_context(self.list.focus_handle(cx))
+            .menu(Text::new("scenes.open"), Box::new(open(&row.scene)))
+            .when(
+                row.has_a_whole_file() && manage::can_make(&self.project, cx),
+                |menu| {
+                    menu.separator()
+                        .menu(Text::new("things.rename"), Box::new(Rename))
+                        .menu(Text::new("things.duplicate"), Box::new(Duplicate))
+                        // No key does it, because the focus is in the search field.
+                        .menu(Text::new("things.delete"), Box::new(Delete))
+                },
+            );
+        match folder {
+            None => menu,
+            Some(folder) => {
+                let file = folder.join(row.scene.as_str());
+                let show = PopupMenuItem::new(Text::new("message.show_file"))
+                    .on_click(move |_, _, cx| messages::show_file(file.clone(), cx));
+                menu.separator().item(show)
+            }
+        }
+    }
+}
+
+fn open(scene: &PathInProject) -> Open {
+    let tab = documents::name(SCENE, scene.as_str());
+    Open { tab }
+}
+
 impl Focusable for SceneList {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         if self.has_list(cx) {
@@ -210,7 +381,31 @@ impl Focusable for SceneList {
 
 impl Render for SceneList {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let panel = v_flex().size_full().min_h_0().bg(cx.theme().sidebar);
+        let content = self.content(window, cx);
+        // Without a scene the button stands below the words about that.
+        let is_empty = self.found.is_some() && !self.has_list(cx);
+        let new = (!is_empty).then(|| div().flex_shrink_0().p_2().child(self.new_scene(cx)));
+        v_flex()
+            .size_full()
+            .min_h_0()
+            .bg(cx.theme().sidebar)
+            .child(div().flex_1().min_h_0().child(content))
+            .children(new)
+    }
+}
+
+impl SceneList {
+    fn new_scene(&self, cx: &App) -> Button {
+        let off =
+            (!manage::can_make(&self.project, cx)).then(|| Text::new("scene_file.not_trusted"));
+        let project = self.project.clone();
+        button_with_icon("new-scene", IconName::Plus, Text::new("scene_file.new"), cx)
+            .off_because(off)
+            .on_click(move |_, window, cx| manage::new(&project, window, cx))
+    }
+
+    fn content(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let panel = v_flex().size_full().min_h_0();
         let Some(found) = &self.found else {
             return panel.track_focus(&self.focus).child(
                 h_flex()
@@ -267,10 +462,13 @@ impl Render for SceneList {
                 .test_support()
                 .size_full()
                 .overflow_y_scroll()
-                .gap_1()
-                .p_3()
-                .child(text("title", Text::new("scenes.none.title")))
-                .child(muted("what", Text::new("scenes.none.text"), cx));
+                .items_center()
+                .text_center()
+                .gap_2()
+                .p_4()
+                .child(text("title", Text::new("scenes.none.title")).font_semibold())
+                .child(muted("what", Text::new("scenes.none.text"), cx))
+                .child(div().pt_2().child(self.new_scene(cx)));
             return panel
                 .track_focus(&self.focus)
                 .children(incomplete)
@@ -288,8 +486,16 @@ impl Render for SceneList {
             .size_full()
             .rounded(cx.theme().radius)
             .when(has_focus, |this| this.focus_ring_style(window, cx))
-            .child(list);
-        panel
+            .child(list)
+            .context_menu({
+                let this = cx.weak_entity();
+                move |menu, _, cx| match this.upgrade() {
+                    Some(this) => this.read(cx).menu(menu, cx),
+                    None => menu,
+                }
+            });
+        self.handle(panel, cx)
+            .key_context(KEY_CONTEXT)
             .children(incomplete)
             .child(div().flex_1().min_h_0().p_1().child(list))
     }
@@ -311,6 +517,21 @@ struct Row {
     scene: PathInProject,
     /// What only the app has of it.
     work: Option<Work>,
+    /// Whether the game starts with it.
+    is_first: bool,
+    is_open: bool,
+}
+
+impl Row {
+    /// Whether its file can get another name, a copy or a place in the trash. One with work from an earlier time has to
+    /// open first, and one without a file has to be saved.
+    const fn has_a_whole_file(&self) -> bool {
+        match self.work {
+            None => true,
+            Some(Work::NotSaved) => self.is_open,
+            Some(Work::NotOnDisk | Work::PerhapsOfAnother) => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -332,6 +553,75 @@ impl Work {
     }
 }
 
+/// The second line of a row.
+fn line(id: &'static str, words: SharedString, cx: &App) -> AnyElement {
+    muted(id, words, cx)
+        .text_small()
+        .truncate()
+        .into_any_element()
+}
+
+/// A name that a person types.
+struct Renaming {
+    scene: PathInProject,
+    input: Entity<InputState>,
+    panel: WeakEntity<SceneList>,
+    _hears: Subscription,
+}
+
+impl Renaming {
+    /// Returns the scene with the typed name, or what is wrong with that.
+    fn name(&self, all: &[Row], cx: &App) -> Result<PathInProject, Problem> {
+        let typed = self.input.read(cx).value();
+        let others = all.iter().map(|row| &row.scene);
+        let others: Vec<_> = others.filter(|it| **it != self.scene).cloned().collect();
+        manage::name::scene(manage::name::folder(&self.scene), &typed, &others)
+    }
+
+    /// Makes the field. The keys of the list do nothing in it.
+    fn field(&self, all: &[Row], cx: &App) -> AnyElement {
+        let panel = self.panel.clone();
+        let problem = self.name(all, cx).err().map(|problem| {
+            // It lies over the rows below, so none of them moves.
+            let why = LiveRegion::new("problem", problem.words()).assertive();
+            let why = div()
+                .id("rename-problem")
+                .test_support()
+                .occlude()
+                .mt_1()
+                .max_w(rems(18.))
+                .p_2()
+                .popover_style(cx)
+                .text_small()
+                .text_color(cx.theme().danger)
+                .child(why);
+            // An anchored part alone begins at the top of the field and hides it.
+            div().child(deferred(anchored().snap_to_window().child(why)).with_priority(1))
+        });
+        v_flex()
+            .id("rename")
+            .test_support()
+            .flex_1()
+            .min_w_0()
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_action(move |_: &Cancel, window, cx| {
+                // Fails when the panel is gone.
+                drop(panel.update(cx, |panel, cx| panel.stop_renaming(true, window, cx)));
+            })
+            .on_action(|_: &SelectUp, _, _| {})
+            .on_action(|_: &SelectDown, _, _| {})
+            .on_action(|_: &Confirm, _, _| {})
+            .child(
+                Input::new(&self.input)
+                    .xsmall()
+                    .aria_label(Text::new("scene_file.name")),
+            )
+            .children(problem)
+            .into_any_element()
+    }
+}
+
 /// The rows that the search leaves.
 #[derive(Default)]
 struct Rows {
@@ -339,6 +629,7 @@ struct Rows {
     shown: Vec<Row>,
     query: String,
     selected: Option<IndexPath>,
+    renaming: Option<Renaming>,
 }
 
 impl Rows {
@@ -353,7 +644,11 @@ impl Rows {
     }
 
     fn chosen(&self) -> Option<&PathInProject> {
-        Some(&self.shown.get(self.selected?.row)?.scene)
+        Some(&self.row()?.scene)
+    }
+
+    fn row(&self) -> Option<&Row> {
+        self.shown.get(self.selected?.row)
     }
 
     fn place_of(&self, scene: &PathInProject) -> Option<IndexPath> {
@@ -393,10 +688,18 @@ impl ListDelegate for Rows {
     }
 
     fn item_accessibility_label(&self, index: IndexPath, _: &App) -> Option<SharedString> {
-        let Row { scene, work } = self.shown.get(index.row)?;
+        let Row {
+            scene,
+            work,
+            is_first,
+            ..
+        } = self.shown.get(index.row)?;
         let folder = Self::folder(scene).map(|folder| folder.to_string());
+        let first = is_first.then(|| SharedString::from(Text::new("scenes.first")).to_string());
         let work = work.map(|work| SharedString::from(work.words()).to_string());
-        let parts = [Some(name(scene)), folder, work].into_iter().flatten();
+        let parts = [Some(name(scene)), folder, first, work]
+            .into_iter()
+            .flatten();
         Some(parts.collect::<Vec<_>>().join(", ").into())
     }
 
@@ -406,15 +709,47 @@ impl ListDelegate for Rows {
         _: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> Option<ListItem> {
-        let Row { scene, work } = self.shown.get(index.row)?;
-        let work = work.map(|work| {
-            h_flex()
-                .flex_row_dir(cx)
-                .gap_1()
-                .child(Icon::new(IconName::TriangleAlert).xsmall().flex_shrink_0())
-                .child(text("work", work.words()).text_small())
+        let Row {
+            scene,
+            work,
+            is_first,
+            ..
+        } = self.shown.get(index.row)?;
+        let renaming = self.renaming.as_ref().filter(|it| it.scene == *scene);
+        // What a person has to know stands in the place of the folder.
+        let more = match work {
+            Some(work @ (Work::NotOnDisk | Work::PerhapsOfAnother)) => Some(
+                h_flex()
+                    .flex_row_dir(cx)
+                    .gap_1()
+                    .text_small()
+                    .text_color(cx.theme().warning)
+                    .child(Icon::new(IconName::TriangleAlert).xsmall().flex_shrink_0())
+                    .child(text("work", work.words()))
+                    .into_any_element(),
+            ),
+            _ if *is_first => Some(line("first", Text::new("scenes.first").into(), cx)),
+            Some(work) => Some(line("work", work.words().into(), cx)),
+            None => Self::folder(scene).map(|folder| line("folder", folder, cx)),
+        };
+        let dot = (*work == Some(Work::NotSaved)).then(|| {
+            div()
+                .flex_shrink_0()
+                .self_center()
+                .size_2()
+                .rounded_full()
+                .bg(cx.theme().foreground)
         });
-        let folder = Self::folder(scene).map(|folder| muted("folder", folder, cx));
+        let words = match renaming {
+            Some(renaming) => renaming.field(&self.all, cx),
+            None => v_flex()
+                .flex_1()
+                .min_w_0()
+                .text_normal()
+                .child(text("name", name(scene)).truncate())
+                .children(more)
+                .into_any_element(),
+        };
         Some(
             ListItem::new(SharedString::from(scene.as_str().to_owned()))
                 .edge_of_choice(self.selected == Some(index), cx)
@@ -430,15 +765,8 @@ impl ListDelegate for Rows {
                                 .mt(rems(0.125))
                                 .flex_shrink_0(),
                         )
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .text_normal()
-                                .child(text("name", name(scene)))
-                                .children(folder)
-                                .children(work),
-                        ),
+                        .child(words)
+                        .children(dot),
                 ),
         )
     }
@@ -462,10 +790,23 @@ impl ListDelegate for Rows {
         self.selected = index;
     }
 
+    /// A right click chooses the row too, so that the menu is about what a person sees as chosen.
+    fn set_right_clicked_index(
+        &mut self,
+        index: Option<IndexPath>,
+        window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) {
+        if index.is_some() {
+            cx.defer_in(window, move |list, window, cx| {
+                list.set_selected_index(index, window, cx);
+            });
+        }
+    }
+
     fn confirm(&mut self, _: bool, window: &mut Window, cx: &mut Context<ListState<Self>>) {
         if let Some(scene) = self.chosen() {
-            let tab = documents::name(SCENE, scene.as_str());
-            window.dispatch_action(Box::new(Open { tab }), cx);
+            window.dispatch_action(Box::new(open(scene)), cx);
         }
     }
 }
@@ -506,6 +847,7 @@ mod tests {
         ] {
             let found = Found {
                 scenes: Vec::new(),
+                first: None,
                 missing,
             };
             window

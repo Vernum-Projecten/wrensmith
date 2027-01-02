@@ -28,7 +28,7 @@ use crate::tasks::LastWork;
 use crate::updates::NewUpdater;
 use crate::{computer, tasks};
 
-pub use outside::{Disk, Outside};
+pub use outside::{Disk, Outside, Trash};
 
 /// How long programs get to end by themselves at the end of the app. Windows gives an app five
 /// seconds at shutdown, and the last saves need a part of them.
@@ -198,6 +198,12 @@ pub(crate) fn places(cx: &App) -> Option<Places> {
 /// Returns what looks for new versions of the app, when something does.
 pub(crate) fn new_updater(cx: &App) -> Option<NewUpdater> {
     cx.try_global::<Tools>()?.outside.updater.clone()
+}
+
+/// Returns where a file goes that a person deletes.
+pub(crate) fn trash(cx: &App) -> Trash {
+    cx.try_global::<Tools>()
+        .map_or_else(Trash::default, |tools| tools.outside.trash.clone())
 }
 
 /// Returns the disk with the projects, which every look at one of their folders goes to.

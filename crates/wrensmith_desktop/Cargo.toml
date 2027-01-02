@@ -25,14 +25,14 @@ tracing-subscriber.workspace = true
 wrensmith_project.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd.workspace = true
+ashpd = { workspace = true, features = ["trash"] }
 async-channel.workspace = true
 futures-lite.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSAccessibility", "NSAppearance", "NSApplication", "NSWorkspace"] }
-objc2-foundation.workspace = true
+objc2-foundation = { workspace = true, features = ["NSFileManager"] }
 
 [target.'cfg(windows)'.dependencies]
 wrensmith_windows.workspace = true

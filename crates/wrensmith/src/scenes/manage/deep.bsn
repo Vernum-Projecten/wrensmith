@@ -1,0 +1,18 @@
+#Camera
+bevy_camera::components::Camera3d
+bevy_transform::components::transform::Transform {
+    translation: glam::Vec3 { x: -2.5, y: 4.5, z: 9.0 },
+    rotation: glam::Quat { x: -0.220554, y: -0.131671, z: -0.030063, w: 0.965979 },
+}
+--
+#Sun
+bevy_light::directional_light::DirectionalLight { shadow_maps_enabled: true }
+bevy_transform::components::transform::Transform {
+    translation: glam::Vec3 { x: 4.0, y: 8.0, z: 4.0 },
+    rotation: glam::Quat { x: -0.424708, y: 0.339851, z: 0.175920, w: 0.820473 },
+}
+--
+#Ground
+bevy_mesh::components::Mesh3d("models/shapes.gltf#Mesh6/Primitive0")
+bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/shapes.gltf#Material0/std")
+bevy_transform::components::transform::Transform

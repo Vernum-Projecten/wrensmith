@@ -43,6 +43,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
+use wrensmith_desk::Project as Desk;
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
     CameraMove, CameraPlace, Input, InputNumber, PathInProject, Reason, Refusal, ThingNumber,
@@ -341,6 +342,21 @@ impl Engine {
             self.pictures = None;
             cx.notify();
         }
+    }
+
+    /// Returns the open scenes of the project, also when there is none yet, for work with their files.
+    pub(crate) fn desk(&self, cx: &Context<Self>) -> Task<Option<Desk>> {
+        let Some(game) = &self.game else {
+            return Task::ready(None);
+        };
+        let looking = game.folder(cx);
+        cx.spawn(async move |this, cx| {
+            let folder = looking.await.ok()?;
+            let desk = this.update(cx, |this, cx| {
+                this.scenes.update(cx, |scenes, cx| scenes.desk(folder, cx))
+            });
+            desk.ok()?.recv().await.ok()
+        })
     }
 
     /// Forgets a scene whose tab closed.

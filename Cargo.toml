@@ -97,6 +97,8 @@ url = "2.5.9"
 zeroize = "1.9.2"
 # The version of GPUI, for its safe calls to the settings of Windows.
 windows = { version = "0.62.2", default-features = false, features = ["std"] }
+# The macro for an object that Windows calls back names it.
+windows-core = "0.62.2"
 windows-registry = "0.101"
 windows-sys = "0.101.0"
 winsafe = { version = "0.0.29", features = ["user"] }

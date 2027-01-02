@@ -103,6 +103,15 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    behind it do not begin to wait anew. When the app ends, two seconds count for all of them together.
 8. **No edit brings a scene into itself.** Before an edit that brings another scene, the desk follows all scenes from
    there: the open ones as they are now, and the others as their files are. That counts for the person and for agents.
+9. **Another name, a copy and the trash are no steps of undo.** Point 5 of ADR 0020 plans a list of steps for files, and no
+   part of the app has one yet. Until then each of them has a plain way back that a person knows: a scene gets its old
+   name again in the same way, and a deleted one comes back from the trash of the system. They never go into the list of
+   a scene, as point 7 of ADR 0020 says. The desk gives a scene its new name, so an open one keeps its steps and its
+   unsaved edits. The scenes that use it follow: in an open one that is a step, and a closed one is written. Before that
+   the desk checks that each of them can be written. When one fails all the same, the others get their text from before
+   back and the scene keeps its name. One that another program changed in between keeps that. When the computer stops in
+   the middle, some of them can have the new name already, and the same rename once more repairs that. Nothing is
+   deleted for good: a system without a trash for the file deletes nothing, and the app says so.
 
 ## When something ends
 

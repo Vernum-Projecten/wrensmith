@@ -320,6 +320,7 @@ impl Render for MainWindow {
                 why.or_else(|| commands::why_not(action, it, cx))
                     .or_else(|| add::why_not(action, it, cx))
                     .or_else(|| parts::why_not(action, it, cx))
+                    .or_else(|| scenes::manage::why_not(action, it, cx))
             });
             of_project.or_else(|| workspace.as_ref()?.read(cx).why_not(action, cx))
         };
@@ -382,6 +383,7 @@ impl Render for MainWindow {
                 let window = project::handle(window, &shown.project, cx);
                 let window = commands::handle(window, &shown.project, cx);
                 let window = add::handle(window, &shown.project, cx);
+                let window = scenes::manage::handle(window, &shown.project, cx);
                 let window = scenes::tools::handle(window, &shown.project, cx);
                 let window = scenes::things::handle(window, &shown.project, cx);
                 parts::handle(window, &shown.project, cx)

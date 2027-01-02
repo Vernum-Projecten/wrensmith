@@ -6,6 +6,7 @@
 //! - `list`: the panel with every scene of the game
 //! - `look`: finds the scenes on the disk
 //! - `open`: the scenes that are open, with the desk that holds them
+//! - `manage`: makes, renames, copies and deletes them
 //! - `view`: the tab of one scene
 //! - `tools`: the handles that move, turn and scale
 //! - `inputs`: what a person does in it with the pointer and the keys
@@ -28,6 +29,7 @@ mod inputs;
 mod keys;
 mod list;
 mod look;
+pub(crate) mod manage;
 mod menu;
 pub(crate) mod open;
 pub(crate) mod parts;

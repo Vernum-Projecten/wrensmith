@@ -20,7 +20,7 @@ use crate::language::Text;
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{self, Off, State};
-use crate::panels::documents::{self, Close, Open};
+use crate::panels::documents::{self, Close, Open, Replace};
 use crate::panels::{
     FillWindow, FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide,
     ToggleRightSide,
@@ -152,6 +152,16 @@ impl Workspace {
         };
         // The question looks at the windows, and this one is busy until then.
         window.defer(cx, move |window, cx| ask(Box::new(then), window, cx));
+    }
+
+    fn replace_tab(&mut self, replace: &Replace, window: &mut Window, cx: &mut Context<Self>) {
+        if self.slots.get(&replace.tab).is_none() {
+            return;
+        }
+        if let Some(by) = &replace.by {
+            self.open_tab(by, window, cx);
+        }
+        self.close_now(&replace.tab, window, cx);
     }
 
     fn close_now(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -563,6 +573,12 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
             let workspace = workspace.clone();
             move |close: &Close, window, cx| {
                 workspace.update(cx, |it, cx| it.close(&close.tab, window, cx));
+            }
+        })
+        .on_action({
+            let workspace = workspace.clone();
+            move |replace: &Replace, window, cx| {
+                workspace.update(cx, |it, cx| it.replace_tab(replace, window, cx));
             }
         })
         .when(has(Side::Left), |this| {

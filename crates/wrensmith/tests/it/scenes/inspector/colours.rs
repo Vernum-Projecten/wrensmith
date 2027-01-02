@@ -178,6 +178,33 @@ fn close_before_the_colour(how: &str, cx: &mut TestAppContext) -> (Desk, PathBuf
     (desk, file, window)
 }
 
+/// A change that waits for its file knows its scene by the old name.
+#[gpui_kit::test]
+fn a_rename_waits_for_a_colour(cx: &mut TestAppContext) {
+    let (desk, file, window) = open("valued.bsn", cx);
+    write(&desk.path("silent"), "").unwrap();
+    type_code("#FF8800", window, cx);
+    press(window, "enter", cx);
+    let list = serde_json::json!({ "tab": "scenes" });
+    act_with(window, "panel::Open", list, cx);
+    wait_id("scenes", cx);
+    manage::focus_the_list(window, cx);
+    press(window, "f2", cx);
+    wait_id("rename", cx);
+    manage::type_text(window, "orange", cx);
+    press(window, "enter", cx);
+    step(cx);
+    assert!(file.exists());
+    fs::remove_file(desk.path("silent")).unwrap();
+    let new = file.with_file_name("orange.bsn");
+    wait_for_the_disk("the new name", cx, |_| new.exists());
+    wait_words("● orange.bsn", cx);
+    act(window, "scene::Save", cx);
+    wait_for_the_disk(ORANGE, cx, |_| {
+        fs::read_to_string(&new).unwrap().contains(ORANGE)
+    });
+}
+
 /// The file comes later than the question waits. Each way out asks the same question.
 #[gpui_kit::test]
 fn no_way_out_forgets_a_colour_on_a_slow_disk(cx: &mut TestAppContext) {

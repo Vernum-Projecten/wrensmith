@@ -16,6 +16,7 @@ mod inspector;
 pub(crate) mod kept;
 mod left;
 mod long;
+mod manage;
 mod refused;
 mod saving;
 pub(crate) mod tools;
@@ -182,6 +183,17 @@ pub(crate) fn wait_for_the_disk(
         || is_so(&mut cell.borrow_mut()),
     );
     assert!(came, "{what} never came: {:?}", all_words(cx));
+}
+
+/// Waits for a question that says what the disk has.
+pub(crate) fn wait_for_the_question(
+    id: &'static str,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) {
+    wait_for_the_disk(id, cx, |cx| {
+        look(window, cx, |window| !window.find_all(id).is_empty()) == Some(true)
+    });
 }
 
 /// Saves and closes with one press, however long the disk takes.
@@ -823,13 +835,13 @@ fn the_list_follows_the_files_of_a_game_that_had_none(cx: &mut TestAppContext) {
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     activate(window, cx);
-    wait_words("This game has no scenes yet", cx);
+    wait_words("No scenes yet", cx);
     write(&folder.join("assets/caves/deep.bsn"), HUT).unwrap();
     wait_words("deep.bsn, caves", cx);
     fs::rename(folder.join("assets/caves"), folder.join("assets/holes")).unwrap();
     wait_words("deep.bsn, holes", cx);
     fs::remove_file(folder.join("assets/holes/deep.bsn")).unwrap();
-    wait_words("This game has no scenes yet", cx);
+    wait_words("No scenes yet", cx);
 }
 
 #[gpui_kit::test]

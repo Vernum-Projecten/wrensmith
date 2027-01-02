@@ -43,13 +43,23 @@ is `unsafe` in Rust too. `winsafe` 0.0.29 does not have it.
 And the app follows the contrast and the text size of Windows ([ADR 0055](0055-look-of-the-system.md)). Those calls
 are safe in Rust, with the crate [`windows`](https://docs.rs/windows/0.62.2/windows/) of Microsoft.
 
+### A file goes to the trash
+
+A scene that a person deletes goes to the trash of the system ([ADR 0048](0048-scenes-in-the-app.md)). On Windows that is
+[`IFileOperation`](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ifileoperation), which is
+`unsafe` in Rust. A disk can have no Recycle Bin, and Windows then deletes the file for good. Before each file it tells
+[an object of ours](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifileoperationprogresssink-predeleteitem)
+whether the file goes to the bin, and an error from there stops it. The crate [`trash`](https://github.com/Byron/trash-rs) has a safe function for all three systems, and
+says since 5.4.2 of 2026-12-13 that nobody looks after it any more. macOS and Linux have a safe call in crates that we use
+already, `objc2-foundation` and `ashpd`.
+
 ## Decision
 
 1. **The crate `wrensmith_windows` holds these calls and nothing else.** Each module has the calls for one thing:
    `console` for Ctrl+C, `job` for a group of programs, `start` for a program in such a group, `regional` for
-   the regional format, and `look` for contrast and text size. The safe calls are here too, so there is one place
-   where we call Windows ourselves. What the crate offers is safe to call, and returns the error of Windows. It uses `windows-sys` and `windows`, which
-   other libraries bring along already. On macOS and Linux it is empty.
+   the regional format, `look` for contrast and text size, and `trash` for the Recycle Bin. The safe calls are here too, so there is one place
+   where we call Windows ourselves. What the crate offers is safe to call, and returns the error of Windows. It uses `windows-sys` and `windows`, and
+   `windows-core` below it, which the macro for an object of ours names. Other libraries bring all three along already. On macOS and Linux it is empty.
 2. **`wrensmith_process` calls `console` right before each program in a terminal.** Microsoft says that a process
    can change this at any time, and that programs which run already do not notice. So the order is right
    whatever else in the app changed it, and an app without a terminal is left as it was started.
@@ -58,7 +68,7 @@ are safe in Rust, with the crate [`windows`](https://docs.rs/windows/0.62.2/wind
    with tests that run on every system. Its rules are those of the standard library. `process-wrap` goes away.
 4. **`unsafe` stays out of every other crate.** `scripts/checks/crate-borders.sh` finds the lint
    `unsafe_code` switched off elsewhere, a crate that calls Windows itself, and another user of this crate than
-   `wrensmith_process`, `wrensmith_moment` for `regional`, and `wrensmith_desktop` for `look`. `cargo deny` checks the last one too.
+   `wrensmith_process`, `wrensmith_moment` for `regional`, and `wrensmith_desktop` for `look` and `trash`. `cargo deny` checks the last one too.
 
 ## What Ctrl+C changes for the rest
 
@@ -85,6 +95,10 @@ The mark belongs to the whole process, so it holds from the first terminal on:
   depend on one of them.
 - **The app in a job of its own** needs no new call, because its programs would inherit the job. A browser that
   the app opens could end with the app then.
+
+- **`SHFileOperationW`** is one call. Without a Recycle Bin it asks the person in a window of its own, and after a yes it
+  reports the same as when the file is in the bin. Then the app would say something wrong. Microsoft recommends
+  `IFileOperation` in its place since Windows Vista.
 
 ## Consequences
 

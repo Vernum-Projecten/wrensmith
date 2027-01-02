@@ -68,6 +68,8 @@ type Then = Box<dyn FnOnce(&mut Window, &mut App)>;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Closes {
     Tab(PathInProject),
+    /// A scene that goes to the trash.
+    Delete(PathInProject),
     Project,
     App,
     /// The app, which then starts again with a new version.
@@ -78,7 +80,7 @@ impl Closes {
     /// Whether the question is about this scene.
     fn has(&self, scene: &PathInProject) -> bool {
         match self {
-            Self::Tab(own) => own == scene,
+            Self::Tab(own) | Self::Delete(own) => own == scene,
             _ => true,
         }
     }
@@ -228,7 +230,7 @@ fn open(
     let here = all_open.into_iter().find(|(_, window)| *window == own);
     let here = here.map(|(project, _)| project);
     let games: Vec<_> = match closes {
-        Closes::Tab(_) => Vec::new(),
+        Closes::Tab(_) | Closes::Delete(_) => Vec::new(),
         _ => projects.clone(),
     };
     let with_work = projects.into_iter().filter_map(|project| {
@@ -866,6 +868,15 @@ impl Render for Question {
         };
         let news = self.news.map_or_default(SharedString::from);
         let sentences = self.no_value.iter().chain(&self.not_taken);
+        let trash = matches!(self.closes, Closes::Delete(_)).then(|| {
+            let words = match (self.is_safe(), cfg!(windows)) {
+                (false, false) => Text::new("unsaved.trash"),
+                (false, true) => Text::new("unsaved.trash_windows"),
+                (true, false) => Text::new("unsaved.trash_with_copy"),
+                (true, true) => Text::new("unsaved.trash_with_copy_windows"),
+            };
+            text("trash", words)
+        });
         let words = v_flex()
             .flex_shrink_0()
             .w_full()
@@ -897,6 +908,7 @@ impl Render for Question {
                     .child(text("words", words.clone()).flex_1().min_w_0())
             }))
             .children((!rows.is_empty()).then(|| list(rows, cx)))
+            .children(trash)
             .children(about_games.map(|words: SharedString| text("game", words)))
             .into_any_element();
         words_of_a_question("unsaved-question", &self.scroll, words, cx)

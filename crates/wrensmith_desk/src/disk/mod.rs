@@ -97,6 +97,13 @@ impl Disk {
         }
     }
 
+    /// Lets what is kept of an open scene follow its new name. `old` is what it was kept under.
+    pub(crate) fn renamed(&mut self, from: &PathInProject, opened: &Opened, old: SceneName) {
+        if let Some(job) = self.keeper.renamed(from, opened, old) {
+            self.start(job);
+        }
+    }
+
     /// Throws away the edits that a crash left of a scene. When it is open, `open` is its name, and
     /// its unsaved edits are kept again from now on.
     pub(crate) fn forget(&mut self, name: SceneName, open: Option<&PathInProject>) {
@@ -331,6 +338,10 @@ impl Room {
             look,
             saved_at,
         } = seen;
+        // It was found under a name that it loses now.
+        if self.is_renamed_now(&path) {
+            return;
+        }
         let mut refused = None;
         self.edit(&path, |opened| {
             // The scene was saved meanwhile, or this one is of another project. The watch looks again.
