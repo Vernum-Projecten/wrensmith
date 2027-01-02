@@ -7,9 +7,11 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::scene::{
-    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, FindGround, FindPlaces,
-    FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaces, ShowScene,
+    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, FindGround, FindPlaceAt,
+    FindPlaces, FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaceAt, FoundPlaces,
+    ShowScene,
 };
+use super::small::{DrawSmallPicture, SmallPicture};
 use super::values::{DescribeTypes, DescribedTypes, ReadValues, ThingValues};
 use super::viewing::{
     ChangeView, HideAndLock, MoveCamera, ReadSelection, ReadView, Select, Selection, ViewState,
@@ -104,12 +106,14 @@ questions! {
     FindPlaces => FoundPlaces, "find_places";
     FindPlacesIn => FoundPlaces, "find_places_in";
     FindGround => FoundGround, "find_ground";
+    FindPlaceAt => FoundPlaceAt, "find_place_at";
     MoveCamera => ViewState, "move_camera";
     ReadView => ViewState, "read_view";
     ChangeView => ViewState, "change_view";
     Select => Selection, "select";
     ReadSelection => Selection, "read_selection";
     HideAndLock => Done, "hide_and_lock";
+    DrawSmallPicture => SmallPicture, "draw_small_picture";
 }
 
 /// It worked, and there is nothing more to say.
@@ -156,7 +160,7 @@ pub struct CloseProject {}
 /// Opens a scene in the desk of the app and puts it in front, also when it is open already. No engine hears it.
 ///
 /// Each file is open once. For another name of an open one, such as a link,
-/// [`Refusal::OpenAs`](super::Refusal::OpenAs) is the answer.
+/// [`Refusal::OpenAs`] is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct LoadScene {
     /// The file of the scene.

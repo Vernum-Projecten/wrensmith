@@ -91,6 +91,9 @@ pub enum Refusal {
     /// Another program changed the file of the scene, so it was not saved.
     #[error("another program changed the file")]
     FileChanged,
+    /// The scene, its file or the choices are not those of the comparison, so nothing changed. Compare again.
+    #[error("the scene or its file changed since the comparison, or a choice is missing")]
+    CompareAgain,
     /// The scene could not be saved. The old file is whole.
     #[error("the scene cannot be saved")]
     NotSaved {
@@ -113,6 +116,15 @@ pub enum Refusal {
     /// [`ShowScene`](super::ShowScene).
     #[error("the engine has another version of the scene")]
     OtherVersion,
+    /// There is no small picture of this file.
+    #[error("there is no small picture of this file")]
+    NoPicture {
+        /// Why, in English.
+        problem: Text,
+        /// The same for an app that speaks another language.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<Reason>,
+    },
     /// A reason that this version does not know.
     #[serde(skip)]
     #[error("the engine refused for a reason that this version does not know")]

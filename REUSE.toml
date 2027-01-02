@@ -28,6 +28,7 @@ path = [
     "packaging/windows/compiler/release.md",
     "scripts/checks/built-twice.lock",
     "scripts/checks/file-length-allow.txt",
+    "crates/wrensmith/shapes/*.png",
     "scripts/design/*.html",
     "scripts/design/*.json",
     "scripts/design/boards/*.html",

@@ -10,16 +10,19 @@ mod recovery;
 #[cfg(feature = "saving")]
 mod save;
 
+use std::fmt;
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::string::FromUtf8Error;
+use std::sync::Arc;
 
 use sha2::{Digest as _, Sha256};
 use wrensmith_bsn::Limits;
 use wrensmith_place::ProjectPath;
 
 use crate::history::{OpenScene, StepId};
+use crate::join::Start;
 #[cfg(feature = "saving")]
 pub use recovery::{Belongs, InProject, RecoverError, Recovered, Recovery, SceneName};
 #[cfg(feature = "saving")]
@@ -214,8 +217,14 @@ fn fingerprint(place: &ProjectPath) -> Result<Option<Fingerprint>, ReadError> {
     }
 }
 
+impl fmt::Display for Fingerprint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
+    }
+}
+
 /// A save that worked, for [`OpenScene::was_saved`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Saved {
     /// The last step in the text.
     pub(crate) moment: StepId,
@@ -224,6 +233,8 @@ pub struct Saved {
     /// Which save of the scene it is.
     pub(crate) number: u64,
     pub(crate) fingerprint: Fingerprint,
+    /// What the scene and the file both have when it worked.
+    pub(crate) start: Arc<Start>,
 }
 
 impl OpenScene {
@@ -252,7 +263,7 @@ impl OpenScene {
         saved.others = waiting.map_or(saved.others, |save| save.others);
         self.first_save = saved.number.saturating_add(1);
         self.saving.retain(|save| save.number > saved.number);
-        self.is_saved_at(saved);
+        self.is_saved_at(&saved);
     }
 
     /// Notes that the file is gone. The scene then counts as unsaved. When the file comes back

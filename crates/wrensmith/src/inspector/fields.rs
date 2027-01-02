@@ -215,7 +215,8 @@ impl Editor {
                 if let Some(all) = all {
                     let list = FileList::new(all, search, window, cx);
                     select.update(cx, |select, cx| select.set_items(list, window, cx));
-                    if is_open {
+                    // Without a search, the first line can be "Nothing", and nobody asked for that.
+                    if is_open && !search.borrow().is_empty() {
                         files::choose_the_first(select, window, cx);
                     }
                 }

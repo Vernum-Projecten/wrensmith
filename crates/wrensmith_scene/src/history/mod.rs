@@ -3,14 +3,16 @@
 
 //! An open scene with its list of undo.
 
+mod keep_both;
 #[cfg(feature = "saving")]
 mod recovered;
 mod step;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod values;
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use wrensmith_bsn::Mistake;
 
@@ -18,9 +20,11 @@ use crate::command::{Command, Gesture};
 use crate::document::{Broken, Change, Changes, Document, Held, Seen, ThingId, Touched};
 use crate::edit::{EditError, Types, Work};
 use crate::file::{Fingerprint, Saved};
+use crate::join::Start;
 use crate::reload;
 #[cfg(feature = "saving")]
 pub(crate) use recovered::Steps;
+pub(crate) use step::BeforeFile;
 pub(crate) use step::Step;
 pub use step::{StepId, StepView};
 pub use values::FoundValues;
@@ -132,6 +136,10 @@ pub struct OpenScene {
     /// The newest step with work of another program that the file has. Nothing when it has none, or when the person
     /// said that this scene goes over it.
     pub(crate) others_in_file: Option<StepId>,
+    /// What was last read from the file or written to it.
+    pub(crate) start: Arc<Start>,
+    /// What the scene and the file both had, when the file has a step of another program that no redo leads to any more.
+    pub(crate) left_at: Option<BeforeFile>,
     /// What the file had when it was last read or written. Nothing when there is no file.
     pub(crate) disk: Option<Fingerprint>,
     /// The saves that were taken and of which nobody told yet whether they worked.
@@ -159,6 +167,7 @@ impl OpenScene {
         let mut scene = Self::new(text)?;
         scene.disk = Some(Fingerprint::of(text.as_bytes()));
         scene.saved = Some(0);
+        scene.start = Arc::new(Start::of(&scene.document));
         Ok(scene)
     }
 
@@ -176,6 +185,8 @@ impl OpenScene {
             next_step: 1,
             saved: None,
             others_in_file: None,
+            start: Arc::default(),
+            left_at: None,
             disk: None,
             saving: Vec::new(),
             next_save: 0,
@@ -421,8 +432,14 @@ impl OpenScene {
         let Some(step) = self.done.pop_back() else {
             return Ok(None);
         };
-        let step = self.turn(step, seen)?;
+        let mut step = self.turn(step, seen)?;
         let id = step.id;
+        if step.is_of_others() {
+            // When nothing was unsaved before it, the file had what the scene has now.
+            let start = step.start.clone().unwrap_or_else(|| self.start_here());
+            let others = step.file_had;
+            step.before_file = Some(BeforeFile { start, others });
+        }
         self.undone.push(step);
         Ok(Some(id))
     }
@@ -431,10 +448,68 @@ impl OpenScene {
         let Some(step) = self.undone.pop() else {
             return Ok(None);
         };
-        let step = self.turn(step, seen)?;
+        let mut step = self.turn(step, seen)?;
         let id = step.id;
+        step.before_file = None;
         self.done.push_back(step);
         Ok(Some(id))
+    }
+
+    /// Returns what the scene and the file both had last. While the file has a step that somebody undid, that is what both
+    /// had before the step.
+    ///
+    /// Without any knowledge of it there is no start. Then nothing counts as deleted, and nothing is lost.
+    pub(crate) fn common_start(&self) -> Arc<Start> {
+        if self.lacks_work_of_others() {
+            let before = self.before_the_undone();
+            before.map_or_default(|before| before.start)
+        } else {
+            Arc::clone(&self.start)
+        }
+    }
+
+    /// Goes back from the newest step that the file has, over all that somebody undid. Each one knows which step the file had
+    /// before it, because a step in the list can also be one that the file lacks.
+    fn before_the_undone(&self) -> Option<BeforeFile> {
+        let mut left = self.left_at.as_ref();
+        let mut found: Option<BeforeFile> = None;
+        let mut next = self.others_in_file;
+        while let Some(id) = next.filter(|id| self.lacks(Some(*id))) {
+            let undone = self.undone.iter().find(|step| step.id == id);
+            let Some(before) = undone.map_or_else(|| left.take(), |step| step.before_file.as_ref())
+            else {
+                break;
+            };
+            next = before.others;
+            found = Some(before.clone());
+        }
+        found
+    }
+
+    /// Keeps the common start before the steps go that know it.
+    fn keep_common_start(&mut self) {
+        self.left_at = self.before_the_undone();
+    }
+
+    /// Returns what a step has to know that takes the file in. Without unsaved edits, the start is taken when somebody
+    /// undoes the step, because it is as large as the scene.
+    pub(super) fn before_file(&self) -> (Option<Arc<Start>>, Option<StepId>) {
+        let start = self.has_unsaved_edits().then(|| self.common_start());
+        (start, self.others_before())
+    }
+
+    /// Returns the step that the next one that takes the file in goes back to. An undone one is out of the scene for good
+    /// then, so it is the one before that.
+    pub(super) fn others_before(&self) -> Option<StepId> {
+        if self.lacks_work_of_others() {
+            self.before_the_undone().and_then(|before| before.others)
+        } else {
+            self.others_in_file
+        }
+    }
+
+    fn start_here(&self) -> Arc<Start> {
+        Arc::new(Start::of(&self.document))
     }
 
     /// Applies the changes of a step, and gives it their opposites.
@@ -453,7 +528,7 @@ impl OpenScene {
                 }
             }
         }
-        if step.name == crate::CommandName::ReadAgain {
+        if step.is_of_others() {
             // The two files can have different line ends.
             let text = self.document.write();
             self.document.tree.learn_style(&text);
@@ -542,6 +617,7 @@ impl OpenScene {
     }
 
     fn take_other(&mut self, text: &str, other: &Document) -> Result<Done, ReadAgainError> {
+        let before = self.before_file();
         let mut work = Work::start(&mut self.document.tree);
         let outcome = reload::follow(&mut work, &other.tree);
         let (things, back, (changes, touched)) = work.finish(outcome)?;
@@ -552,7 +628,12 @@ impl OpenScene {
                 .named(crate::CommandName::ReadAgain);
             done.step = Some(self.remember(&command, things, back));
             (done.changes, done.touched) = (changes, touched);
+            // Without edits, undo leads back to what both had.
+            if let Some(step) = self.done.back_mut() {
+                (step.start, step.file_had) = before;
+            }
         }
+        self.start = self.start_here();
         self.is_saved_as(Fingerprint::of(text.as_bytes()));
         Ok(done)
     }
@@ -561,6 +642,7 @@ impl OpenScene {
     pub(crate) fn is_saved_as(&mut self, disk: Fingerprint) {
         self.saved = Some(self.done.len());
         self.others_in_file = self.newest_of_others();
+        self.left_at = None;
         self.disk = Some(disk);
         self.forget_where_saved();
         self.forget_saves();
@@ -574,7 +656,7 @@ impl OpenScene {
     }
 
     /// Notes that the file has the scene as it was right after a step, with what it had of another program then.
-    pub(crate) fn is_saved_at(&mut self, saved: Saved) {
+    pub(crate) fn is_saved_at(&mut self, saved: &Saved) {
         let moment = saved.moment;
         let steps = self.done.iter().chain(self.undone.iter().rev());
         let place = steps.map(|step| step.id).position(|id| id == moment);
@@ -582,6 +664,10 @@ impl OpenScene {
             Some(place) => Some(place.saturating_add(1)),
             None => (moment == self.forgotten).then_some(0),
         };
+        self.start = Arc::clone(&saved.start);
+        if self.others_in_file != saved.others {
+            self.left_at = None;
+        }
         self.others_in_file = saved.others;
         self.disk = Some(saved.fingerprint);
         self.forget_where_saved();
@@ -601,7 +687,8 @@ impl OpenScene {
     /// Notes that no file has any state of this scene.
     pub(crate) fn is_nowhere(&mut self) {
         self.went_at = self.saved_moment().or(self.went_at);
-        (self.saved, self.disk, self.others_in_file) = (None, None, None);
+        (self.saved, self.disk) = (None, None);
+        (self.others_in_file, self.left_at) = (None, None);
         self.forget_where_saved();
         self.forget_saves();
         self.count_revision();
@@ -630,6 +717,7 @@ impl OpenScene {
     /// gesture, they are put aside.
     fn forget_undone(&mut self, gesture: Option<StepId>) {
         self.forget_aside();
+        self.keep_common_start();
         let undone = std::mem::take(&mut self.undone);
         let saved = self.saved;
         let now = self.done.len();
@@ -683,6 +771,7 @@ impl OpenScene {
     /// Empties the list when it cannot be trusted.
     fn forget_all(&mut self) {
         let lacks = self.lacks_work_of_others();
+        self.keep_common_start();
         let aside = self.aside.take().into_iter().flat_map(|aside| aside.undone);
         let steps = self.done.drain(..).chain(self.undone.drain(..));
         let steps: Vec<Step> = steps.chain(aside).collect();

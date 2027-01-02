@@ -242,7 +242,7 @@ pub(crate) fn file_of(path: &AssetPath<'_>) -> Option<PathInProject> {
     PathInProject::try_from(name_of(path.path())).ok()
 }
 
-fn explain(error: &AssetLoadError) -> Trouble {
+pub(crate) fn explain(error: &AssetLoadError) -> Trouble {
     match error {
         AssetLoadError::AssetReaderError(AssetReaderError::NotFound(_)) => Trouble::new(
             ReasonCode::FileMissing,

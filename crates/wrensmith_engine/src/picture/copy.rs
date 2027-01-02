@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
@@ -12,7 +14,7 @@ use bevy::image::Image;
 use bevy::render::Extract;
 use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::{
-    CommandEncoderDescriptor, PipelineCache, TexelCopyBufferInfo, TexelCopyBufferLayout,
+    CommandEncoderDescriptor, PipelineCache, PollType, TexelCopyBufferInfo, TexelCopyBufferLayout,
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::texture::GpuImage;
@@ -38,6 +40,8 @@ pub(crate) struct Copier {
     shows: InputNumber,
     marks: Marks,
     last: Last,
+    /// What is drawn without a view, such as the small pictures of files.
+    unseen: Unseen,
     /// Whether only what the tools need later is missing. The scene shows whole meanwhile.
     prepares: bool,
     /// Whether the tools have something to show.
@@ -53,6 +57,33 @@ enum Last {
     SentWithGaps { of_scene: bool },
     /// The app does not get it.
     HeldBack,
+}
+
+/// The drawings without a view that the graphics card did not finish yet.
+///
+/// A view has a limit of its own, the buffers of its pictures. Without one, a computer that draws with its processor got
+/// sixty new drawings a second and finished far fewer, until they filled its memory.
+#[derive(Default)]
+struct Unseen {
+    under_way: Arc<AtomicUsize>,
+}
+
+impl Unseen {
+    /// One is drawn, and the next one waits so that the graphics card never rests.
+    const MOST: usize = 2;
+
+    fn has_room(&self) -> bool {
+        self.under_way.load(Ordering::Relaxed) < Self::MOST
+    }
+
+    /// Notes that a drawing was handed in.
+    fn begin(&self, queue: &RenderQueue) {
+        self.under_way.fetch_add(1, Ordering::Relaxed);
+        let under_way = Arc::clone(&self.under_way);
+        queue.on_submitted_work_done(move || {
+            under_way.fetch_sub(1, Ordering::Relaxed);
+        });
+    }
 }
 
 /// What the main loop has to know before it draws.
@@ -85,6 +116,7 @@ impl Copier {
             shows: InputNumber::default(),
             marks: Marks::default(),
             last: Last::Sent,
+            unseen: Unseen::default(),
             prepares: false,
             uses_tools: false,
         }
@@ -123,8 +155,15 @@ pub(crate) fn look_ahead(render: &mut World) -> Outlook {
     render.resource_scope(|render, mut copier: Mut<Copier>| {
         render.resource_mut::<PipelineCache>().process_queue();
         if copier.view.is_none() {
+            // Nobody else asks the graphics card how far it is. When it is gone, `CardWatch` says so.
+            drop(render.resource::<RenderDevice>().poll(PollType::Poll));
             // Nobody waits for a picture, so nothing is late.
-            return copier.outlook(Progress::Complete);
+            let outlook = copier.outlook(Progress::Complete);
+            let can_send = outlook.can_send && copier.unseen.has_room();
+            return Outlook {
+                can_send,
+                ..outlook
+            };
         }
         let look = render.resource_scope(|render, mut pipelines: Mut<Pipelines>| {
             pipelines.look(render.resource::<PipelineCache>(), now)
@@ -165,6 +204,7 @@ pub(super) fn copy(
 ) {
     let Some(view) = copier.view else {
         copier.last = Last::Sent;
+        copier.unseen.begin(&queue);
         return;
     };
     let now = Instant::now();
@@ -237,7 +277,25 @@ fn start_copy(
 mod tests {
     use std::sync::mpsc::channel;
 
-    use super::{Copier, Last, Progress};
+    use bevy::render::render_resource::PollType;
+
+    use super::{Copier, Last, Progress, Unseen};
+    use crate::start::tests::open_card;
+
+    #[test]
+    fn a_graphics_card_that_is_behind_gets_no_more_drawings() {
+        let (device, queue) = open_card();
+        let unseen = Unseen::default();
+        for _ in 0..Unseen::MOST {
+            assert!(unseen.has_room());
+            unseen.begin(&queue);
+        }
+        assert!(!unseen.has_room());
+        device
+            .poll(PollType::wait_indefinitely())
+            .expect("it finishes");
+        assert!(unseen.has_room());
+    }
 
     #[test]
     fn a_picture_that_was_held_back_comes_when_it_is_complete() {

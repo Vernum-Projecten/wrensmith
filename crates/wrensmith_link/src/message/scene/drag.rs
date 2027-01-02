@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ThingNumber;
-use crate::message::{Amount, HandleSpace, InputNumber, PathInProject, Position, ThingMove};
+use crate::message::{Amount, HandleSpace, InputNumber, PathInProject, Point, Position, ThingMove};
 
 /// Asks what the person drags since a press. The answer waits until something is new.
 ///
@@ -121,6 +121,23 @@ pub struct FindGround {
 pub struct FoundGround {
     /// The height of it, or nothing when nothing is there.
     pub height: Option<Amount>,
+}
+
+/// Asks where something new stands after a click in the view.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct FindPlaceAt {
+    /// The scene in the view.
+    pub scene: PathInProject,
+    /// The place in the view.
+    pub at: Point,
+}
+
+/// The answer to [`FindPlaceAt`].
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct FoundPlaceAt {
+    /// On what was clicked, or nothing when nothing is there, such as in the sky.
+    pub place: Option<Position>,
 }
 
 /// The answer to [`FindPlaces`] and [`FindPlacesIn`].

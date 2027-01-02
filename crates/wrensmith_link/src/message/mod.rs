@@ -31,6 +31,7 @@ mod question;
 mod reason;
 mod refusal;
 mod scene;
+mod small;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -50,15 +51,18 @@ pub use question::{
 pub use reason::{Reason, ReasonCode};
 pub use refusal::Refusal;
 pub use scene::{
-    AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
-    Dragged, EditScene, EndDrag, FileAnswer, FindGround, FindPlaces, FindPlacesIn, FollowDrag,
-    ForgetScene, ForgetWork, FoundGround, FoundPlaces, GoToStep, GroupThings, ListSteps,
-    ListThings, LookAtScene, PartInfo, PlaceThings, ReadThing, ReadTree, Redo, RelatedInfo,
-    SaveScene, SceneAuthor, SceneBytes, SceneChanges, SceneCommand, SceneEdit, SceneEdited,
-    SceneFile, SceneState, SceneText, ShowScene, StepInfo, StepNumber, Steps, ThingAt,
-    ThingContent, ThingHolder, ThingInTree, ThingInfo, ThingNumber, ThingParts, ThingPlace, Things,
-    Undo, UngroupThings, UnixMillis, ValueInside,
+    AnswerFileChange, ChangeShown, ChangedBy, ChangedTopic, ChosenSide, CompareWithFile,
+    ComparedMoment, ComparedScene, CompleteValues, CompletedValues, CopiedThings, CopyThings,
+    Dragged, EditScene, EndDrag, FileAnswer, FindGround, FindPlaceAt, FindPlaces, FindPlacesIn,
+    FollowDrag, ForgetScene, ForgetWork, FoundChange, FoundClash, FoundDifference, FoundGround,
+    FoundPlaceAt, FoundPlaces, GoToStep, GroupThings, KeepBoth, ListSteps, ListThings, LookAtScene,
+    PartInfo, PlaceThings, ReadThing, ReadTree, Redo, RelatedInfo, SaveScene, SceneAuthor,
+    SceneBytes, SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneFile, SceneState,
+    SceneText, ShowScene, StepInfo, StepNumber, Steps, ThingAt, ThingContent, ThingHolder,
+    ThingInTree, ThingInfo, ThingNumber, ThingParts, ThingPlace, Things, ToldApart, Undo,
+    UngroupThings, UnixMillis, ValueInside, WhatChanged,
 };
+pub use small::{DrawSmallPicture, SmallPicture};
 pub use text::{Text, TextTooLong};
 pub use values::{
     ChoiceInfo, DescribeTypes, DescribedTypes, FieldInfo, LeftOutPart, PartFrom, PartNow,

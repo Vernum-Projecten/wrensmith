@@ -4,15 +4,18 @@
 //! What a person sees when something is wrong with the file of an open scene, or with saving it.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
     AnyElement, App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div,
+    rems,
 };
 use wrensmith_desk::DeskError;
-use wrensmith_link::message::{PathInProject, Refusal, SceneFile};
+use wrensmith_link::message::{FileAnswer, PathInProject, Refusal, SceneFile};
 
+use super::compare::{self, Comparing};
 use super::open::{NotSaved, OpenScenes, Opened, Saving};
 use super::view::SceneView;
 use super::{name, reasons};
@@ -24,6 +27,9 @@ use crate::projects;
 
 /// What a button of the bar does with the scene.
 type Act = fn(&mut OpenScenes, &PathInProject, &mut Context<OpenScenes>);
+
+/// The least width of the view where the buttons about a changed file stand in one row, in root sizes.
+const ROOM_FOR_ALL: f32 = 42.;
 
 impl SceneView {
     /// Returns what the app saw at the file of an open scene. While the folder is away, the window says that in
@@ -102,23 +108,72 @@ impl SceneView {
             }
             _ => (Text::new("scene.file_gone.save"), OpenScenes::save_shown),
         };
+        let is_changed = file == SceneFile::Changed;
         let save = if is_saving {
             button("save-again", Text::new("scene.file_gone.saving"))
                 .icon(Spinner::new().small())
                 .off_because(Some(Text::new("scene.file_gone.is_saving")))
         } else {
-            button_with_icon("save-again", IconName::Save, save_name, cx)
-                .on_click(cx.listener(move |this, _, window, cx| this.do_it(save, window, cx)))
+            button_with_icon("save-again", IconName::Save, save_name, cx).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    if is_changed {
+                        // It counts only for the file that was compared.
+                        this.focus.focus(window, cx);
+                        let over = FileAnswer::KeepScene;
+                        this.comparing.update(cx, |it, cx| it.answer(over, cx));
+                    } else {
+                        this.do_it(save, window, cx);
+                    }
+                },
+            ))
         };
-        let take = (file == SceneFile::Changed && !is_saving).then(|| {
-            let take = Text::new("scene.file_changed.take");
-            button_with_icon("take-file", IconName::RefreshCw, take, cx).on_click(
-                cx.listener(|this, _, window, cx| this.do_it(OpenScenes::take_file, window, cx)),
-            )
-        });
         let (looks, scroll) = ((colour, icon), &self.words);
-        let buttons = take.into_iter().chain([save]);
+        let buttons = if is_changed && !is_saving {
+            self.about_both(save, window, cx)
+        } else {
+            vec![save]
+        };
         Some(line(id, looks, words, scroll, buttons, window, cx))
+    }
+
+    /// Returns the buttons for a file that another program changed. With little room there is one, and its window has the
+    /// others.
+    fn about_both(&self, save: Button, window: &Window, cx: &Context<Self>) -> Vec<Button> {
+        let compare = Text::new("scene.file_changed.compare");
+        let compare = button_with_icon("compare-file", IconName::Columns2, compare, cx).on_click(
+            cx.listener(|this, _, window, cx| {
+                compare::show(&this.comparing, &this.focus, window, cx);
+            }),
+        );
+        if self.width.get() < rems(ROOM_FOR_ALL).to_pixels(window.rem_size()) {
+            return vec![compare];
+        }
+        let comparing = self.comparing.read(cx);
+        let has_choices = comparing.has_choices();
+        // Nobody knows yet which contents of the file it would replace.
+        let save = save.off_because(comparing.looks());
+        let keep = Text::new("scene.file_changed.keep");
+        let cannot = || Text::new("scene.compare.cannot");
+        let why_not = comparing
+            .looks()
+            .or_else(|| comparing.has_failed().then(cannot));
+        let keep = button_with_icon("keep-both-in-line", IconName::Merge, keep, cx)
+            .loading(comparing.is_keeping())
+            .off_because(why_not)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.focus.focus(window, cx);
+                this.comparing.update(cx, Comparing::keep);
+            }));
+        let take = Text::new("scene.file_changed.take");
+        let take = button_with_icon("take-file", IconName::RefreshCw, take, cx).on_click(
+            cx.listener(|this, _, window, cx| this.do_it(OpenScenes::take_file, window, cx)),
+        );
+        // What nearly everybody wants comes first. With something to choose, that is the window.
+        if has_choices {
+            vec![compare, take, save]
+        } else {
+            vec![keep, compare, take, save]
+        }
     }
 
     fn do_it(&mut self, what: Act, window: &mut Window, cx: &mut Context<Self>) {

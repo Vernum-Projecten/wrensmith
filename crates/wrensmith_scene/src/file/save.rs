@@ -3,6 +3,8 @@
 
 //! Writes the file of a scene. Only the app does that.
 
+use std::sync::Arc;
+
 use wrensmith_bsn::Mistake;
 use wrensmith_place::ProjectPath;
 use wrensmith_project::{Access, SaveError, Saving, save_in_project};
@@ -10,6 +12,7 @@ use wrensmith_project::{Access, SaveError, Saving, save_in_project};
 use super::{Fingerprint, Known, ReadError, Saved, fingerprint};
 use crate::document::Document;
 use crate::history::OpenScene;
+use crate::join::Start;
 
 /// A reason why a scene was not saved. The old file is still whole.
 #[derive(Debug, thiserror::Error)]
@@ -64,7 +67,7 @@ impl ToSave {
         Document::read(&self.text)?;
         let text = self.text.as_bytes();
         match save_in_project(place, text, Access::LikeOtherFiles, is_known)? {
-            Saving::Saved => Ok(self.saved),
+            Saving::Saved => Ok(self.saved.clone()),
             Saving::Stopped => Err(SaveSceneError::ChangedOutside),
         }
     }
@@ -89,10 +92,14 @@ impl OpenScene {
             others: self.newest_of_others(),
             number,
             fingerprint,
+            start: Arc::new(Start {
+                text: text.clone(),
+                things: self.document.all_things(),
+            }),
         };
         // One that may replace nothing is refused, so the file never has it from us.
         if !replaces.0.is_empty() {
-            self.saving.push(saved);
+            self.saving.push(saved.clone());
         }
         ToSave {
             text,

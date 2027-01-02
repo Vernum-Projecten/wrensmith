@@ -152,7 +152,7 @@ impl Hand {
             asker.pictures(piece)?;
         }
         let changes = vec![ViewChange::Tool(HandleTool::Move)];
-        asker.pictures(ChangeView { changes })?;
+        asker.pictures(ChangeView { changes, number: 0 })?;
         asker.pictures(Select {
             scene: scene(),
             what: SelectWhat::Things(vec![number(one(&held)?)]),

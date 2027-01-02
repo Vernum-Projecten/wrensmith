@@ -38,8 +38,8 @@ pub(crate) use aims::tell as tell_aims;
 pub(crate) use body::{Bodies, Body};
 pub(crate) use coming::Coming;
 pub(crate) use hidden::HiddenOrLocked;
-pub(crate) use outline::{COLOUR, DeepOutline, EDGE, LAYER, scale_of};
-pub(crate) use pick::{Mark, Marks, Picker};
+pub(crate) use outline::{COLOUR, DeepOutline, EDGE, LAYER, Outlined, scale_of};
+pub(crate) use pick::{Mark, Marks, Picker, Surface};
 pub(crate) use twin::Twin;
 pub(crate) use unseen::tell as tell_unseen;
 

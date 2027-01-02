@@ -49,7 +49,6 @@ impl Render for Browser {
         self.follow_the_focus(window);
         // It keeps its height, so that nothing jumps from one group to another.
         let height = (size.height - palette::top(window, cx) * 2.).min(scaled(466., cx));
-        let asks = Text::new("add.placeholder");
         let is_searching = self.is_searching(cx);
         let body = if is_searching {
             // The list has its new rows only after they are drawn.
@@ -69,7 +68,7 @@ impl Render for Browser {
             .id("add")
             .test_support()
             .role(Role::Search)
-            .aria_label(asks)
+            .aria_label(self.asks)
             .w_full()
             .h(height)
             .child(v_flex().flex_1().min_h_0().child(body))
@@ -134,7 +133,7 @@ impl Browser {
         let look = Icon::new(IconName::Search).text_color(cx.theme().muted_foreground);
         let field = Input::new(&self.field)
             .large()
-            .aria_label(Text::new("add.placeholder"))
+            .aria_label(self.asks)
             .prefix(look)
             .appearance(false)
             .p_0();
@@ -459,7 +458,7 @@ impl Browser {
             .searchable(false)
             .bordered(false)
             .rounded(cx.theme().radius_lg)
-            .aria_label(Text::new("add.placeholder"))
+            .aria_label(self.asks)
             .size_full()
             .max_h(rems(100.))
             .header(move |_, _, cx| top(cx))
@@ -539,7 +538,12 @@ impl Browser {
 
     /// Says what the keys do.
     fn hints(&self, is_searching: bool, cx: &App) -> Div {
-        let (adds, back) = (Text::new("add.enter"), Text::new("add.escape"));
+        let adds = if self.is_here {
+            Text::new("add.enter_here")
+        } else {
+            Text::new("add.enter")
+        };
+        let back = Text::new("add.escape");
         let words = match is_searching {
             true if self.sections.is_empty() => vec![back],
             true => vec![Text::new("add.arrows"), adds, back],

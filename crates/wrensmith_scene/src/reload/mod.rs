@@ -9,14 +9,37 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::document::{Broken, Change, Frame, Kind, List, ListId, Part, Thing, ThingId, Tree};
 use crate::edit::{EditError, Work};
-use matching::Pairs;
+use matching::{Pairs, Sure};
 
 /// Makes the scene the same as another one, and returns the things that differ.
 pub(crate) fn follow(work: &mut Work<'_>, other: &Tree) -> Result<Vec<ThingId>, EditError> {
+    let pairs = matching::find(work.tree, other, Sure::Roughly);
+    follow_pairs(work, other, pairs)
+}
+
+/// Returns the things of the other scene that are surely in this one too, each with the one here.
+pub(crate) fn same_things(tree: &Tree, other: &Tree) -> BTreeMap<ThingId, ThingId> {
+    matching::find(tree, other, Sure::Certainly).things
+}
+
+/// Makes the scene the same as another one of which it is known which things are the same.
+pub(crate) fn follow_known(
+    work: &mut Work<'_>,
+    other: &Tree,
+    things: BTreeMap<ThingId, ThingId>,
+) -> Result<Vec<ThingId>, EditError> {
+    let pairs = Pairs::known(work.tree, other, things);
+    follow_pairs(work, other, pairs)
+}
+
+fn follow_pairs(
+    work: &mut Work<'_>,
+    other: &Tree,
+    pairs: Pairs,
+) -> Result<Vec<ThingId>, EditError> {
     if work.tree.mark != other.mark {
         work.apply(Change::Mark(other.mark))?;
     }
-    let pairs = matching::find(work.tree, other);
     let mut follower = Follower::prepare(work, other, pairs);
     let all = other.all_of(other.top);
     for thing in &all {
@@ -194,7 +217,7 @@ impl<'w, 'a, 'o> Follower<'w, 'a, 'o> {
 }
 
 /// Finds the most places that already stand in the right order, so that few things move.
-fn longest_rise(numbers: &[usize]) -> Vec<usize> {
+pub(crate) fn longest_rise(numbers: &[usize]) -> Vec<usize> {
     // For each length, where the rise of that length with the lowest end stops.
     let mut ends: Vec<usize> = Vec::new();
     let mut before: Vec<Option<usize>> = Vec::with_capacity(numbers.len());

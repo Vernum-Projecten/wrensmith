@@ -26,13 +26,13 @@ use crate::scene::ShownScene;
 use crate::select::{Bodies, Twin};
 
 /// How far from the edge of a thing it looks for the ground, so that a wall beside it is none.
-const INSET: f32 = 0.01;
+pub(super) const INSET: f32 = 0.01;
 
 /// How far from the feet of a thing something still counts as the ground that it stands on.
 const NEAR: f32 = 0.001;
 
 /// Works out where everything is. The last edit can be newer than that, because Bevy does it at the end of a round.
-fn knows_all_places(world: &mut World) -> bool {
+pub(super) fn knows_all_places(world: &mut World) -> bool {
     let all = [
         world.run_system_cached(mark_dirty_trees),
         world.run_system_cached(propagate_parent_transforms),
@@ -44,6 +44,11 @@ fn knows_all_places(world: &mut World) -> bool {
 /// Returns the height at which something new stands in this place. That is the first surface straight down from the height
 /// of `eye`, also a roof, because a person who looks down on it sees what stands there.
 pub(crate) fn ground_at(world: &mut World, place: Vec3, eye: f32) -> Option<f32> {
+    top_at(world, place, eye).map(|(height, _)| height)
+}
+
+/// Returns the same with the thing that has this surface.
+pub(super) fn top_at(world: &mut World, place: Vec3, eye: f32) -> Option<(f32, Option<ThingId>)> {
     if !knows_all_places(world) {
         return None;
     }
@@ -52,7 +57,10 @@ pub(crate) fn ground_at(world: &mut World, place: Vec3, eye: f32) -> Option<f32>
         .ok()?
 }
 
-fn ground_here(In((place, eye)): In<(Vec3, f32)>, mut all: Falling) -> Option<f32> {
+fn ground_here(
+    In((place, eye)): In<(Vec3, f32)>,
+    mut all: Falling,
+) -> Option<(f32, Option<ThingId>)> {
     let (shown, parents, twins) = (&all.shown, &all.parents, &all.twins);
     let is_ground = |entity| !twins.contains(entity) && shown.contains(entity, parents);
     let settings = MeshRayCastSettings {
@@ -64,7 +72,8 @@ fn ground_here(In((place, eye)): In<(Vec3, f32)>, mut all: Falling) -> Option<f3
     let start = Vec3::new(place.x, eye.max(place.y + INSET), place.z);
     let ray = Ray3d::new(start, Dir3::NEG_Y);
     let hits = all.rays.cast_ray(ray, &settings);
-    hits.first().map(|(_, hit)| hit.point.y)
+    hits.first()
+        .map(|(entity, hit)| (hit.point.y, shown.thing_of(*entity, parents)))
 }
 
 /// Returns where these things stand on what is below them.

@@ -149,6 +149,14 @@ type Boxed = (
     &'static InheritedVisibility,
 );
 
+/// What a click meets.
+pub(crate) struct Surface {
+    pub(crate) thing: Option<ThingId>,
+    pub(crate) place: Vec3,
+    /// The direction out of the thing, with the length 1. What is only a box to us has none.
+    pub(crate) out: Vec3,
+}
+
 /// Finds things from places in the view.
 #[derive(SystemParam)]
 pub(crate) struct Picker<'w, 's> {
@@ -173,6 +181,24 @@ impl Picker<'_, '_> {
 
     /// Returns what the line meets, with how far away it is, in no order.
     fn hits(&mut self, ray: Ray3d) -> Vec<(Entity, f32)> {
+        let hits = self.surfaces(ray).into_iter();
+        hits.map(|(entity, distance, _)| (entity, distance))
+            .collect()
+    }
+
+    /// Returns the nearest surface under the pointer.
+    pub(crate) fn surface_at(&mut self, at: Vec2) -> Option<Surface> {
+        let ray = self.ray(at)?;
+        let hits = self.surfaces(ray).into_iter();
+        let nearest = hits.min_by(|(_, one, _), (_, other, _)| one.total_cmp(other));
+        nearest.map(|(entity, distance, out)| Surface {
+            thing: self.scene.thing_of(entity, &self.parents),
+            place: ray.get_point(distance),
+            out,
+        })
+    }
+
+    fn surfaces(&mut self, ray: Ray3d) -> Vec<(Entity, f32, Vec3)> {
         let (scene, parents, skeletons) = (&self.scene, &self.parents, &self.skeletons);
         let twins = &self.twins;
         let is_ours = |entity| {
@@ -187,13 +213,15 @@ impl Picker<'_, '_> {
             early_exit_test: &|_| false,
         };
         let found = self.rays.cast_ray(ray, &settings).iter();
-        let mut hits: Vec<_> = found.map(|(entity, hit)| (*entity, hit.distance)).collect();
+        let mut hits: Vec<_> = found
+            .map(|(entity, hit)| (*entity, hit.distance, towards(ray, hit.triangle)))
+            .collect();
         for (entity, size, place, visible) in &self.boxes {
             if visible.get()
                 && let Some(distance) = distance_to(ray, size, place)
                 && self.scene.contains(entity, &self.parents)
             {
-                hits.push((entity, distance));
+                hits.push((entity, distance, Vec3::ZERO));
             }
         }
         hits
@@ -221,6 +249,20 @@ impl Picker<'_, '_> {
         });
         let nearest = marks.min_by(|(_, one), (_, other)| one.total_cmp(other));
         nearest.map(|(entity, _)| entity)
+    }
+}
+
+/// Returns the direction of a triangle that this line meets, towards where the line comes from. The normal that Bevy
+/// gives is longer and turned the wrong way when the thing is scaled.
+fn towards(ray: Ray3d, triangle: Option<[Vec3; 3]>) -> Vec3 {
+    let Some([one, two, three]) = triangle else {
+        return Vec3::ZERO;
+    };
+    let out = (two - one).cross(three - one).normalize_or_zero();
+    if out.dot(*ray.direction) > 0.0 {
+        -out
+    } else {
+        out
     }
 }
 

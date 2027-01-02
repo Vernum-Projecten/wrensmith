@@ -103,6 +103,7 @@ fn the_person_chooses_when_both_changed() -> Outcome {
     let answer = |answer| AnswerFileChange {
         scene: scene(),
         answer,
+        seen: None,
     };
     let refused = app.ask(answer(FileAnswer::TakeFile));
     assert_eq!(refused, Err(DeskError::Refused(Refusal::NothingAsked)));
@@ -152,6 +153,7 @@ fn a_save_after_undo_of_the_file_asks_first() -> Outcome {
     let answer = |answer| AnswerFileChange {
         scene: scene(),
         answer,
+        seen: None,
     };
     app.ask(answer(FileAnswer::TakeFile))?;
     undo()?;
@@ -199,6 +201,7 @@ fn undo_of_a_file_that_was_taken_by_itself_asks_too() -> Outcome {
     app.ask(AnswerFileChange {
         scene: scene(),
         answer: FileAnswer::TakeFile,
+        seen: None,
     })?;
     assert_eq!(app.text(), door(5));
     assert!(!app.state()?.is_unsaved);
@@ -253,6 +256,7 @@ fn a_file_that_is_no_scene_any_more_changes_nothing() -> Outcome {
     let refused = app.ask(AnswerFileChange {
         scene: scene(),
         answer: FileAnswer::TakeFile,
+        seen: None,
     });
     assert!(
         matches!(
@@ -267,6 +271,7 @@ fn a_file_that_is_no_scene_any_more_changes_nothing() -> Outcome {
     app.ask(AnswerFileChange {
         scene: scene(),
         answer: FileAnswer::KeepScene,
+        seen: None,
     })?;
     app.ask(SaveScene { scene: scene() })?;
     assert_eq!(place.read()?, TEXT);

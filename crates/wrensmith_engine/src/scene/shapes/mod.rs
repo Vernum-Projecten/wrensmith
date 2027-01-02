@@ -11,12 +11,16 @@ use bevy::asset::{
     Asset, AssetEvent, AssetEventSystems, AssetId, AssetServer, AssetTrackingSystems, Assets,
     Handle,
 };
+#[cfg(feature = "own")]
+use bevy::ecs::change_detection::Mut;
 use bevy::ecs::change_detection::{DetectChanges as _, Res, ResMut};
 use bevy::ecs::component::{Component, Mutable};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::system::{Commands, Local, Query, SystemParam};
+#[cfg(feature = "own")]
+use bevy::ecs::world::World;
 use bevy::image::Image;
 use bevy::light::{
     ClusteredDecal, DirectionalLightTexture, EnvironmentMapLight, FogVolume,
@@ -167,6 +171,26 @@ fn take_out(place: &mut dyn PartialReflect, picture: AssetId<Image>) -> bool {
         }
     }
     !pictures_of(place).contains(&picture)
+}
+
+/// Takes the pictures that did not load out of every material. Bevy draws nothing of a shape while one of them is missing.
+#[cfg(feature = "own")]
+pub(crate) fn leave_out_missing(world: &mut World) {
+    world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+        let files = world.resource::<AssetServer>();
+        let is_missing = |picture: &AssetId<Image>| files.load_state(*picture).is_failed();
+        let all: Vec<_> = materials
+            .iter()
+            .map(|(id, one)| (id, pictures_of(one)))
+            .collect();
+        for (material, pictures) in all {
+            for picture in pictures.into_iter().filter(is_missing) {
+                if let Some(mut material) = materials.get_mut(material) {
+                    take_out(material.as_partial_reflect_mut(), picture);
+                }
+            }
+        }
+    });
 }
 
 fn check_components<T>(app: &mut App, shape: Shape)

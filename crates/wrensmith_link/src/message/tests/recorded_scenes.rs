@@ -5,9 +5,10 @@
 
 use super::super::{
     Amount, ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, Event, FindGround,
-    FindPlaces, FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaces, HandleSpace,
-    InputNumber, Position, Reason, ReasonCode, Refusal, SceneChanges, SceneFile, SceneState,
-    ShowScene, StepNumber, ThingAt, ThingMove, ThingNumber, ThingParts, ValueInside,
+    FindPlaceAt, FindPlaces, FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaceAt,
+    FoundPlaces, HandleSpace, InputNumber, Point, Position, Reason, ReasonCode, Refusal,
+    SceneChanges, SceneFile, SceneState, ShowScene, StepNumber, ThingAt, ThingMove, ThingNumber,
+    ThingParts, ValueInside,
 };
 use super::recorded::{Sample, path, question, sample, text};
 use crate::wire::Kind;
@@ -69,6 +70,10 @@ fn questions() -> Vec<Sample> {
             scene: scene(),
             at: Position::new(1.0, 0.0, 2.0).expect("a place"),
         }),
+        question(FindPlaceAt {
+            scene: scene(),
+            at: Point::new(640.0, 360.0).expect("a place"),
+        }),
         question(FollowDrag {
             scene: scene(),
             press: InputNumber(12),
@@ -129,6 +134,13 @@ fn answers() -> Vec<Sample> {
                 height: Amount::new(1.5),
             },
         ),
+        sample(
+            "found_place_at",
+            Kind::Answer,
+            &FoundPlaceAt {
+                place: Position::new(1.0, 0.5, 2.0),
+            },
+        ),
         sample("completed_values", Kind::Answer, &completed),
     ]
 }
@@ -183,6 +195,7 @@ fn from_the_engine() -> Vec<Sample> {
         sample("no_such_thing", Kind::Refusal, &Refusal::NoSuchThing),
         sample("edit_refused", Kind::Refusal, &refused),
         sample("file_changed", Kind::Refusal, &Refusal::FileChanged),
+        sample("compare_again", Kind::Refusal, &Refusal::CompareAgain),
         sample("not_saved", Kind::Refusal, &not_saved),
         sample("nothing_asked", Kind::Refusal, &Refusal::NothingAsked),
         sample("other_version", Kind::Refusal, &Refusal::OtherVersion),

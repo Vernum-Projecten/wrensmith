@@ -8,25 +8,32 @@ use std::time::Duration;
 
 use bevy::app::Update;
 use bevy::asset::UntypedAssetLoadFailedEvent;
+use bevy::camera::visibility::RenderLayers;
 use bevy::color::Color;
 use bevy::ecs::change_detection::ResMut;
 use bevy::ecs::component::Component;
 use bevy::ecs::message::MessageReader;
-use bevy::ecs::reflect::ReflectComponent;
+use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::ecs::resource::Resource;
+use bevy::ecs::world::World;
+use bevy::light::PointLight;
+use bevy::light::gizmos::ShowLightGizmo;
 use bevy::reflect::Reflect;
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::sprite::Sprite;
 use bevy::transform::components::Transform;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    CompleteValues, DescribeTypes, PartFrom, PartNow, ReadValues, Refusal, SceneText, ThingNumber,
-    ThingValues, TypeInfo, ValueInside, ValueKind, ValueNow, WhyLeftOut,
+    CompleteValues, DescribeTypes, PartFrom, PartNow, ReadValues, Refusal, SceneText, Select,
+    SelectHow, SelectWhat, ThingNumber, ThingValues, TypeInfo, ValueInside, ValueKind, ValueNow,
+    WhyLeftOut,
 };
+use wrensmith_loader::values::default_of;
 use wrensmith_scene::{Author, Command, Done, Edit, FoundValues, ThingId};
 
 use super::copy::Held;
 use crate::desk::{Desk, Outcome, Room, scene};
+use crate::values::Teller;
 
 const PLACE: &str = "bevy_transform::components::transform::Transform";
 const IN_WORLD: &str = "bevy_transform::components::global_transform::GlobalTransform";
@@ -363,19 +370,23 @@ fn texts(value: &ValueNow) -> Vec<&str> {
     }
 }
 
+/// Returns the parts of our list that can stand on a thing. The others are of the whole game, or Bevy makes them while it
+/// plays.
+fn parts_to_add(list: &str) -> impl Iterator<Item = &str> {
+    list.split("\n[part.\"").skip(1).filter_map(|part| {
+        let can_stand = part.contains("\nuse = \"add\"") || part.contains("\nuse = \"with\"");
+        Some(part.split_once("\"]").filter(|_| can_stand)?.0)
+    })
+}
+
 /// Bevy describes what it cannot look into by the path of its type, which says nothing to a person.
 #[test]
 fn no_value_of_a_part_in_our_list_shows_a_name_of_the_code() -> Outcome {
     let list = include_str!("../../../../../data/bevy/parts.toml");
-    let parts = list.split("\n[part.\"").skip(1).filter_map(|part| {
-        // The others are of the whole game, or Bevy makes them while it plays.
-        let can_stand = part.contains("\nuse = \"add\"") || part.contains("\nuse = \"with\"");
-        part.split_once("\"]").filter(|_| can_stand)
-    });
     let room = Room::new()?;
     let mut desk = room.start()?;
     let (mut told, mut raw) = (0, Vec::new());
-    for (name, _) in parts {
+    for name in parts_to_add(list) {
         let held = Held::new(&format!("#Thing {name}\n"))?;
         held.show(&mut desk)?;
         let values = read(&mut desk, &held, 1)?;
@@ -390,6 +401,127 @@ fn no_value_of_a_part_in_our_list_shows_a_name_of_the_code() -> Outcome {
     }
     assert!(told > 100, "{told}");
     assert!(raw.is_empty(), "{raw:#?}");
+    Ok(())
+}
+
+/// The view switches cameras off, and it puts what is selected on a layer of its own. A person never reads that, because
+/// they would take it for their own setting. A plain world of Bevy says what each part really brings along.
+#[test]
+fn what_the_view_does_for_itself_is_not_told() -> Outcome {
+    let list = include_str!("../../../../../data/bevy/parts.toml");
+    let named = |name: &str| list.contains(&format!("[part.\"{name}\"]"));
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let nobody = |_| None;
+    let (mut told, mut ours) = (0, Vec::new());
+    for name in parts_to_add(list) {
+        let held = Held::new(&format!("#Thing {name}\n"))?;
+        held.show(&mut desk)?;
+        desk.ask(Select {
+            scene: scene(),
+            what: SelectWhat::Things(vec![ThingNumber(1)]),
+            how: SelectHow::Only,
+        })?;
+        desk.round();
+        desk.round();
+        let values = read(&mut desk, &held, 1)?;
+        let registry = desk.app.world().resource::<AppTypeRegistry>().clone();
+        let registry = registry.read();
+        let Some(kind) = registry.get_with_type_path(name) else {
+            continue;
+        };
+        let (Some(start), Some(component)) = (default_of(kind), kind.data::<ReflectComponent>())
+        else {
+            continue;
+        };
+        let mut plain = World::new();
+        let mut plain = plain.spawn_empty();
+        component.insert(&mut plain, start.as_partial_reflect(), &registry);
+        let files = crate::scene::files_now(desk.app.world());
+        for part in &values.parts {
+            let brought = part.name.as_str();
+            let kind = registry.get_with_type_path(brought);
+            let Some(kind) = kind.filter(|_| named(brought)) else {
+                continue;
+            };
+            let wanted = kind.data::<ReflectComponent>();
+            let wanted = wanted.and_then(|it| it.reflect(&plain));
+            let mut teller = Teller::new(&registry, &files, &nobody);
+            let wanted = wanted.map(|it| teller.tell(it.as_partial_reflect()));
+            told += 1;
+            if wanted.as_ref() != Some(&part.value) {
+                ours.push(format!("{name}, {brought}: {:?}, {wanted:?}", part.value));
+            }
+        }
+    }
+    assert!(told > 150, "{told}");
+    assert!(ours.is_empty(), "{ours:#?}");
+    Ok(())
+}
+
+/// What is selected gets a layer for its outline, and a light shows how far it reaches.
+#[test]
+fn what_the_view_puts_on_a_selected_thing_is_not_told() -> Outcome {
+    const LAYERS: &str = "bevy_camera::visibility::RenderLayers";
+    const REACH: &str = "bevy_light::gizmos::ShowLightGizmo";
+    let held = Held::new(
+        "#Lamp bevy_light::point_light::PointLight
+--
+#Picture bevy_sprite::sprite::Sprite { custom_size: Some(glam::Vec2 { x: 1.0, y: 1.0 }) }
+",
+    )?;
+    let around = tempfile::tempdir()?;
+    let mut asker = super::Asker::in_project(around.path())?;
+    for piece in held.pieces() {
+        asker.pictures(piece)?;
+    }
+    for (number, ours) in [(1, REACH), (2, LAYERS)] {
+        let thing = ThingNumber(number);
+        asker.pictures(Select {
+            scene: scene(),
+            what: SelectWhat::Things(vec![thing]),
+            how: SelectHow::Only,
+        })?;
+        let world = asker.app.world_mut();
+        let (lit, layered) = (
+            world
+                .query::<(&ShowLightGizmo, &PointLight)>()
+                .iter(world)
+                .count(),
+            world
+                .query::<(&RenderLayers, &Sprite)>()
+                .iter(world)
+                .count(),
+        );
+        assert_eq!((lit, layered), if number == 1 { (1, 0) } else { (0, 1) });
+        let (_, values) = asker.asks(ReadValues {
+            scene: scene(),
+            version: held.version,
+            thing,
+        })?;
+        let values = values?;
+        assert!(
+            values.parts.iter().all(|part| part.name.as_str() != ours),
+            "{ours}"
+        );
+    }
+    Ok(())
+}
+
+/// The app offers to remove only what then is gone.
+#[test]
+fn a_part_says_what_else_gives_it_to_the_thing() -> Outcome {
+    let room = Room::new()?;
+    let mut desk = room.start()?;
+    let lamp = "bevy_light::point_light::PointLight";
+    let held = Held::new(&format!("#Lamp {PLACE} {lamp}\n--\n#Empty {PLACE}\n"))?;
+    held.show(&mut desk)?;
+    let values = read(&mut desk, &held, 1)?;
+    let needed = Some(PartFrom::Parts(vec![lamp.into()]));
+    assert_eq!(part(&values, PLACE).without_file, needed);
+    assert_eq!(part(&values, lamp).without_file, None);
+    let values = read(&mut desk, &held, 2)?;
+    assert_eq!(part(&values, PLACE).without_file, None);
     Ok(())
 }
 

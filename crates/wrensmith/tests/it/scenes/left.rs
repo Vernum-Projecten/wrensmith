@@ -156,7 +156,7 @@ fn a_folder_that_is_replaced_in_another_question_loses_no_work(cx: &mut TestAppC
     for scene in ["herd.bsn", "other.bsn"] {
         fs::write(folder.join("assets").join(scene), "#Tree\n").unwrap();
     }
-    wait_words("Another program changed the file of herd.bsn", cx);
+    wait_words("Another program changed herd.bsn too", cx);
     act(window, "wrensmith::CloseProject", cx);
     wait_id("unsaved-question", cx);
     click("save-and-close", cx);

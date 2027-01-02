@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9f3512d4fedad74f0dbe33adba854fbb5740cdd3d35f95556593cf37efeadfc9 # shrinks to before = [(File, (0, Index(0), Index(0), 0)), (File, (0, Index(0), Index(0), 0)), (Person, (9, Index(0), Index(0), 0)), (File, (0, Index(0), Index(0), 0))], yours = [(9, Index(0), Index(0), 0), (9, Index(0), Index(0), 0)], file = [], comment = None, sides = [false]
+cc cdf8971c31c5074c345732fa8d09418e07b7b58f178ead6cec94c5d616b7d55c # shrinks to before = [], yours = [(2, Index(16397105843297379215), Index(0), 0), (0, Index(0), Index(0), 0)], file = [(2, Index(16397105843297379215), Index(0), 0), (1, Index(0), Index(16397105843297379215), 0)], comment = None, sides = [true]
+cc 346e5b6a554bccfcc74f47c7a803321a07e0624836789aaeb060d5c38ae82844 # shrinks to before = [(File, (0, Index(0), Index(0), 0)), (Person, (9, Index(0), Index(0), 0)), (File, (0, Index(0), Index(0), 4)), (Person, (11, Index(0), Index(0), 0))], yours = [(9, Index(0), Index(0), 0)], file = [], comment = None, sides = [false]

@@ -20,6 +20,8 @@ use wrensmith_link::message::{Asked, Done, OpenProject, Question, Refusal};
 use wrensmith_place::ProjectRoot;
 
 use crate::scene::{self, Files};
+#[cfg(feature = "own")]
+use crate::small;
 #[cfg(test)]
 pub(crate) use held::find_places;
 use held::{Following, Values};
@@ -33,6 +35,7 @@ pub(crate) struct QuestionPlugin;
 impl Plugin for QuestionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Questions>()
+            .init_resource::<viewing::Newest>()
             .init_resource::<Following>()
             .init_resource::<Values>()
             .init_resource::<held::Selections>()
@@ -104,9 +107,11 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
         }),
         Asked::ReadView(_, reply) => answer(reply, || Ok(viewing::state(world))),
         Asked::ChangeView(question, reply) => {
+            world.insert_resource(viewing::Newest(question.number));
             answer(reply, || viewing::change(world, &question.changes));
         }
         Asked::MoveCamera(question, reply) => {
+            world.insert_resource(viewing::Newest(question.number));
             answer(reply, || viewing::move_camera(world, &question.to));
         }
         Asked::Select(question, reply) => answer(reply, || viewing::select(world, question)),
@@ -114,6 +119,10 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             viewing::hide_and_lock(world, question);
             Ok(Done::new())
         }),
+        #[cfg(feature = "own")]
+        Asked::DrawSmallPicture(question, reply) => small::ask(world, question, reply),
+        #[cfg(not(feature = "own"))]
+        Asked::DrawSmallPicture(_, reply) => reply.refuse(Refusal::NotUnderstood),
         asked => held::begin(world, asked),
     }
 }

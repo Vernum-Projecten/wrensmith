@@ -162,7 +162,7 @@ impl FullscreenMaterial for FlatOutline {
 
 /// Something on the layer of the outline, with the layers that the scene gave it.
 #[derive(Component, Debug)]
-struct Outlined(Option<RenderLayers>);
+pub(crate) struct Outlined(pub(crate) Option<RenderLayers>);
 
 type OtherLayers = (With<Outlined>, Changed<RenderLayers>);
 

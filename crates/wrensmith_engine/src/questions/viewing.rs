@@ -4,6 +4,7 @@
 //! The view and the selection, for whoever asks: the app, its menus or an agent.
 
 use bevy::ecs::query::With;
+use bevy::ecs::resource::Resource;
 use bevy::ecs::system::RunSystemOnce as _;
 use bevy::ecs::world::World;
 use bevy::math::{Dir3, EulerRot, Quat, Vec2, Vec3};
@@ -24,6 +25,10 @@ use crate::show::Shown;
 use crate::tools::{self, Aside, Group, Shift, Tools};
 use crate::view::{self, ViewCamera};
 
+/// The number of the last question that changed the view.
+#[derive(Clone, Copy, Default, Resource)]
+pub(super) struct Newest(pub(super) u64);
+
 /// Returns how the view stands. Before there is a camera, it is the usual one.
 pub(super) fn state(world: &mut World) -> ViewState {
     let mut state = ViewState::default();
@@ -40,6 +45,7 @@ pub(super) fn state(world: &mut World) -> ViewState {
     state.cameras = shown.cameras;
     state.empty = shown.empty;
     state.sky = shown.sky;
+    state.after = world.get_resource::<Newest>().map_or(0, |it| it.0);
     state.up_is_down = world.resource::<UpIsDown>().0;
     state.speed = Amount::new(world.resource::<Speed>().0).unwrap_or_default();
     let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
@@ -347,7 +353,11 @@ pub(super) fn hide_and_lock(world: &mut World, question: HideAndLock) {
 }
 
 /// Returns a place in the view in units of the interface.
-fn in_view(world: &mut World, scene: &PathInProject, at: Point) -> Result<Vec2, Refusal> {
+pub(super) fn in_view(
+    world: &mut World,
+    scene: &PathInProject,
+    at: Point,
+) -> Result<Vec2, Refusal> {
     if scene::in_view(world) != Some(scene) {
         return Err(Refusal::NotInView);
     }

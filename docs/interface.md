@@ -226,11 +226,21 @@ selects them again, until the next edit. When a save fails, the same line over t
 text in a small window the words of such a line have the whole width, and the button stands below them with its name.
 The line can cover the whole view then, and longer words scroll. Over a card, such as that of an empty scene, and in the
 inspector it takes no more than half, and scrolls with its buttons. When another program changed the file and the scene
-has work that nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save
-over the file" writes the scene. Undo that takes the work of the other program out of the scene brings the question
-back, so no save writes over that work by itself. "Compare…" and "Keep both" come beside them in 0.3.0. In a tight
-window the line then has only "Compare…", and its window has the rest. A file that is no scene any more has that button
-too. "Save all" in the File menu writes every open scene with unsaved work, also one without a tab.
+has work that nobody saved, the line asks what should stay. "Keep both" takes the changes of the file beside yours in
+one step, which undo takes back. "Use the file" takes what the file has, and undo brings the work back. "Save over the
+file" writes the scene. Undo that takes the work of the other program out of the scene brings the question back, so no
+save writes over that work by itself. A file that is no scene any more has the last button too.
+
+"Compare…" opens a window that names what you changed and what changed in the file. When both changed the same thing in
+another way, you choose for each one which counts, and "Keep both" waits for that. A line stands below each number that
+is not what it was. A question about a thing that one of the two deleted also names what the other one changed in it,
+because that goes too. Two values that differ never look the same, and things with the same name have what they are in
+beside it. Nothing is written to the file before you save. Every button counts only for what the window showed: when the
+scene or the file changed since, it asks once more. "Save over the file" in the bar does the same. Where the view has
+little room, the line has only "Compare…", and its window has the other buttons. In the smallest window with large text
+the whole first choice is in sight, and how many are left stays in its place while the choices scroll.
+
+"Save all" in the File menu writes every open scene with unsaved work, also one without a tab.
 
 A tab with unsaved work has a dot before its name. A name that you still type in the tree and a thing that you still drag
 count as work too, and a save takes the name along. Before such a tab, its project, the app or a restart for a new
@@ -705,7 +715,10 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   is refused with the reason, also through other scenes, and the same counts when you paste. Light from a picture of the sky
   takes only a picture with six sides, because the game stops with another one, and an AI tool gets the same answer. Enter puts the thing where the middle of the view meets the ground,
   on top of what stands there, also of a roof that you look down on,
-  and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
+  and selects it. From the menu of a right click in the view it goes where you clicked: on top of the thing there, in
+  front of a wall whose top you do not see, on the ground, or at the click itself from a straight side and in 2D. The
+  field then asks "What do you want to add here?", and the hint is "Enter adds it where you clicked". A click into the
+  sky meets nothing, so the window asks as usual and the thing comes where you look. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
   button that opens the window.
 - **Panels at the bottom** are Assets, Terminal, Console and Problems in every place. A place can have one of its own,
   such as the timeline in Animation and the mixer in Sound.

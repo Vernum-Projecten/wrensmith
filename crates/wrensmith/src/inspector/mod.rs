@@ -25,6 +25,7 @@ mod first;
 mod live;
 mod number_field;
 mod reading;
+mod remove;
 mod row_view;
 #[cfg(test)]
 mod sample;
@@ -48,10 +49,14 @@ use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::project::Project;
 use crate::scenes::unseen::Unseen;
+pub(crate) use colour_field::piece as colour_piece;
 pub(crate) use content::written_value;
 use content::{Content, Types};
 use editing::{Editor, Key, Refused, TypedTurn};
 use reading::Asked;
+use remove::Handles;
+pub(crate) use remove::{RemoveComponent, add_items};
+pub(crate) use texts::colour_in_file;
 use typed::TypedIn;
 
 pub(crate) fn add_panels(cx: &mut App) {
@@ -117,6 +122,10 @@ struct Inspector {
     /// The parts that are folded, and those that show all their values.
     folded: BTreeSet<String>,
     unfolded: BTreeSet<String>,
+    /// What can have the focus in each part.
+    titles: BTreeMap<String, Handles>,
+    /// The part that gets the focus passes it on to its title.
+    goes_to_title: bool,
     /// What stands here when a scene has a tab and the app does not have it.
     why_no_scene: Option<Text>,
     _changes: [Subscription; 5],
@@ -165,6 +174,8 @@ impl Inspector {
             colour_look: None,
             folded: BTreeSet::new(),
             unfolded: BTreeSet::new(),
+            titles: BTreeMap::new(),
+            goes_to_title: false,
             why_no_scene: None,
         };
         this.look(window, cx);
@@ -176,4 +187,9 @@ impl Focusable for Inspector {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
+}
+
+/// Returns a rotation with this x, y, z and w in degrees around X, Y and Z, as the inspector shows it.
+pub(crate) fn degrees_for_person(turn: [f64; 4]) -> [String; 3] {
+    texts::degrees_for_person(texts::degrees_of(turn))
 }

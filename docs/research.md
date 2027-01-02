@@ -1204,6 +1204,21 @@ Read on 29 December 2026, mostly through search summaries of the pages below.
   `iroh-relay` is the program to run one yourself. Not run by us.
   <https://docs.rs/iroh/latest/iroh/>
 
+### Joining two changes of one scene
+
+Read on 2 January 2027.
+
+- **Git** joins a text from three versions, and sees a conflict where both changed a common piece of lines. It knows nothing
+  of what the lines mean. <https://git-scm.com/docs/git-merge-file>
+- **Unity** has Smart Merge, a tool that joins scene and prefab files "in a semantically correct way". Its modes are off,
+  before the merge and ask, and ask is the default.
+  <https://docs.unity3d.com/6000.1/Documentation/Manual/SmartMerge.html>
+- **Godot** says "Files have been modified outside Godot", and offers "Reload from disk" and "Ignore external changes".
+  It joins nothing. (`editor/editor_node.cpp` of the main branch at b729a56c899680fdc5093270d727c5c8f31479a9)
+- **Unreal** can keep each actor in a file of its own, which "reduces overlap between users". We found no official page about
+  joining two versions of a level.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/one-file-per-actor-in-unreal-engine>
+
 ## Agent-first apps
 
 - Cursor 3 of 2 April 2026 added an Agents Window that runs many agents at once. The

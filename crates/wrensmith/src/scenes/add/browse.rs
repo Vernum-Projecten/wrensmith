@@ -32,6 +32,16 @@ const PAGE: usize = 3 * COLUMNS;
 /// What happens with the chosen thing, after the window closed.
 pub(super) type Then = Rc<dyn Fn(Chosen, &mut Window, &mut App)>;
 
+/// What the window has, and for which place.
+pub(super) struct Offer {
+    pub(super) files: Entity<Shelf>,
+    pub(super) lately: Vec<Chosen>,
+    /// Nearly everything here is for a scene with depth, so a flat one gets only the empty thing.
+    pub(super) is_flat: bool,
+    /// The thing comes where the person clicked, and otherwise where they look.
+    pub(super) is_here: bool,
+}
+
 /// Something that the search finds.
 struct Entry {
     group: Group,
@@ -68,8 +78,10 @@ pub(super) struct Section {
 pub(super) struct Browser {
     then: Then,
     pub(super) files: Entity<Shelf>,
-    /// Nearly everything here is for a scene with depth, so a flat one gets only the empty thing.
     pub(super) is_flat: bool,
+    pub(super) is_here: bool,
+    /// What the field asks.
+    pub(super) asks: Text,
     lately: Vec<Chosen>,
     entries: Vec<Entry>,
     pub(super) group: Group,
@@ -97,15 +109,8 @@ pub(super) struct Browser {
 }
 
 /// Opens the window.
-pub(super) fn show(
-    then: Then,
-    files: Entity<Shelf>,
-    lately: Vec<Chosen>,
-    is_flat: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let browser = cx.new(|cx| Browser::new(then, files, lately, is_flat, window, cx));
+pub(super) fn show(then: Then, offer: Offer, window: &mut Window, cx: &mut App) {
+    let browser = cx.new(|cx| Browser::new(then, offer, window, cx));
     let field = browser.read(cx).field.clone();
     let before = window.focused(cx);
     window.open_dialog(cx, move |dialog, window, cx| {
@@ -122,16 +127,19 @@ pub(super) fn show(
 }
 
 impl Browser {
-    fn new(
-        then: Then,
-        files: Entity<Shelf>,
-        lately: Vec<Chosen>,
-        is_flat: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let field =
-            cx.new(|cx| InputState::new(window, cx).placeholder(Text::new("add.placeholder")));
+    fn new(then: Then, offer: Offer, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let Offer {
+            files,
+            lately,
+            is_flat,
+            is_here,
+        } = offer;
+        let asks = if is_here {
+            Text::new("add.placeholder_here")
+        } else {
+            Text::new("add.placeholder")
+        };
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder(asks));
         let list = cx.new(|cx| CommandState::new(window, cx));
         let (on_groups, on_pictures) = (cx.focus_handle(), cx.focus_handle());
         let hears = vec![
@@ -152,6 +160,8 @@ impl Browser {
             then,
             files,
             is_flat,
+            is_here,
+            asks,
             lately,
             entries: Vec::new(),
             group,

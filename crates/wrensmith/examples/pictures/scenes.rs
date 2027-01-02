@@ -361,12 +361,20 @@ pub(super) fn choose(scene: &mut Scene, row: &str, button: MouseButton) -> Made 
 
 /// Leaves an edit of a scene that no file has, as a crash leaves it.
 pub(super) fn keep_work(desk: &Desk, folder: &Path, scene: &str) -> Made {
-    let mut open = OpenScene::from_file(HUT)?;
-    let things = open.document().all_things();
-    open.run(&Command::new(
-        Author::Person,
-        vec![Edit::Duplicate { things }],
-    ))?;
+    let things = OpenScene::from_file(HUT)?.document().all_things();
+    keep_edits(desk, folder, scene, HUT, vec![Edit::Duplicate { things }])
+}
+
+/// The same with these edits of a scene with this text.
+pub(super) fn keep_edits(
+    desk: &Desk,
+    folder: &Path,
+    scene: &str,
+    text: &str,
+    edits: Vec<Edit>,
+) -> Made {
+    let mut open = OpenScene::from_file(text)?;
+    open.run(&Command::new(Author::Person, edits))?;
     let game = ProjectRoot::open(folder)?;
     let file = game.resolve(format!("assets/{scene}"))?;
     let own = identity(&game).map(|project| InProject {

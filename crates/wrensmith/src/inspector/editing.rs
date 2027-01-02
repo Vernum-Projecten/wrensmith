@@ -74,6 +74,7 @@ impl Inspector {
             self.live_sends_all(cx);
             self.live = None;
         }
+        self.prepare_titles(window, cx);
         let Shows::Thing(shown) = &self.shows else {
             return;
         };
@@ -619,10 +620,19 @@ pub(super) fn shown_thing(now: &Shows) -> Option<(PathInProject, ThingNumber)> {
 }
 
 pub(super) fn by_person(scene: PathInProject, edit: SceneEdit, gesture: Option<u64>) -> EditScene {
+    all_by_person(scene, vec![edit], gesture)
+}
+
+/// Returns the question for several edits as one step to undo.
+pub(super) fn all_by_person(
+    scene: PathInProject,
+    edits: Vec<SceneEdit>,
+    gesture: Option<u64>,
+) -> EditScene {
     let command = SceneCommand {
         name: None,
         author: SceneAuthor::Person,
-        edits: vec![edit],
+        edits,
         gesture,
     };
     EditScene { scene, command }

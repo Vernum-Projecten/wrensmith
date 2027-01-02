@@ -18,7 +18,6 @@ use wrensmith_link::message::{
     SceneEdited, SceneText, ThingHolder, ThingNumber, ThingPlace, UngroupThings,
 };
 
-use super::add::Add;
 use super::commands::is_in_text;
 use super::open::{OpenScenes, Opened};
 use super::tools::{FocusOnSelection, PutOnTheGround, item_for};
@@ -109,9 +108,12 @@ pub(crate) fn add_items(menus: &mut Menus) {
     );
 }
 
+/// The choices of a menu that stand together.
+pub(crate) type Choices = Vec<(Text, Box<dyn Action>)>;
+
 /// Returns the groups in the menu of a right click on a thing, in the tree and in the 3D view.
-pub(crate) fn on_a_thing(aim: Option<Aim>) -> Vec<Vec<(Text, Box<dyn Action>)>> {
-    let mut goes: Vec<(Text, Box<dyn Action>)> = vec![
+pub(crate) fn on_a_thing(aim: Option<Aim>) -> Vec<Choices> {
+    let mut goes: Choices = vec![
         (Text::new("tools.focus"), Box::new(FocusOnSelection)),
         (Text::new("tools.to_the_ground"), Box::new(PutOnTheGround)),
     ];
@@ -135,14 +137,6 @@ pub(crate) fn on_a_thing(aim: Option<Aim>) -> Vec<Vec<(Text, Box<dyn Action>)>> 
             (Text::new("things.delete"), Box::new(Delete)),
         ],
     ]
-}
-
-/// Returns the same for a place without a thing.
-pub(crate) fn on_nothing() -> Vec<Vec<(Text, Box<dyn Action>)>> {
-    vec![vec![
-        (Text::new("menu.edit.paste"), Box::new(Paste)),
-        (Text::new("add.command"), Box::new(Add)),
-    ]]
 }
 
 /// Says why one of the commands can do nothing now.

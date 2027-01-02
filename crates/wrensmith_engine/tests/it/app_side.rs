@@ -142,12 +142,12 @@ impl Process {
         lines
     }
 
-    /// Returns the rest of the log, and how the process ended when it did. A process that says
-    /// nothing for a while goes on.
+    /// Returns the rest of the log, and how the process ended when it did. A process that goes on can write a line in
+    /// each round, so this listens only for a while.
     fn last_words(&self) -> (Vec<String>, Option<ExitStatus>) {
-        let mut log = Vec::new();
+        let (mut log, start) = (Vec::new(), Instant::now());
         loop {
-            match self.next_line(QUIET) {
+            match self.next_line(QUIET.saturating_sub(start.elapsed())) {
                 Ok(line) => log.push(line),
                 Err(RecvTimeoutError::Timeout) => return (log, None),
                 Err(RecvTimeoutError::Disconnected) => {

@@ -117,7 +117,7 @@ fn a_save_that_fails_closes_nothing_and_says_why(cx: &mut TestAppContext) {
     start(&desk, cx);
     let window = open_it(&folder, cx);
     fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
-    wait_words("Another program changed the file of herd.bsn", cx);
+    wait_words("Another program changed herd.bsn too", cx);
     act(window, "wrensmith::CloseProject", cx);
     click("save-and-close", cx);
     wait_words("Not everything was saved, so nothing closed.", cx);
@@ -139,7 +139,7 @@ fn work_that_cannot_be_saved_goes_into_a_copy(cx: &mut TestAppContext) {
     start(&desk, cx);
     let window = open_it(&folder, cx);
     fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
-    wait_words("Another program changed the file of herd.bsn", cx);
+    wait_words("Another program changed herd.bsn too", cx);
     act(window, "panel::CloseTab", cx);
     wait_id("unsaved-question", cx);
     assert_eq!(
@@ -190,7 +190,7 @@ fn a_deleted_scene_with_a_copy_says_what_goes(cx: &mut TestAppContext) {
     start(&desk, cx);
     let window = open_it(&folder, cx);
     fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
-    wait_words("Another program changed the file of herd.bsn", cx);
+    wait_words("Another program changed herd.bsn too", cx);
     manage::focus_the_list(window, cx);
     size_text(200, &desk, window, cx);
     cx.simulate_window_resize(window, size(px(800.), px(500.)));
@@ -279,7 +279,7 @@ fn a_copy_never_takes_the_place_of_the_copy_of_another_scene(cx: &mut TestAppCon
         fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
         wait_so("the change", cx, |cx| {
             let says = words(window, cx).join(" ");
-            says.contains("Another program changed the file of")
+            says.contains("Another program changed")
         });
     }
     act(window, "wrensmith::Quit", cx);
@@ -330,7 +330,7 @@ fn a_copy_in_the_own_file_says_so(cx: &mut TestAppContext) {
     start(&desk, cx);
     let window = open_it(&folder, cx);
     fs::write(folder.join("assets/herd.bsn"), "#Tree\n").unwrap();
-    wait_words("Another program changed the file of", cx);
+    wait_words("Another program changed", cx);
     act(window, "panel::CloseTab", cx);
     click("save-and-close", cx);
     click("save-copy", cx);
@@ -703,7 +703,7 @@ fn the_keyboard_reaches_everything_in_the_smallest_window(cx: &mut TestAppContex
     }
     // The button in the row of a scene that fails comes into view with the focus.
     fs::write(folder.join("assets/e.bsn"), "#Tree\n").unwrap();
-    wait_words("Another program changed the file of e.bsn", cx);
+    wait_words("Another program changed e.bsn too", cx);
     act(window, "wrensmith::CloseProject", cx);
     wait_id("unsaved-question", cx);
     press(window, "enter", cx);

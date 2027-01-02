@@ -6,7 +6,7 @@
 use std::error::Error;
 use std::path::Path;
 
-use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+use gpui_kit::test::{ElementSnapshot, TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, MouseButton, Role, Window, point, rems};
 use wrensmith_project::{ProjectRoot, colours};
 
@@ -100,6 +100,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     colour(to)?;
     unseen(to)?;
     choices(to)?;
+    titles(to)?;
     files(to)?;
     add_component(to)?;
     others(to)
@@ -499,6 +500,56 @@ village::Sign { picture: Some(\"gone.png\"), sound: \"step.ogg\" }
             type_keys(&mut scene.cx, window, "r o c k enter");
             scene.wait_for("add-component-question")?;
             scene.draw("inspector-files-question", to)?;
+            type_keys(&mut scene.cx, window, "escape");
+        }
+    }
+    Ok(())
+}
+
+/// The menus on the titles of two components. One of them has to stay.
+fn titles(to: &Path) -> Made {
+    const INN: &str = "#Inn
+village::House { rooms: 3 }
+bevy_mesh::components::Mesh3d(\"models/shapes.gltf#Mesh0/Primitive0\")
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 2.0 } }
+";
+    let (desk, folder) = game("wrensmith_stand_in", &[("inn.bsn", INN)])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "inn.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    scene.settle()?;
+    let window = scene.window().ok_or("no window")?;
+    for (title, name) in [
+        ("House", "inspector-remove"),
+        ("Transform", "inspector-remove-stays"),
+        ("Transform", "inspector-remove-stays-light-smallest-200"),
+    ] {
+        let is_small = name.ends_with("200");
+        if is_small {
+            scene.make_smallest_at_200()?;
+        }
+        scene.cx.update_window(window, |_, window, cx| {
+            let all = window.elements();
+            let mut titles = all.iter();
+            let title =
+                titles.find(|it| it.label() == Some(title) && it.role() == Some(Role::Button));
+            if let Some(place) = title.map(ElementSnapshot::bounds) {
+                let at = point(
+                    place.left() + rems(2.).to_pixels(window.rem_size()),
+                    place.center().y,
+                );
+                window.pointer_down(at, MouseButton::Right, cx);
+                window.pointer_up(at, MouseButton::Right, cx);
+            }
+        })?;
+        scene.settle()?;
+        if is_small {
+            scene.draw_now(name, to)?;
+        } else {
+            scene.draw_usual(name, to)?;
             type_keys(&mut scene.cx, window, "escape");
         }
     }

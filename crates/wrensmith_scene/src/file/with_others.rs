@@ -13,6 +13,7 @@ use proptest::prelude::*;
 use super::{Fingerprint, Recovery, Saved, SceneName, ToSave};
 use crate::command::{Author, Command, Edit, Gesture};
 use crate::history::{OpenScene, ReadAgainError, StepId};
+use crate::join::{Choice, Choices, Side};
 
 #[derive(Clone, Copy, Debug)]
 enum Action {
@@ -30,6 +31,8 @@ enum Action {
     /// The app looks at the file, as it does all the time.
     Look,
     UseTheFile,
+    /// Takes the changes of both. Where they meet, the file counts.
+    KeepBoth,
     SaveOver,
     /// A save begins. It writes later.
     Save,
@@ -51,6 +54,7 @@ fn action() -> impl Strategy<Value = Action> {
         1 => Just(Action::Delete),
         5 => Just(Action::Look),
         2 => Just(Action::UseTheFile),
+        2 => Just(Action::KeepBoth),
         1 => Just(Action::SaveOver),
         4 => Just(Action::Save),
         5 => Just(Action::Write),
@@ -93,7 +97,7 @@ struct Desk {
 }
 
 fn text(size: usize) -> String {
-    format!("#A Size({size})\n")
+    format!("#A Size({size}) Tint(0)\n")
 }
 
 fn print(text: &str) -> Fingerprint {
@@ -211,6 +215,28 @@ impl Desk {
         self.written.push_back(save.saved);
     }
 
+    fn keep_both(&mut self) {
+        let file = self.file.clone().unwrap();
+        let compared = self.scene.compare(&file, &Choices::new()).unwrap();
+        let choices = compared.clashes.into_iter();
+        let choices = choices.map(|clash| {
+            (
+                (clash.thing, clash.topic),
+                Choice {
+                    side: Side::File,
+                    seen: clash.seen,
+                },
+            )
+        });
+        let choices: Choices = choices.collect();
+        let done = self.scene.keep_both(&file, &choices).unwrap();
+        if done.step.is_none() {
+            // The scene has all of it, so a save takes nothing away.
+            self.may_go.extend(self.has[&file].clone());
+        }
+        self.took(done.step, file);
+    }
+
     fn save_over(&mut self) {
         if let Some(file) = self.file.clone() {
             self.may_go.extend(self.has.get(&file).unwrap().clone());
@@ -250,8 +276,13 @@ impl Desk {
                 self.scene.redo().unwrap();
             }
             Action::Outside => {
-                let new = text(self.size);
-                self.put(new.clone(), Work::from([new]));
+                // It works with what is there, and changes another value.
+                let old = self.file.clone().unwrap_or_else(|| text(0));
+                let (start, _) = old.split_once("Tint").unwrap();
+                let new = format!("{start}Tint({})\n", self.size);
+                let mut work = self.has.get(&old).cloned().unwrap_or_default();
+                work.insert(new.clone());
+                self.put(new, work);
             }
             Action::OlderFile(back) => {
                 let older = self.files.iter().rev().nth(back).cloned();
@@ -266,6 +297,12 @@ impl Desk {
                     let file = self.file.clone().unwrap();
                     let done = self.scene.read_again_over_edits(&file).unwrap();
                     self.took(done.step, file);
+                    assert!(!self.look(), "the question is answered");
+                }
+            }
+            Action::KeepBoth => {
+                if self.look() {
+                    self.keep_both();
                     assert!(!self.look(), "the question is answered");
                 }
             }

@@ -6,12 +6,14 @@
 use std::fs;
 use std::path::Path;
 
-use gpui_kit::test::TestWindowExt;
+use gpui_kit::test::{TestEventExt, TestWindowExt};
+use gpui_kit::{MouseButton, point};
 
 use crate::frame::type_keys;
 use crate::messages::Made;
+use crate::projects::Scene;
 use crate::sample;
-use crate::scenes::{HUT, game, open, show, wait_for_the_picture};
+use crate::scenes::{HUT, game, open, pointer, show, wait_for_the_picture};
 
 /// Models of a project, one with a name that is too long for its place.
 const MODELS: [&str; 6] = [
@@ -69,6 +71,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.wait_for("add")?;
     scene.draw("add-used-lately", to)?;
     type_keys(&mut scene.cx, window, "escape");
+    here(&mut scene, to)?;
     show(&mut scene, "flat.bsn")?;
     wait_for_the_picture(&mut scene)?;
     scene.run("scene::Add", None)?;
@@ -76,6 +79,29 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.draw("add-flat", to)?;
     drop(scene);
     small(to)
+}
+
+/// A right click beside the middle of the view, and what comes there.
+fn here(scene: &mut Scene, to: &Path) -> Made {
+    scene.settle()?;
+    let window = scene.window().ok_or("no window")?;
+    pointer(scene, |window, cx| {
+        let view = window.find("view").bounds();
+        let at = view.center() + point(view.size.width * -0.15, view.size.height * 0.2);
+        window.pointer_move(at, None, cx);
+        window.pointer_down(at, MouseButton::Right, cx);
+        window.pointer_up(at, MouseButton::Right, cx);
+    })?;
+    // The menu belongs to the system, so this does what its item does.
+    scene.run("scene::AddHere", None)?;
+    scene.wait_for("add")?;
+    scene.draw_usual("add-here", to)?;
+    type_keys(&mut scene.cx, window, "c u b enter");
+    scene.wait("the end of the window", &|window| {
+        window.try_find("add").is_none()
+    })?;
+    scene.settle()?;
+    scene.draw_usual("added-here", to)
 }
 
 fn write_models(folder: &Path) -> Made {

@@ -27,14 +27,14 @@ use gpui_kit::component::notification::NotificationType;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
     Action, AnyElement, App, AppContext, AsyncApp, Div, Entity, FocusHandle, FutureExt, Global,
-    InteractiveElement, IntoElement, ParentElement, SharedString, Styled, WeakEntity, Window,
+    InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Task, WeakEntity, Window,
     WindowId, actions, div,
 };
 use wrensmith_link::app::Engine as Link;
 use wrensmith_link::message::{
-    Amount, EditScene, FindGround, ListThings, PathInProject, ReadView, SceneAuthor, SceneCommand,
-    SceneEdit, SceneText, Select, SelectHow, SelectWhat, ThingHolder, ThingNumber, ThingPlace,
-    ViewState,
+    Amount, EditScene, FindGround, ListThings, PathInProject, Position, ReadView, SceneAuthor,
+    SceneCommand, SceneEdit, SceneText, Select, SelectHow, SelectWhat, ThingHolder, ThingNumber,
+    ThingPlace, ViewState,
 };
 use wrensmith_project::{scenes, shapes};
 
@@ -61,6 +61,8 @@ actions!(
     [
         /// Shows what a person can add to the scene in the view.
         Add,
+        /// The same for the place of a right click in the view. It is only in the menu of that click.
+        AddHere,
     ]
 );
 
@@ -95,7 +97,9 @@ pub(crate) fn handle<E: InteractiveElement>(element: E, project: &Entity<Project
     let project = project.clone();
     element.on_action(move |_: &Add, window, cx| {
         let project = project.clone();
-        menus::close_open(window, cx, move |window, cx| open(&project, window, cx));
+        menus::close_open(window, cx, move |window, cx| {
+            open(&project, None, window, cx);
+        });
     })
 }
 
@@ -206,7 +210,25 @@ fn ask_for_height(
     height
 }
 
-fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
+/// Opens the window for the place of a click, once the engine knows it.
+pub(super) fn open_here(
+    project: &Entity<Project>,
+    clicked: Option<Task<Option<Position>>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let project = project.clone();
+    menus::close_open(window, cx, move |window, cx| {
+        open(&project, clicked, window, cx);
+    });
+}
+
+fn open(
+    project: &Entity<Project>,
+    clicked: Option<Task<Option<Position>>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let engine = project.read(cx).engine().read(cx);
     let Some(scene) = engine.scene_in_view().cloned() else {
         return;
@@ -226,7 +248,13 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                 Some(view) => view.await.ok(),
                 None => None,
             };
+            // Nothing is there, such as in the sky, or the view gave no answer.
+            let clicked = match clicked {
+                Some(clicked) => clicked.await,
+                None => None,
+            };
             let height = match (&link, &view) {
+                _ if clicked.is_some() => Height::default(),
                 (Some(link), Some(view)) => ask_for_height(link, &scene, view, cx),
                 _ => Height::default(),
             };
@@ -240,16 +268,24 @@ fn open(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
                     project,
                     scene,
                     link,
-                    ground: view.map_or_else(Ground::default, |view| Ground::in_view(&view)),
+                    ground: match (clicked, view) {
+                        (Some(place), _) => place.into(),
+                        (None, Some(view)) => Ground::in_view(&view),
+                        (None, None) => Ground::default(),
+                    },
                     height,
                 };
-                let is_flat = view.is_some_and(|view| view.is_flat);
-                let lately = lately.unwrap_or_default();
+                let offer = browse::Offer {
+                    files,
+                    lately: lately.unwrap_or_default(),
+                    is_flat: view.is_some_and(|view| view.is_flat),
+                    is_here: clicked.is_some(),
+                };
                 let target = Rc::new(target);
                 let then = move |chosen, window: &mut Window, cx: &mut App| {
                     choose(chosen, &target, window, cx);
                 };
-                browse::show(Rc::new(then), files, lately, is_flat, window, cx);
+                browse::show(Rc::new(then), offer, window, cx);
             }));
         })
         .detach();

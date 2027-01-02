@@ -4,7 +4,7 @@
 //! What a command does to the tree, step by step, so that a failure can take it back.
 
 mod error;
-mod fields;
+pub(crate) mod fields;
 mod names;
 mod parts;
 mod paste;
@@ -13,6 +13,9 @@ mod place;
 use std::collections::BTreeSet;
 
 use wrensmith_bsn::Limits;
+
+pub(crate) use names::replace_all;
+pub(crate) use paste::is_same_list;
 
 use crate::document::{Broken, Change, Changes, ListId, Part, Seen, ThingId, Touched, Tree};
 pub use error::{EditError, FieldPath, FieldPathError, Step};

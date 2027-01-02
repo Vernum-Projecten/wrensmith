@@ -24,6 +24,8 @@ use crate::questions::QuestionPlugin;
 use crate::scene::{FILE_THREADS, Files, ScenePlugin};
 use crate::select::SelectPlugin;
 use crate::show::ShowPlugin;
+#[cfg(feature = "own")]
+use crate::small::SmallPlugin;
 use crate::tools::ToolsPlugin;
 use crate::view::ViewPlugin;
 
@@ -122,6 +124,8 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
         PacePlugin,
         PicturePlugin(Mutex::new(Some(pictures))),
     ));
+    #[cfg(feature = "own")]
+    app.add_plugins(SmallPlugin);
     app.insert_resource(FallbackErrorHandler(go_on))
         .insert_resource(RenderErrorHandler(stop_drawing));
     app

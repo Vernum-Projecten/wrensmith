@@ -5,13 +5,13 @@
 
 mod coming;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::{Hsla, SharedString};
 use wrensmith_bsn::{Fields, Limits, PartKind, Value, ValueKind as Written, read_part};
 use wrensmith_link::message::{
-    FieldInfo, PartFrom, PartNow, SceneText, ThingContent, ThingValues, TypeInfo, ValueKind,
-    ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
+    FieldInfo, PartFrom, PartInfo, PartNow, SceneText, ThingContent, ThingValues, TypeInfo,
+    ValueKind, ValueLimits, ValueNow, WhyLeftOut, WhyLocked,
 };
 use wrensmith_project::scenes::FileKind;
 use wrensmith_scene::misplaced;
@@ -53,12 +53,29 @@ pub(super) struct Part {
     pub(super) title: String,
     pub(super) help: Option<String>,
     pub(super) is_in_file: bool,
+    /// What a command calls it in the file. The material below its mesh has its own.
+    pub(super) keys: Vec<SceneText>,
+    /// Why nobody can take it off the thing.
+    pub(super) stays: Option<Stays>,
     pub(super) note: Option<Note>,
     /// What it belongs on, such as "a lamp", when it does nothing on this thing.
     pub(super) belongs_on: Option<&'static str>,
     pub(super) rows: Vec<Row>,
     /// The values that a person seldom needs.
     pub(super) more: Vec<Row>,
+}
+
+/// Why a part is there, whatever its file says.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum Stays {
+    /// The title of another part, which Bevy brings it along for.
+    NeededBy(String),
+    /// Another scene brings it, with the name of its file when the thing itself starts from that.
+    FromScene(Option<String>),
+    /// Bevy or the game adds it.
+    NotInFile,
+    /// The view did not say it yet, or there is none.
+    NotKnown,
 }
 
 /// What a part says instead of values.
@@ -148,6 +165,15 @@ pub(super) enum Field {
         shown: Shown,
         why: Why,
     },
+}
+
+impl Part {
+    /// Returns the types whose values stand here.
+    pub(super) fn kinds(&self) -> BTreeSet<String> {
+        let rows = self.rows.iter().chain(&self.more);
+        let kinds = rows.map(|row| row.part.clone());
+        kinds.chain([self.kind.clone()]).collect()
+    }
 }
 
 impl Row {
@@ -253,11 +279,67 @@ pub(super) fn content(
             ..without_values(left.name.as_str())
         }
     }));
+    say_what_stays(&mut parts, thing, values);
     Content {
         name,
         parts,
         misfits: values.misfits.iter().map(raw).collect(),
     }
+}
+
+/// Notes for each part whether the thing would have it without its file too.
+fn say_what_stays(parts: &mut [Part], thing: &ThingContent, values: &ThingValues) {
+    let titles = parts.iter();
+    let titles = titles.map(|part| (part.title.clone(), part.kinds()));
+    let titles: Vec<_> = titles.collect();
+    for part in parts {
+        let kinds = part.kinds();
+        let keys = kinds.iter().filter_map(|kind| {
+            // The last one counts for the game.
+            let mut all = thing.parts.iter().rev();
+            let is_it = |it: &&PartInfo| {
+                let key = it.key.as_str();
+                of_type(it.text.as_str(), kind).is_some()
+                    || key.strip_prefix(['@', '~']).unwrap_or(key) == kind
+            };
+            Some(all.find(is_it)?.key.clone())
+        });
+        part.keys = keys.collect();
+        let now = values.parts.iter();
+        let now = now.filter(|it| kinds.contains(it.name.as_str()));
+        let why = now.filter_map(|it| match &it.from {
+            PartFrom::File => it.without_file.as_ref(),
+            other => Some(other),
+        });
+        let why = why.filter_map(|why| match why {
+            PartFrom::Parts(names) => {
+                let mut names = names.iter().map(SceneText::as_str);
+                let name = names.find(|name| !kinds.contains(*name))?;
+                let known = titles.iter().find(|(_, kinds)| kinds.contains(name));
+                let known = known.map(|(title, _)| title.clone());
+                Some(Stays::NeededBy(
+                    known.unwrap_or_else(|| title(name, names::part(name))),
+                ))
+            }
+            PartFrom::OtherScene => Some(Stays::FromScene(scene_of(thing))),
+            _ => Some(Stays::NotInFile),
+        });
+        let why = why.into_iter().next();
+        part.stays = why.or_else(|| part.keys.is_empty().then_some(Stays::NotInFile));
+    }
+}
+
+/// Returns the name of the file with the scene that a thing starts from.
+fn scene_of(thing: &ThingContent) -> Option<String> {
+    thing.parts.iter().rev().find_map(|part| {
+        let PartKind::Scene { file, .. } =
+            read_part(part.text.as_str(), Limits::default()).ok()?.kind
+        else {
+            return None;
+        };
+        let name = file.rsplit('/').next().unwrap_or(&file);
+        Some(name.to_owned())
+    })
 }
 
 /// What a person looks for first. The angle of a camera stands in its lens.
@@ -328,6 +410,8 @@ fn without_values(kind: &str) -> Part {
         kind: kind.to_owned(),
         help: None,
         is_in_file: true,
+        keys: Vec::new(),
+        stays: Some(Stays::NotKnown),
         note: None,
         belongs_on: None,
         rows: Vec::new(),

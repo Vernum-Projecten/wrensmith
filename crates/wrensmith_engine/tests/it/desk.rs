@@ -148,7 +148,7 @@ impl Drawing {
             at: place(0.0, 0.0, 8.0)?,
             target: place(0.0, 0.0, 0.0)?,
         });
-        self.engine.ask(MoveCamera { to }, LONG).wait()?;
+        self.engine.ask(MoveCamera { to, number: 0 }, LONG).wait()?;
         // The camera needs a moment for its way, and nobody can grab what is not there yet.
         std::thread::sleep(Duration::from_secs(1));
         Ok(())
@@ -158,7 +158,9 @@ impl Drawing {
     fn select(&self) -> Outcome {
         self.look()?;
         let changes = vec![ViewChange::Tool(HandleTool::Move)];
-        self.engine.ask(ChangeView { changes }, LONG).wait()?;
+        self.engine
+            .ask(ChangeView { changes, number: 0 }, LONG)
+            .wait()?;
         let question = Select {
             scene: scene(SCENE),
             what: SelectWhat::Things(vec![ThingNumber(2)]),

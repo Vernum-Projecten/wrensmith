@@ -154,6 +154,23 @@ fn a_question_that_only_reads_draws_nothing() -> Outcome {
     Ok(())
 }
 
+/// The app takes nothing from news with an older number, so a refused question needs its number too.
+#[test]
+fn the_view_says_which_question_it_had_last() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let mut asker = asks_about(around.path())?;
+    let to = CameraMove::Side(ViewSide::Top);
+    asker.pictures(MoveCamera { to, number: 6 })?;
+    let (_, state) = asker.asks(ReadView {})?;
+    assert_eq!(state?.after, 6);
+    let changes = vec![ViewChange::Shading(Shading::Wireframe)];
+    let (_, refused) = asker.asks(ChangeView { changes, number: 7 })?;
+    assert!(matches!(refused, Err(AskError::Refused(_))), "{refused:?}");
+    let (_, state) = asker.asks(ReadView {})?;
+    assert_eq!(state?.after, 7);
+    Ok(())
+}
+
 /// Nothing asks for these pictures in the name of the question. What it changes has to do that.
 #[test]
 fn each_question_that_changes_something_to_see_draws_it() -> Outcome {
@@ -171,7 +188,10 @@ fn each_question_that_changes_something_to_see_draws_it() -> Outcome {
     };
     for change in [shading, grid] {
         let changes = vec![change];
-        note("ChangeView", asker.pictures(ChangeView { changes }))?;
+        note(
+            "ChangeView",
+            asker.pictures(ChangeView { changes, number: 0 }),
+        )?;
     }
     let what = SelectWhat::Things(vec![DOOR]);
     let how = SelectHow::Only;
@@ -185,7 +205,7 @@ fn each_question_that_changes_something_to_see_draws_it() -> Outcome {
         }),
     )?;
     let to = CameraMove::Side(ViewSide::Top);
-    note("MoveCamera", asker.pictures(MoveCamera { to }))?;
+    note("MoveCamera", asker.pictures(MoveCamera { to, number: 0 }))?;
     note("CloseProject", asker.pictures(CloseProject::default()))?;
     asker.pictures(open_project(around.path())?)?;
     asker.pictures(door()?)?;

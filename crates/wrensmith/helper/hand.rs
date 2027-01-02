@@ -10,10 +10,11 @@ use std::time::Duration;
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
     Aims, Amount, Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event,
-    FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaces, HandleTool, HideAndLock, Input,
-    InputNumber, Key, NamedThing, PathInProject, Position, ReadSelection, ReadValues, Select,
-    SelectWhat, Selection, Text, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind,
-    ValueNow, ViewChange, ViewSide, ViewState, WhyUnseen,
+    FindGround, FindPlaceAt, FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaceAt,
+    FoundPlaces, HandleTool, HideAndLock, Input, InputNumber, Key, NamedThing, PathInProject,
+    Position, ReadSelection, ReadValues, Select, SelectWhat, Selection, Text, ThingAt, ThingMove,
+    ThingNumber, ThingValues, TypeInfo, ValueKind, ValueNow, ViewChange, ViewSide, ViewState,
+    WhyUnseen,
 };
 
 use crate::sample;
@@ -45,6 +46,8 @@ pub(crate) struct Hand {
     behind: Vec<(FoundPlaces, Reply<FindPlaces>)>,
     /// Each question what a click chose in a scene with "numb" in its name, which never gets an answer.
     numb: Vec<Reply<ReadSelection>>,
+    /// The same for where a click was, with "silent" in the name.
+    silent: Vec<Reply<FindPlaceAt>>,
     /// Each question what a type is in a scene with "busy" in its name, which never gets an answer.
     busy: Vec<Reply<DescribeTypes>>,
     /// Each question for values in a scene with "blank" in its name but the first one, which never gets an answer.
@@ -142,6 +145,26 @@ fn places_in(question: FindPlacesIn) -> FoundPlaces {
     found
 }
 
+/// Only a scene with "crate" in its name has something in the middle of the view.
+fn find_ground(question: &FindGround, reply: Reply<FindGround>) {
+    if question.scene.as_str().contains("crate")
+        && let Ok(program) = std::env::current_exe()
+    {
+        let mut found = FoundGround::default();
+        found.height = Amount::new(1.);
+        reply.give(found);
+        drop(super::add_line(&program, "ground", "1"));
+    }
+}
+
+/// The sky is at the top of the view, and goes on below the bars there.
+fn place_at(question: &FindPlaceAt) -> FoundPlaceAt {
+    let is_sky = question.at.y() < 150.;
+    let mut found = FoundPlaceAt::default();
+    found.place = Position::new(7., 1., 2.).filter(|_| !is_sky);
+    found
+}
+
 impl Hand {
     /// Takes a scene into the view.
     pub(crate) fn show(&mut self, scene: &PathInProject, link: &Link) -> Result<(), NotSent> {
@@ -196,13 +219,15 @@ impl Hand {
     ) -> Result<Option<FromApp>, NotSent> {
         match message {
             FromApp::Asked(Asked::ChangeView(question, reply)) => {
+                self.state.after = question.number;
                 for change in &question.changes {
                     self.change_view(change);
                 }
-                self.tell(None, link)?;
+                self.tell(self.scene.clone(), link)?;
                 reply.give(self.state);
             }
             FromApp::Asked(Asked::MoveCamera(question, reply)) => {
+                self.state.after = question.number;
                 match question.to {
                     CameraMove::Side(side) => self.state.side = side,
                     CameraMove::Orbit { .. } => self.state.side = ViewSide::Free,
@@ -214,6 +239,7 @@ impl Hand {
                     let to = format!("{:?} {}", question.to, self.selected.len());
                     drop(std::fs::write(program.with_file_name("camera"), to));
                 }
+                self.tell(self.scene.clone(), link)?;
                 reply.give(self.state);
             }
             FromApp::Asked(Asked::Select(question, reply)) => {
@@ -274,15 +300,12 @@ impl Hand {
                 self.stuck_in.push((places_in(question), reply));
             }
             FromApp::Asked(Asked::FindPlacesIn(question, reply)) => reply.give(places_in(question)),
-            // Only a scene with "crate" in its name has something in the middle of the view.
-            FromApp::Asked(Asked::FindGround(question, reply)) => {
-                if question.scene.as_str().contains("crate")
-                    && let Ok(program) = std::env::current_exe()
-                {
-                    let mut found = FoundGround::default();
-                    found.height = Amount::new(1.);
-                    reply.give(found);
-                    drop(super::add_line(&program, "ground", "1"));
+            FromApp::Asked(Asked::FindGround(question, reply)) => find_ground(&question, reply),
+            FromApp::Asked(Asked::FindPlaceAt(question, reply)) => {
+                if question.scene.as_str().contains("silent") {
+                    self.silent.push(reply);
+                } else {
+                    reply.give(place_at(&question));
                 }
             }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {

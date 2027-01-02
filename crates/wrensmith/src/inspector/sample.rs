@@ -282,6 +282,7 @@ pub(super) fn sky() -> Vec<PartNow> {
     vec![PartNow {
         name: SKY.into(),
         from: PartFrom::File,
+        without_file: None,
         value: ValueNow::Fields(values),
     }]
 }
@@ -322,12 +323,16 @@ pub(super) fn thing(number: u64) -> (ThingContent, ThingValues) {
     let now = |name: &str, from, value| PartNow {
         name: name.into(),
         from,
+        without_file: None,
         value,
     };
     let mut values = ThingValues::default();
     values.parts = vec![
         now(HOUSE, PartFrom::File, house("3")),
-        now(PLACE, PartFrom::File, place("2.0")),
+        PartNow {
+            without_file: Some(PartFrom::Parts(vec![MESH.into()])),
+            ..now(PLACE, PartFrom::File, place("2.0"))
+        },
         now(
             MESH,
             PartFrom::File,
@@ -381,6 +386,7 @@ pub(super) fn garden(number: u64) -> (ThingContent, ThingValues) {
         .map(|(name, value)| PartNow {
             name: name.into(),
             from: PartFrom::File,
+            without_file: None,
             value,
         })
         .into();
@@ -406,6 +412,7 @@ pub(super) fn sign(number: u64, picture: &str, sound: &str) -> (ThingContent, Th
     values.parts = vec![PartNow {
         name: SIGN.into(),
         from: PartFrom::File,
+        without_file: None,
         value: ValueNow::Fields(vec![picture, one(&format!("\"{sound}\""))]),
     }];
     values.left_out = Vec::new();

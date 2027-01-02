@@ -71,6 +71,7 @@ fn camera() -> Vec<Sample> {
     vec![
         question(MoveCamera {
             to: CameraMove::Selection,
+            number: 7,
         }),
         sample("camera_moves", Kind::Question, &moves),
     ]
@@ -115,7 +116,7 @@ fn options() -> Vec<Sample> {
     };
     vec![
         question(ReadView {}),
-        question(ChangeView { changes }),
+        question(ChangeView { changes, number: 8 }),
         sample("view_state", Kind::Answer, &state),
         sample("view_changed", Kind::Event, &news),
         sample("not_in_view", Kind::Refusal, &Refusal::NotInView),

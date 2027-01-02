@@ -383,6 +383,7 @@ fn an_answer_about_the_file_ends_a_drag() -> Outcome {
     table.app.ask(AnswerFileChange {
         scene: scene(),
         answer: FileAnswer::KeepScene,
+        seen: None,
     })?;
     table.wait_for_end(press)?;
     let text = table.app.text();

@@ -3,15 +3,16 @@
 
 //! The tool in the view, and what is selected. The engine has the last word, and a new one gets both again.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::{App, Context, Entity, Global};
+use gpui_kit::{App, Context, Entity, Global, Task};
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    Aims, Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool,
-    HelperKind, MoveCamera, PathInProject, Point, Position, Select, SelectHow, SelectWhat,
-    Selection, Shading, SnapSteps, StepNumber, ThingNumber, ViewChange, ViewSide, ViewState,
-    WhyUnseen,
+    Aims, Amount, CameraMove, CameraPlace, CameraStand, ChangeView, FindPlaceAt, HandleSpace,
+    HandleTool, HelperKind, MoveCamera, PathInProject, Point, Position, Select, SelectHow,
+    SelectWhat, Selection, Shading, SnapSteps, StepNumber, ThingNumber, ViewChange, ViewSide,
+    ViewState, WhyUnseen,
 };
 use wrensmith_project::settings::{Show, Snap};
 
@@ -19,6 +20,12 @@ use super::Engine;
 use super::running::{ANSWERS, Stage};
 use crate::preferences;
 use crate::scenes::open::Opened;
+
+/// How long the engine has to say where a click was. A window waits for that.
+const SOON: Duration = Duration::from_secs(2);
+
+/// After this time, a question that found no room goes to the engine again.
+const ROOM: Duration = Duration::from_millis(100);
 
 /// What the engine said last about its view.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -208,8 +215,10 @@ impl Engine {
             CameraMove::Return(place) => self.viewing.sight.side = place.side,
             _ => {}
         }
-        let answer = running.link.ask(MoveCamera { to }, ANSWERS);
-        self.hear_the_answer(answer, cx);
+        self.views_asked = self.views_asked.saturating_add(1);
+        let number = self.views_asked;
+        let (link, question) = (Arc::clone(&running.link), MoveCamera { to, number });
+        self.ask_until_there_is_room(move || link.ask(question.clone(), ANSWERS), cx);
     }
 
     /// Returns how much of a step the camera goes now. While a key stays down, each press goes as far as the time
@@ -228,7 +237,7 @@ impl Engine {
     }
 
     /// Notes from where the camera looks at a scene.
-    pub(super) fn note_the_place(&mut self, scene: PathInProject, state: &ViewState) {
+    fn note_the_place(&mut self, scene: PathInProject, state: &ViewState) {
         if self.placed.contains(&scene) {
             let place = CameraPlace {
                 camera: state.camera,
@@ -263,24 +272,31 @@ impl Engine {
             }
             _ => {}
         }
-        let answer = ask_for(vec![change], &running.link);
-        self.hear_the_answer(answer, cx);
+        self.views_asked = self.views_asked.saturating_add(1);
+        let number = self.views_asked;
+        let changes = vec![change];
+        let (link, question) = (Arc::clone(&running.link), ChangeView { changes, number });
+        self.ask_until_there_is_room(move || link.ask(question.clone(), ANSWERS), cx);
     }
 
-    fn hear_the_answer(&mut self, answer: Pending<ViewState>, cx: &mut Context<Self>) {
-        self.changes_asked = self.changes_asked.saturating_add(1);
+    /// Asks the engine for a change of the view. Its news says how that went, so the answer itself tells nothing.
+    fn ask_until_there_is_room<A>(&self, ask: impl Fn() -> A + 'static, cx: &mut Context<Self>)
+    where
+        A: Future<Output = Result<ViewState, AskError>> + 'static,
+    {
+        let number = self.views_asked;
+        let mut answer = ask();
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let answer = answer.await;
-            drop(this.update(cx, |this, cx| {
-                this.changes_asked = this.changes_asked.saturating_sub(1);
-                if let Ok(state) = answer {
-                    if let Some(scene) = this.in_view.clone() {
-                        this.note_the_place(scene, &state);
-                    }
-                    this.hear_of_the_view(&state, cx);
+            // The engine never gets a question that finds no room, and a newer one takes its place.
+            while matches!(answer.await, Err(AskError::TooMany)) {
+                cx.background_executor().timer(ROOM).await;
+                let is_newest = this.read_with(cx, |this, _| this.views_asked == number);
+                if !is_newest.unwrap_or(false) {
+                    return;
                 }
-            }));
+                answer = ask();
+            }
         })
         .detach();
     }
@@ -382,18 +398,27 @@ impl Engine {
         }
         let shown = shown(looks.show).into_iter();
         changes.extend(shown.map(|(kind, shown)| ViewChange::Helper { kind, shown }));
-        ask_for(changes, link).let_go();
+        let number = self.views_asked;
+        link.ask(ChangeView { changes, number }, ANSWERS).let_go();
     }
 
     /// Notes how the view stands. While the camera moves this comes with every picture, and mostly nothing of it
     /// is new here.
-    pub(super) fn hear_of_the_view(&mut self, state: &ViewState, cx: &mut Context<Self>) {
+    pub(super) fn hear_of_the_view(
+        &mut self,
+        scene: Option<PathInProject>,
+        state: &ViewState,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(scene) = scene {
+            self.note_the_place(scene, state);
+        }
         let mut now = Viewing {
             is_flat: state.is_flat,
             ..self.viewing
         };
         // What it said before it heard of the newest change is old.
-        if self.changes_asked == 0 {
+        if state.after == self.views_asked {
             (now.tool, now.space) = (state.tool, state.space);
             now.looks.shading = state.shading;
             now.sight = Sight {
@@ -474,6 +499,16 @@ impl Engine {
             how: SelectHow::OnlyIfNew,
         };
         Some(running.link.ask(question, ANSWERS))
+    }
+
+    /// Asks where something new stands after a click at this place.
+    pub(crate) fn place_at(&self, at: Point, cx: &App) -> Option<Task<Option<Position>>> {
+        let (Stage::Runs(running), Some(scene)) = (&self.stage, &self.in_view) else {
+            return None;
+        };
+        let scene = scene.clone();
+        let found = running.link.ask(FindPlaceAt { scene, at }, SOON);
+        Some(cx.spawn(async move |_| found.await.ok()?.place))
     }
 
     /// Selects these things and nothing else, also while the 3D view does not run.
@@ -661,6 +696,66 @@ pub(crate) fn steps_of(snap: Snap) -> SnapSteps {
     }
 }
 
-fn ask_for(changes: Vec<ViewChange>, link: &Link) -> Pending<ViewState> {
-    link.ask(ChangeView { changes }, ANSWERS)
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::future::ready;
+    use std::rc::Rc;
+
+    use gpui_kit::{AppContext, TestAppContext};
+    use wrensmith_project::ProjectRoot;
+
+    use super::*;
+    use crate::project::Project;
+
+    /// The newest choice counts at once, and news from before it does not take it back.
+    #[gpui_kit::test]
+    fn news_from_before_a_choice_leaves_the_choice_alone(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        cx.update(crate::start);
+        let root = ProjectRoot::open(folder.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let engine = project.read_with(cx, |project, _| project.engine().clone());
+        engine.update(cx, |engine, cx| {
+            (engine.views_asked, engine.viewing.tool) = (3, HandleTool::Select);
+            let mut state = ViewState::default();
+            (state.after, state.tool, state.is_flat) = (2, HandleTool::Move, true);
+            engine.hear_of_the_view(None, &state, cx);
+            assert_eq!(engine.viewing.tool, HandleTool::Select);
+            assert!(engine.viewing.is_flat, "the rest of it is news");
+        });
+    }
+
+    /// Without the newest number, the app would take nothing more from the engine.
+    #[gpui_kit::test]
+    fn a_question_without_room_is_asked_again_until_there_is_a_newer_one(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        cx.update(crate::start);
+        let root = ProjectRoot::open(folder.path()).unwrap();
+        let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+        let engine = project.read_with(cx, |project, _| project.engine().clone());
+        let asked = Rc::new(Cell::new(0));
+        let ask = |room_at: u32| {
+            let asked = Rc::clone(&asked);
+            move || {
+                asked.set(asked.get() + 1);
+                let has_room = asked.get() == room_at;
+                let answer = has_room.then(ViewState::default);
+                ready(answer.ok_or(AskError::TooMany))
+            }
+        };
+        engine.update(cx, |engine, cx| engine.ask_until_there_is_room(ask(3), cx));
+        for _ in 0..5 {
+            cx.executor().advance_clock(ROOM);
+            cx.run_until_parked();
+        }
+        assert_eq!(asked.take(), 3);
+        engine.update(cx, |engine, cx| {
+            engine.ask_until_there_is_room(ask(0), cx);
+            engine.views_asked += 1;
+        });
+        cx.executor().advance_clock(ROOM);
+        cx.run_until_parked();
+        assert_eq!(asked.take(), 1);
+    }
 }
