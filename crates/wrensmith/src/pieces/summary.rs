@@ -16,6 +16,7 @@ use gpui_kit::{
     StyledText, TextRun, TextStyle, Window, div, rems,
 };
 use pulldown_cmark::{BrokenLink, CowStr, Event, Options, Parser, Tag, TagEnd};
+use unicode_segmentation::UnicodeSegmentation;
 use wrensmith_project::Foreign;
 
 use super::TIP;
@@ -34,6 +35,9 @@ const LINES: u16 = 6;
 
 /// The height of a line, in root sizes.
 const LINE: f32 = 1.25;
+
+/// A text ends behind a whole word when that leaves out no more letters than this. Chinese and Japanese have no spaces.
+const NEAR: usize = 20;
 
 /// The most of the height of the window that the lines take. With large text in a small window, this leaves fewer of them.
 const SHARE: f32 = 0.35;
@@ -115,7 +119,7 @@ impl Summary {
         let rem = window.rem_size();
         // The size that `Tooltip` gives its words, and the room inside its edges.
         let size = rems(0.875).to_pixels(rem);
-        let room = rems(TIP - 1.125).to_pixels(rem);
+        let room = rems(TIP - 1.25).to_pixels(rem);
         let fits = |words: &SharedString, runs: &[TextRun]| {
             let shaped =
                 window
@@ -135,15 +139,10 @@ impl Summary {
             let runs = self.runs(words.len(), DOTS.len(), cx);
             (SharedString::from(format!("{words}{DOTS}")), runs)
         };
-        let ends: Vec<usize> = self.words.char_indices().map(|(at, _)| at).collect();
-        let count = ends.partition_point(|end| {
-            let (words, runs) = until(*end);
+        until(end_in(&self.words, &|end| {
+            let (words, runs) = until(end);
             fits(&words, &runs)
-        });
-        let end = ends.get(count.saturating_sub(1)).copied().unwrap_or(0);
-        // It ends behind a whole word, when there is more than one.
-        let before = self.words.get(..end).unwrap_or_default();
-        until(before.rfind(' ').unwrap_or(end))
+        }))
     }
 
     /// Returns the fonts of the first so many bytes, and of some more that follow.
@@ -171,6 +170,20 @@ impl Summary {
     pub(crate) fn words(&self) -> &str {
         &self.words
     }
+}
+
+/// Returns where a text ends that is too long. `fits` says whether it can go on until there.
+fn end_in(words: &str, fits: &dyn Fn(usize) -> bool) -> usize {
+    // What a person sees as one letter can have several signs, such as an emoji of a family.
+    let ends: Vec<_> = words.grapheme_indices(true).map(|(at, _)| at).collect();
+    let count = ends.partition_point(|end| fits(*end));
+    let end = ends.get(count.saturating_sub(1)).copied().unwrap_or(0);
+    let before = words.get(..end).unwrap_or_default();
+    let space = before.rfind(' ').filter(|space| {
+        let left_out = before.get(*space..).unwrap_or_default();
+        left_out.graphemes(true).count() <= NEAR
+    });
+    space.unwrap_or(end)
 }
 
 /// Whether brackets without an address lead to something in the code, as [`Name`] does. Others are only brackets, such as
@@ -412,6 +425,22 @@ mod tests {
             assert!(found.ends_with('…'), "{found}");
             assert!(found.chars().count() <= LETTERS + 1);
         }
+    }
+
+    #[test]
+    fn a_cut_text_ends_behind_a_word_or_where_it_is_full() {
+        let cut = |words: &str, most: usize| {
+            let end = end_in(words, &|end| {
+                words.get(..end).unwrap().graphemes(true).count() <= most
+            });
+            words.get(..end).unwrap().to_owned()
+        };
+        assert_eq!(cut("How wide the picture is", 15), "How wide the");
+        let japanese = "Bevy \u{306e}\u{30ab}\u{30e1}\u{30e9}\u{306e}\u{5411}\u{304d}".to_owned()
+            + &"\u{306e}".repeat(60);
+        assert_eq!(cut(&japanese, 40).chars().count(), 40);
+        let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+        assert_eq!(cut(&family.repeat(5), 3), family.repeat(3));
     }
 
     /// Our own texts go the same way, and they are no Markdown.
