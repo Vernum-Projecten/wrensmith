@@ -112,7 +112,11 @@ pub(super) fn ask(
             until_known(is_known, cx).await;
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
-                show(&project, why, Some(left), focus, window, cx);
+                // In every other case it is still their own folder, and what was kept comes back with it.
+                let is_another =
+                    matches!(why, Why::Ended { why, .. } if why == TrustEnded::AnotherFolder);
+                let left = Some(left).filter(|left| is_another || left.read(cx).can_be_lost());
+                show(&project, why, left, focus, window, cx);
             }));
         })
         .detach();

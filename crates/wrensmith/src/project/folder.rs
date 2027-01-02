@@ -216,8 +216,6 @@ impl Project {
         tracing::warn!(?why, "the answer about a project does not hold any more");
         let ran = self.follows.ran;
         let left = self.forbid(Some(why), cx);
-        // In every other case it is still their own folder, and the work comes back with it.
-        let left = left.filter(|_| why == TrustEnded::AnotherFolder);
         let project = cx.entity();
         cx.defer(move |cx| {
             let window = projects::the(cx).read(cx).window_of(&project);

@@ -350,6 +350,35 @@ fn nobody_loses_work_that_could_not_be_kept_with_one_key(cx: &mut TestAppContext
     wait_id("projects", cx);
 }
 
+/// The folder is still the same, so only what could not be kept is named.
+#[gpui_kit::test]
+fn work_that_could_not_be_kept_is_named_when_the_programs_changed(cx: &mut TestAppContext) {
+    for is_kept in [true, false] {
+        let mut app = cx.new_app();
+        let cx = &mut app;
+        let (desk, file, window) = inspector::open("valued.bsn", cx);
+        if !is_kept {
+            write(&Recovery::folder(&desk.folders().unwrap()), "").unwrap();
+        }
+        type_in("Position X", "7", window, cx);
+        let folder = file.ancestors().nth(2).unwrap();
+        write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
+        activate(window, cx);
+        wait_words("have changed since you trusted it. Look at them", cx);
+        assert_eq!(has("save-copy", window, cx), !is_kept);
+        if !is_kept {
+            wait_words("Wrensmith could not keep this work for later", cx);
+            let copy = desk.path("copy.bsn");
+            save_to(Some(copy.clone()), cx);
+            wait_words("Everything is safe now.", cx);
+            assert!(fs::read_to_string(&copy).unwrap().contains("x: 7.0"));
+        }
+        click("look-at-folder", cx);
+        wait_words("The programs that this project can start have changed", cx);
+        cx.quit();
+    }
+}
+
 /// The place answers only when another program writes to the pipe, as a disk that hangs.
 #[cfg(unix)]
 #[expect(clippy::disallowed_types, reason = "the test needs a real pipe")]
