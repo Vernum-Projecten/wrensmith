@@ -76,7 +76,7 @@ impl Default for Fussy {
     }
 }
 
-/// A part of a game that fails when somebody reads its value.
+/// A part of a game that fails when somebody asks how its value looks in code.
 #[derive(Clone, Component, Default, Reflect)]
 #[reflect(opaque, Component, Debug, Default, no_auto_register)]
 struct Silent;
@@ -141,9 +141,11 @@ fn a_start_value_that_fails_leaves_the_rest() {
         .register_type::<Silent>()
         .register_type::<Clingy>();
     let types = described(&app, &[FUSSY, SILENT, CLINGY, LAMP]);
-    for name in [FUSSY, SILENT, CLINGY] {
+    for name in [FUSSY, CLINGY] {
         assert!(types[name].start.is_none(), "{name}");
     }
+    // Nobody asks that, because the answer says nothing to a person.
+    assert!(types[SILENT].start.is_some());
     assert!(matches!(types[FUSSY].kind, ValueKind::Fields { .. }));
     assert!(types[LAMP].start.is_some());
 }
