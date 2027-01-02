@@ -12,7 +12,7 @@ mod copy;
 mod left;
 mod rows;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod words;
 
 use std::cell::Cell;
@@ -933,6 +933,6 @@ impl Render for Question {
             .children((!rows.is_empty()).then(|| list(rows, cx)))
             .children(about_games.map(|words: SharedString| text("game", words)))
             .into_any_element();
-        words_of_a_question("unsaved-question", &self.scroll, words, cx)
+        words_of_a_question("unsaved-question", &self.scroll, None, words, cx)
     }
 }
