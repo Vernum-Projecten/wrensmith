@@ -146,6 +146,7 @@ fn values() -> ThingValues {
     ];
     let parts = froms.into_iter().map(|from| PartNow {
         name: TRANSFORM.into(),
+        without_file: (from == PartFrom::File).then_some(PartFrom::OtherScene),
         from,
         value: ValueNow::Fields(all.clone()),
     });

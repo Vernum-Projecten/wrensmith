@@ -25,6 +25,7 @@ mod first;
 mod live;
 mod number_field;
 mod reading;
+mod remove;
 mod row_view;
 #[cfg(test)]
 mod sample;
@@ -53,6 +54,8 @@ pub(crate) use content::written_value;
 use content::{Content, Types};
 use editing::{Editor, Key, Refused, TypedTurn};
 use reading::Asked;
+use remove::Handles;
+pub(crate) use remove::{RemoveComponent, add_items};
 pub(crate) use texts::colour_in_file;
 use typed::TypedIn;
 
@@ -119,6 +122,10 @@ struct Inspector {
     /// The parts that are folded, and those that show all their values.
     folded: BTreeSet<String>,
     unfolded: BTreeSet<String>,
+    /// What can have the focus in each part.
+    titles: BTreeMap<String, Handles>,
+    /// The part that gets the focus passes it on to its title.
+    goes_to_title: bool,
     _changes: [Subscription; 4],
 }
 
@@ -164,6 +171,8 @@ impl Inspector {
             colour_look: None,
             folded: BTreeSet::new(),
             unfolded: BTreeSet::new(),
+            titles: BTreeMap::new(),
+            goes_to_title: false,
         };
         this.look(window, cx);
         this

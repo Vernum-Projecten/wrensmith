@@ -8,6 +8,7 @@ mod choices;
 mod colours;
 mod dragged;
 mod files;
+mod remove;
 mod room;
 
 use super::kept::wait_without;

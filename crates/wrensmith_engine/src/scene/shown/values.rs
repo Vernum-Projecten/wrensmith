@@ -9,12 +9,15 @@
 use std::any::TypeId;
 use std::collections::{BTreeSet, HashSet};
 
+use bevy::camera::Camera;
+use bevy::camera::visibility::RenderLayers;
 use bevy::ecs::change_detection::DetectChangesMut as _;
 use bevy::ecs::component::{ComponentId, Components, Mutable};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
+use bevy::light::gizmos::ShowLightGizmo;
 use bevy::reflect::{PartialReflect, TypeInfo, TypeRegistration, TypeRegistry};
 use bevy::transform::components::Transform;
 use wrensmith_link::message::{
@@ -28,6 +31,8 @@ use super::ShownScene;
 use super::build::{Builder, Wanted, is_name, is_relationship};
 use super::left_out::LeftOut;
 use crate::scene::source::Loader;
+use crate::select::Outlined;
+use crate::show::IsOnInGame;
 use crate::values::Teller;
 
 /// The crates whose components the engine puts on things for itself.
@@ -52,15 +57,19 @@ pub(in crate::scene) fn values_of(
         let mut teller = Teller::new(&registry, &files, &number);
         let mut builder = Builder::new(&registry, &files, document);
         let mut values = ThingValues::default();
-        let mut of_scene = HashSet::new();
+        let (mut of_scene, mut in_file) = (HashSet::new(), Vec::new());
         for (kind, parts) in builder.components(world, shown, &view, Wanted::All) {
             let value = builder.value(shown, thing, kind, &parts, &mut Vec::new());
             let Some(value) = value else {
                 continue;
             };
             of_scene.insert(kind.type_id());
+            if !parts.is_empty() {
+                in_file.push((values.parts.len(), kind));
+            }
             values.parts.push(PartNow {
                 name: kind.type_info().type_path().into(),
+                without_file: None,
                 from: if parts.is_empty() {
                     PartFrom::OtherScene
                 } else {
@@ -71,12 +80,18 @@ pub(in crate::scene) fn values_of(
         }
         let others = others(world, &registry, shown, thing, &of_scene);
         let world: &World = world;
+        for (at, kind) in in_file {
+            if let Some(part) = values.parts.get_mut(at) {
+                part.without_file = also_from(world, &registry, shown, thing, kind, &of_scene);
+            }
+        }
         for (kind, from) in others {
             if let Some(value) = value_in_world(world, shown, thing, kind) {
                 values.parts.push(PartNow {
                     name: kind.type_info().type_path().into(),
+                    without_file: None,
                     from,
-                    value: teller.tell(value),
+                    value: teller.tell(value.get()),
                 });
             }
         }
@@ -113,27 +128,54 @@ pub(in crate::scene) fn start_of(
             return Some(value);
         }
     }
-    let value = value_in_world(world, shown, thing, kind)?
-        .reflect_clone()
-        .ok()?;
-    Some(value.into_partial_reflect())
+    match value_in_world(world, shown, thing, kind)? {
+        InWorld::AsItIs(value) => Some(value.reflect_clone().ok()?.into_partial_reflect()),
+        InWorld::BeforeUs(value) => Some(value),
+    }
 }
 
-/// Returns what the world has of a part.
+/// What the world has of a part.
+enum InWorld<'w> {
+    AsItIs(&'w dyn PartialReflect),
+    /// The view changed it for itself, and this is what it was.
+    BeforeUs(Box<dyn PartialReflect>),
+}
+
+impl InWorld<'_> {
+    fn get(&self) -> &dyn PartialReflect {
+        match self {
+            Self::AsItIs(value) => *value,
+            Self::BeforeUs(value) => &**value,
+        }
+    }
+}
+
+/// Returns what the world has of a part, without what the view did to it.
 fn value_in_world<'w>(
     world: &'w World,
     shown: &'w ShownScene,
     thing: ThingId,
     kind: &TypeRegistration,
-) -> Option<&'w dyn PartialReflect> {
+) -> Option<InWorld<'w>> {
     if kind.type_id() == TypeId::of::<Transform>() {
         // A drag moves the thing in the world before the scene says so.
         let place = shown.places.get(&thing)?;
-        return Some(place.as_partial_reflect());
+        return Some(InWorld::AsItIs(place.as_partial_reflect()));
     }
     let entity = world.get_entity(shown.entity_of(thing)?).ok()?;
+    if kind.type_id() == TypeId::of::<Camera>() {
+        // No camera of the scene draws here.
+        let mut camera = entity.get::<Camera>()?.clone();
+        camera.is_active = entity.get::<IsOnInGame>().is_none_or(|is_on| is_on.0);
+        return Some(InWorld::BeforeUs(Box::new(camera)));
+    }
+    if kind.type_id() == TypeId::of::<RenderLayers>()
+        && let Some(Outlined(before)) = entity.get::<Outlined>()
+    {
+        return Some(InWorld::BeforeUs(Box::new(before.clone()?)));
+    }
     let value = kind.data::<ReflectComponent>()?.reflect(entity)?;
-    Some(value.as_partial_reflect())
+    Some(InWorld::AsItIs(value.as_partial_reflect()))
 }
 
 /// Finds the parts that a thing has in the world and not in the scene, by name.
@@ -162,11 +204,38 @@ fn others<'r>(
             && !is_relationship(world, kind)
         {
             let from = brought_by(world.components(), registry, *id, &ids, of_scene);
-            found.push((kind, from));
+            // The view puts it on a light that is selected.
+            let is_ours = kind.type_id() == TypeId::of::<ShowLightGizmo>();
+            if !is_ours || from != PartFrom::Program {
+                found.push((kind, from));
+            }
         }
     }
     found.sort_by_key(|(kind, _)| kind.type_info().type_path());
     found
+}
+
+/// Says what else gives a thing a part that its file has.
+fn also_from(
+    world: &World,
+    registry: &TypeRegistry,
+    shown: &ShownScene,
+    thing: ThingId,
+    kind: &TypeRegistration,
+    of_scene: &HashSet<TypeId>,
+) -> Option<PartFrom> {
+    let scene = shown.scene_of(thing);
+    if scene.is_some_and(|scene| scene.kinds().any(|other| other == kind.type_id())) {
+        return Some(PartFrom::OtherScene);
+    }
+    let components = world.components();
+    let part = components.get_id(kind.type_id())?;
+    let all: Vec<_> = of_scene
+        .iter()
+        .filter_map(|kind| components.get_id(*kind))
+        .collect();
+    let from = brought_by(components, registry, part, &all, of_scene);
+    matches!(from, PartFrom::Parts(_)).then_some(from)
 }
 
 /// Says which parts of the scene need another part.

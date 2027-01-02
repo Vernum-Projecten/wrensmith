@@ -1449,6 +1449,23 @@ inspector:
     no_number: "This is no number, or it has no end, so it cannot be in a file."
     by_game: "The game makes this while it runs, so it is not in the file of the scene."
     too_much: "This value is too large to show here."
+  # Taking a component off a thing. The menu of its title says in a second line why it has to stay.
+  remove:
+    remove: "Remove"
+    command: "Remove a component"
+    # %{name} is the title of the component, such as "Glow".
+    command_named: "Remove the component %{name}"
+    nothing: "Choose the title or a value of a component in the inspector first."
+    needed: "%{part} needs it"
+    from_scene: "It comes from %{scene}"
+    from_other_scene: "It comes from another scene"
+    not_in_file: "The file of the scene does not have it"
+    locked: "The thing is locked"
+    locked_named: "%{name} is locked"
+    # With several things chosen.
+    only_one: "Only from %{name}"
+    # The same when that one has no name.
+    only_last: "Only from the last one selected"
   # What a part says that shows no values.
   note:
     # %{thing} is "a lamp" or "a shape", from data/bevy/parts.toml.

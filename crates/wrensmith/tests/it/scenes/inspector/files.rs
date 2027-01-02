@@ -5,7 +5,7 @@
 
 use std::fs;
 
-use gpui_kit::{MouseButton, TestAppContext};
+use gpui_kit::TestAppContext;
 
 use super::*;
 

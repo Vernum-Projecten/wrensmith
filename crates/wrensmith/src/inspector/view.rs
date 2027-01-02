@@ -8,6 +8,7 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::accordion::Accordion;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, Redo, Undo};
+use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
@@ -293,6 +294,7 @@ impl Inspector {
             .children(rows)
             .children(more.map(|more| h_flex().flex_row_dir(cx).child(more)))
             .children(others.into_iter().flatten());
+        let menu = Self::menu_on(&part.kind, cx);
         let fold = cx.listener(move |this, open: &[usize], _, cx| {
             if open.is_empty() {
                 this.folded.insert(kind.clone());
@@ -301,9 +303,11 @@ impl Inspector {
             }
             cx.notify();
         });
+        let handles = self.titles.get(&part.kind);
         div()
             .id(ElementId::from(SharedString::from(part.kind.clone())))
             .test_support()
+            .map(|it| self.hears_remove(it, &part.kind, cx))
             .border_t_1()
             .border_color(cx.theme().border)
             .child(
@@ -317,14 +321,19 @@ impl Inspector {
                             .title(
                                 div()
                                     .id("title")
+                                    .flex_1()
+                                    // The whole height of the title has the menu.
+                                    .py_1p5()
+                                    .my(-rems(0.375))
                                     .min_w_0()
                                     .text_normal()
-                                    .font_semibold()
+                                    // The menu takes this on, and not what the words have.
+                                    .font_normal()
                                     .flex()
                                     .flex_row_dir(cx)
                                     .items_center()
                                     .gap_2()
-                                    .child(div().min_w_0().child(title))
+                                    .child(div().min_w_0().font_semibold().child(title))
                                     // The title has the whole room without it. Only another component brings it,
                                     // and its sentence comes below the title then.
                                     .children(part.belongs_on.map(|_| warning_mark(cx)))
@@ -332,7 +341,9 @@ impl Inspector {
                                         title.tooltip(move |window, cx| {
                                             tip(foreign(&help)).build(window, cx)
                                         })
-                                    }),
+                                    })
+                                    .children(handles.map(|it| div().track_focus(&it.menu)))
+                                    .context_menu(menu),
                             )
                             .child(content)
                     })

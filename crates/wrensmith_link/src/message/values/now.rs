@@ -40,6 +40,8 @@ pub struct PartNow {
     pub name: SceneText,
     /// Why it is there.
     pub from: PartFrom,
+    /// What gives the thing this part too, when `from` is the file. Without the line in the file, the part stays.
+    pub without_file: Option<PartFrom>,
     /// Its value.
     pub value: ValueNow,
 }
