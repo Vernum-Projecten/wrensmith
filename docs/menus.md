@@ -321,8 +321,6 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `backspace` | The same |
 | `SceneList > Input` | `mod-d` | Makes a copy of the chosen scene beside it |
 | `SceneList > Input` | `f2` | Lets you type another name for the chosen scene, in its row |
-| `SceneList > Input` | `delete` | Moves the chosen scene to the trash, while the search is empty |
-| `SceneList > Input` | `backspace` | The same |
 | `SceneTree && !Input` | `alt-up` | Moves the chosen things before the one above |
 | `SceneTree && !Input` | `alt-down` | Moves them behind the one below |
 | `SceneTree && !Input` | `alt-right` | Moves them into the one above |

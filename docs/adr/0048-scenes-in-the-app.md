@@ -109,8 +109,9 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    a scene, as point 7 of ADR 0020 says. The desk gives a scene its new name, so an open one keeps its steps and its
    unsaved edits. The scenes that use it follow: in an open one that is a step, and a closed one is written. Before that
    the desk checks that each of them can be written. When one fails all the same, the others get their text from before
-   back and the scene keeps its name. Nothing is
-   deleted for good: a system without a trash for the file deletes nothing, or asks itself, as Windows does.
+   back and the scene keeps its name. One that another program changed in between keeps that. When the computer stops in
+   the middle, some of them can have the new name already, and the same rename once more repairs that. Nothing is
+   deleted for good: a system without a trash for the file deletes nothing, and the app says so.
 
 ## When something ends
 

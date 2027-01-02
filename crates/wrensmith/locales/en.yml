@@ -1434,10 +1434,13 @@ scene_file:
     flat: "2D, with a camera"
     empty: "Empty"
   perhaps_used: "Not every scene could be read, so others can use it too."
+  perhaps_in_code: "Not all of your code could be read, so it can have the name too."
   rename:
     title: "Rename “%{name}” to “%{new}”?"
     # %{names} are one or more scenes that have this one in them.
     follow: "Change the name in the scenes that use it too: %{names}"
+    # %{names} are one or more scenes that are open.
+    unsaved: "These have unsaved work, and their files get the new name when you save them: %{names}"
     # %{files} are files such as src/lib.rs.
     code: "Your code has the old name, in %{files}. Wrensmith does not change your code, so write the new name there."
     back: "To go back, give the scene its old name again. What follows now follows then too."

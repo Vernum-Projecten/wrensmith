@@ -439,6 +439,11 @@ impl OpenScenes {
         take
     }
 
+    /// Returns the folder that the scenes are from, as the person trusted it.
+    pub(crate) fn folder(&self) -> Option<ProjectFolder> {
+        self.held.as_ref().map(|held| held.folder.clone())
+    }
+
     /// Lets an open scene go on under another name, as the desk does.
     pub(crate) fn is_renamed(
         &mut self,

@@ -192,8 +192,8 @@ impl Form {
                 let assets = game.join(Path::new(scenes::ASSETS));
                 shapes::bring(&root, &assets).map_err(|error| why(&error))?;
             }
-            let place = root.resolve(game.join(path)).map_err(|error| why(&error))?;
-            match scenes::make(&place, start.text()) {
+            // Seen from the trusted folder, so nothing is written into another one in its place.
+            match scenes::make(&root, &game.join(path), start.text()) {
                 Ok(Saving::Saved) => Ok(()),
                 Ok(Saving::Stopped) => Err(Problem::Taken.words().into()),
                 Err(error) => Err(why(&error)),

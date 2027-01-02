@@ -4,6 +4,7 @@
 //! Another name for a scene, a copy of one, and who uses it.
 
 use std::fs;
+use std::time::Duration;
 
 use wrensmith_link::message::{
     LoadScene, PathInProject, Refusal, SaveScene, SceneEdit, ThingNumber, Undo,
@@ -146,5 +147,86 @@ fn no_name_and_no_copy_goes_over_a_file() -> Outcome {
     let copy = place.file().with_file_name("copy.bsn");
     assert_eq!(fs::read_to_string(copy)?, "#Rock");
     assert_eq!(place.read()?, "#Island");
+    Ok(())
+}
+
+/// The window with the question can go, and the thread with the files goes on.
+#[test]
+fn a_rename_ends_whoever_waits() -> Outcome {
+    let place = Place::with("#Island")?;
+    let app = place.start()?;
+    rename_thing(&app, &scene(), "Rock")?;
+    let beach = named("beach.bsn")?;
+    app.look(|room| room.disk.rest(Duration::from_millis(300)));
+    let renamed = app.project.rename_scene(scene(), beach.clone(), true);
+    wait("the rename", || {
+        Ok(app.look(|room| room.questions.is_open()))
+    })?;
+    drop(renamed);
+    // This waits behind it.
+    app.ask(SaveScene {
+        scene: beach.clone(),
+    })?;
+    assert!(!place.file().exists());
+    let file = place.file().with_file_name("beach.bsn");
+    assert_eq!(fs::read_to_string(file)?, "#Rock");
+    Ok(())
+}
+
+#[test]
+fn a_scene_that_cannot_be_read_perhaps_uses_it() -> Outcome {
+    let place = Place::with("#Island")?;
+    fs::write(place.file().with_file_name("b.bsn"), "#Top")?;
+    let app = place.start()?;
+    assert!(!app.project.who_uses(scene()).wait()?.is_incomplete);
+    fs::write(place.file().with_file_name("broken.bsn"), ":\"a.bsn\" [[")?;
+    let uses = app.project.who_uses(scene()).wait()?;
+    assert!(uses.scenes.is_empty() && uses.is_incomplete);
+    Ok(())
+}
+
+#[test]
+fn a_crash_right_after_a_rename_loses_no_work() -> Outcome {
+    let place = Place::with("#Island")?;
+    let app = place.start()?;
+    rename_thing(&app, &scene(), "Rock")?;
+    app.wait_for_kept(&place, 1)?;
+    let beach = named("beach.bsn")?;
+    app.project
+        .rename_scene(scene(), beach.clone(), true)
+        .wait()?;
+    // What the rename wrote, and nothing that comes later by the clock.
+    app.look(|room| room.disk.wait_for_writes().until_done());
+    app.crash();
+    assert_eq!(place.kept(), 1);
+    let app = place.start_empty()?;
+    load(&app, &beach)?;
+    assert_eq!(app.text_of(&beach), "#Rock");
+    Ok(())
+}
+
+/// The system lets a file be written and not its folder, which the check before does not see.
+#[cfg(unix)]
+#[test]
+fn a_scene_gets_its_text_back_when_a_later_one_fails() -> Outcome {
+    use std::os::unix::fs::PermissionsExt as _;
+    let place = Place::with("#Island")?;
+    let beside = |name: &str| place.file().with_file_name(name);
+    let uses = ":\"a.bsn\" #One";
+    fs::create_dir_all(beside("locked"))?;
+    for name in ["c.bsn", "locked/d.bsn"] {
+        fs::write(beside(name), uses)?;
+    }
+    let app = place.start()?;
+    let rights = |mode| fs::set_permissions(beside("locked"), fs::Permissions::from_mode(mode));
+    rights(0o555)?;
+    let renamed = app
+        .project
+        .rename_scene(scene(), named("b.bsn")?, true)
+        .wait();
+    rights(0o755)?;
+    assert!(renamed.is_err());
+    assert!(place.file().exists() && !beside("b.bsn").exists());
+    assert_eq!(fs::read_to_string(beside("c.bsn"))?, uses);
     Ok(())
 }

@@ -31,7 +31,7 @@ pub(crate) fn game(scenes: &[&str]) -> TempDir {
     folder
 }
 
-fn marked(folder: &Path) -> ProjectFolder {
+pub(crate) fn marked(folder: &Path) -> ProjectFolder {
     let root = ProjectRoot::open(folder).unwrap();
     let mark = FolderMark::of(root.folder(), false).unwrap();
     ProjectFolder::new(root.folder(), mark).unwrap()

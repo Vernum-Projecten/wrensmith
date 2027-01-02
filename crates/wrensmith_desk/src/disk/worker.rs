@@ -28,6 +28,8 @@ pub(super) enum Job {
         path: PathInProject,
         folder: PathBuf,
         recovery: Recovery,
+        /// The older ones of the same scene, which go once these are written.
+        instead_of: Option<SceneName>,
     },
     /// Throws kept edits away.
     Forget {
@@ -184,10 +186,16 @@ fn begin(bell: &Bell) -> Option<Running> {
                     path,
                     folder,
                     recovery,
-                } => Finished::Kept {
-                    result: recovery.save(&folder),
-                    path,
-                },
+                    instead_of,
+                } => {
+                    let result = recovery.save(&folder);
+                    if let Some(old) = instead_of.filter(|_| result.is_ok())
+                        && let Err(error) = Recovery::forget(&folder, &old)
+                    {
+                        error!(kind = ?error.kind(), "kept edits stay where they are");
+                    }
+                    Finished::Kept { path, result }
+                }
                 Job::Forget {
                     folder,
                     name,

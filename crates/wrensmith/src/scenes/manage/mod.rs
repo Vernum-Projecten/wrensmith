@@ -14,8 +14,9 @@ mod follow;
 mod form;
 pub(super) mod name;
 
+use std::io;
+use std::path::Path;
 use std::rc::Rc;
-
 use std::time::Duration;
 
 use gpui_kit::component::WindowExt;
@@ -26,8 +27,9 @@ use gpui_kit::{
     Window, actions,
 };
 use wrensmith_desk::{DeskError, Project as Desk, SceneUses, Unsaved};
-use wrensmith_link::message::{PathInProject, Refusal};
-use wrensmith_project::{Foreign, ProjectRoot, scenes};
+use wrensmith_link::message::{PathInProject, ProjectFolder, Refusal};
+use wrensmith_project::scenes::InCode;
+use wrensmith_project::{Foreign, ProjectRoot, WrongFolder, scenes};
 
 use super::open::FilesChanged;
 use super::unsaved::{self, Closes};
@@ -39,6 +41,7 @@ use crate::messages::{self, Message, Topic, words};
 use crate::panels::documents::{self, Replace};
 use crate::project::Project;
 use crate::theme::scaled;
+use crate::tools::Trash;
 use crate::{tasks, tools};
 use follow::{Question, Rename, Users};
 use form::Form;
@@ -177,8 +180,10 @@ pub(super) fn rename(
             let Some(desk) = desk(&project, cx).await else {
                 return;
             };
+            let scenes = uses(&desk, &from, cx).await;
             let users = Users {
-                scenes: uses(&desk, &from, cx).await,
+                unsaved: unsaved_of(&project, scenes.as_ref(), cx),
+                scenes,
                 code: in_code(&project, &from, cx).await,
             };
             if !users.are_none() {
@@ -221,28 +226,43 @@ fn is_renamed(
     });
 }
 
-/// Returns the files of the code that name a scene.
+/// Returns those of the scenes that are open with work that is not saved.
+fn unsaved_of(
+    project: &Entity<Project>,
+    uses: Option<&SceneUses>,
+    cx: &AsyncWindowContext,
+) -> Vec<PathInProject> {
+    let all = uses.map_or_default(|uses| uses.scenes.clone());
+    project.read_with(cx, |project, cx| {
+        let scenes = project.engine().read(cx).scenes().read(cx);
+        let unsaved = scenes.all_open().filter(|(_, state)| state.is_unsaved);
+        let unsaved = unsaved.map(|(scene, _)| scene.clone());
+        unsaved.filter(|scene| all.contains(scene)).collect()
+    })
+}
+
+/// Returns the files of the code that name a scene, or nothing when the look took too long.
 async fn in_code(
     project: &Entity<Project>,
     scene: &PathInProject,
     cx: &mut AsyncWindowContext,
-) -> Vec<String> {
+) -> Option<InCode> {
     let folder = project.read_with(cx, |project, _| project.game_folder());
     let inside = scene.as_str().strip_prefix(scenes::ASSETS);
     let inside = inside.and_then(|path| path.strip_prefix('/'));
-    let Some((folder, inside)) = folder.zip(inside.map(ToOwned::to_owned)) else {
-        return Vec::new();
+    let Some(inside) = inside.map(ToOwned::to_owned) else {
+        // Code names nothing outside the assets in this way.
+        return Some(InCode::default());
     };
+    let folder = folder?;
     let look = move || {
         let game = ProjectRoot::open(&folder).ok()?;
         Some(scenes::named_in_code(&game, &inside))
     };
     let clock = cx.background_executor().clone();
-    let Ok(found) = cx.update(|_, cx| tasks::on_own_thread("the code of scenes", look, cx)) else {
-        return Vec::new();
-    };
-    let found = found.with_timeout(LOOKS, &clock).await;
-    found.ok().flatten().unwrap_or_default()
+    let found = cx.update(|_, cx| tasks::on_own_thread("the code of scenes", look, cx));
+    let found = found.ok()?.with_timeout(LOOKS, &clock).await;
+    found.ok().flatten()
 }
 
 /// Makes a copy beside a scene, with everything that it has now.
@@ -293,7 +313,7 @@ pub(super) fn delete(project: &Entity<Project>, scene: PathInProject, window: &W
             let uses = uses(&desk, &scene, cx).await;
             let code = in_code(&project, &scene, cx).await;
             let is_first = look(&project, cx).await.first.as_ref() == Some(&scene);
-            let missed = missed(uses.as_ref(), &code, is_first);
+            let missed = missed(uses.as_ref(), code.as_ref(), is_first);
             // Fails when the window closed in the meantime.
             drop(cx.update(|window, cx| {
                 let title =
@@ -353,6 +373,13 @@ fn throw_away(
     window
         .spawn(cx, async move |cx| {
             let could_not = Text::new("scene_file.delete.failed");
+            let folder = project.read_with(cx, |project, cx| {
+                project.engine().read(cx).scenes().read(cx).folder()
+            });
+            let Some(folder) = folder else {
+                let why = Text::new("scene_file.no_folder").into();
+                return failed(could_not, &scene, why, cx);
+            };
             // An agent can have changed it since, and then it stays.
             match desk
                 .close_scene(scene.clone(), Unsaved::Keep)
@@ -362,20 +389,12 @@ fn throw_away(
                 Ok(()) | Err(DeskError::Refused(Refusal::SceneNotOpen)) => {}
                 Err(error) => return failed(could_not, &scene, reason(&error), cx),
             }
-            let place = project.read_with(cx, |project, _| {
-                let game = ProjectRoot::open(project.game_folder()?).ok()?;
-                // A link goes, and what it leads to stays.
-                Some(game.folder().join(scene.as_str()))
-            });
-            let Some(place) = place else {
-                return;
-            };
             let trash = cx.update(|window, cx| {
                 let tab = documents::name(SCENE, scene.as_str());
                 let goes = Replace { tab, by: None };
                 window.dispatch_action(Box::new(goes), cx);
-                let trash = tools::trash(cx);
-                tasks::on_own_thread("trash", move || trash.take(&place), cx)
+                let (trash, scene) = (tools::trash(cx), scene.clone());
+                tasks::on_own_thread("trash", move || take(&folder, &scene, &trash), cx)
             });
             // The window closed in the meantime, and the file stays.
             let Ok(trash) = trash else { return };
@@ -386,7 +405,15 @@ fn throw_away(
                     let what = what.into();
                     tell(NotificationType::Info, title, &scene, what, cx);
                 }
-                Err(error) => {
+                Err(Stays::NoFolder) => {
+                    failed(
+                        could_not,
+                        &scene,
+                        Text::new("scene_file.no_folder").into(),
+                        cx,
+                    );
+                }
+                Err(Stays::System(error)) => {
                     tracing::warn!(kind = ?error.kind(), "a file did not go to the trash");
                     let why = Foreign::from(error.to_string()).to_string();
                     let why = no_trash().with(&[("reason", &why)]);
@@ -395,6 +422,29 @@ fn throw_away(
             }
         })
         .detach();
+}
+
+/// Why the file of a scene stays where it is.
+enum Stays {
+    /// The folder is away, or another one is in its place.
+    NoFolder,
+    System(io::Error),
+}
+
+/// Moves the file of a scene to the trash, out of the very folder that the person trusted.
+fn take(folder: &ProjectFolder, scene: &PathInProject, trash: &Trash) -> Result<(), Stays> {
+    let why = |error: io::Error| match WrongFolder::of(&error) {
+        Some(_) => Stays::NoFolder,
+        None => Stays::System(error),
+    };
+    let game = folder.open().map_err(|_away| Stays::NoFolder)?;
+    let place = scene.resolve(&game);
+    let place = place.map_err(|error| why(io::Error::other(error)))?;
+    place.about().map_err(why)?;
+    // A link goes, and what it leads to stays.
+    let file = scenes::entry(&game, Path::new(scene.as_str()));
+    let file = file.map_err(|error| why(io::Error::other(error)))?;
+    trash.take(&file).map_err(why)
 }
 
 /// The words of a system for its trash.
@@ -457,7 +507,7 @@ async fn uses(desk: &Desk, scene: &PathInProject, cx: &AsyncWindowContext) -> Op
 }
 
 /// Says in whole sentences what a person would miss, or nothing when that is nothing.
-fn missed(uses: Option<&SceneUses>, code: &[String], is_first: bool) -> Option<String> {
+fn missed(uses: Option<&SceneUses>, code: Option<&InCode>, is_first: bool) -> Option<String> {
     let names = uses.filter(|uses| !uses.scenes.is_empty());
     let by = names.map(|uses| {
         let names = named(&uses.scenes);
@@ -466,14 +516,23 @@ fn missed(uses: Option<&SceneUses>, code: &[String], is_first: bool) -> Option<S
     let perhaps = is_unsure(uses).then(|| Text::new("scene_file.perhaps_used").into());
     let starts = is_first.then(|| Text::new("scene_file.delete.first").into());
     // The start of the game is in the code too, and one sentence about it is enough.
-    let code = (!is_first && !code.is_empty())
-        .then(|| Text::new("scene_file.delete.code").with(&[("files", &named_files(code))]));
-    let all: Vec<SharedString> = [by, perhaps, starts, code].into_iter().flatten().collect();
+    let perhaps_code = is_unsure_code(code).then(|| Text::new("scene_file.perhaps_in_code").into());
+    let code = code.filter(|code| !is_first && !code.files.is_empty());
+    let code = code.map(|code| {
+        let files = named_files(&code.files);
+        Text::new("scene_file.delete.code").with(&[("files", &files)])
+    });
+    let all = [by, perhaps, starts, code, perhaps_code];
+    let all: Vec<SharedString> = all.into_iter().flatten().collect();
     (!all.is_empty()).then(|| all.join(" "))
 }
 
 fn is_unsure(uses: Option<&SceneUses>) -> bool {
     uses.is_none_or(|uses| uses.is_incomplete)
+}
+
+fn is_unsure_code(code: Option<&InCode>) -> bool {
+    code.is_none_or(|code| code.incomplete)
 }
 
 /// Names scenes in one sentence.
@@ -547,4 +606,42 @@ fn show(
         on_close: None,
     };
     messages::show(message, cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::scenes::open::tests::{game, marked, path};
+
+    /// Another project can stand in the place of this one, with a scene of the same name.
+    #[test]
+    fn only_a_scene_of_the_trusted_folder_goes_to_the_trash() {
+        let around = game(&[]);
+        let (place, moved) = (around.path().join("herd"), around.path().join("moved"));
+        let make = || {
+            fs::create_dir_all(&place).unwrap();
+            fs::write(place.join("hut.bsn"), "#Hut").unwrap();
+        };
+        make();
+        let folder = marked(&place);
+        let trash = Trash::that(|file: &Path| fs::remove_file(file));
+        fs::rename(&place, &moved).unwrap();
+        make();
+        let scene = path("hut.bsn");
+        assert!(matches!(
+            take(&folder, &scene, &trash),
+            Err(Stays::NoFolder)
+        ));
+        assert!(place.join("hut.bsn").exists());
+        fs::remove_dir_all(&place).unwrap();
+        assert!(matches!(
+            take(&folder, &scene, &trash),
+            Err(Stays::NoFolder)
+        ));
+        fs::rename(&moved, &place).unwrap();
+        assert!(take(&folder, &scene, &trash).is_ok());
+        assert!(!place.join("hut.bsn").exists());
+    }
 }

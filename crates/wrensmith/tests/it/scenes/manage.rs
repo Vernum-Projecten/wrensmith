@@ -12,12 +12,12 @@ fn file(folder: &Path, name: &str) -> PathBuf {
     folder.join("assets").join(name)
 }
 
-fn type_text(window: AnyWindowHandle, text: &str, cx: &mut TestAppContext) {
+pub(super) fn type_text(window: AnyWindowHandle, text: &str, cx: &mut TestAppContext) {
     VisualTestContext::from_window(window, cx).simulate_input(text);
     step(cx);
 }
 
-fn focus_the_list(window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub(super) fn focus_the_list(window: AnyWindowHandle, cx: &mut TestAppContext) {
     let search = look(window, cx, |window| {
         let fields = window.find_all_by_role(Role::TextInput);
         fields.first().map(|field| field.bounds().center())
@@ -139,11 +139,9 @@ fn a_deleted_scene_is_in_the_trash_with_all_its_work(cx: &mut TestAppContext) {
     focus_the_list(window, cx);
     type_text(window, "h", cx);
     press(window, "backspace", cx);
-    step(cx);
-    assert!(file(&folder, "hut.bsn").exists());
     choose("hut.bsn, Not saved yet", window, cx);
     focus_the_list(window, cx);
-    press(window, "delete", cx);
+    act(window, "scene::Delete", cx);
     wait_id("unsaved-question", cx);
     wait_words(
         "as it was saved last, and what you did since then is gone.",
@@ -156,7 +154,7 @@ fn a_deleted_scene_is_in_the_trash_with_all_its_work(cx: &mut TestAppContext) {
     wait_without("3D view of hut.bsn", cx);
 
     fs::create_dir_all(desk.path("trash")).unwrap();
-    press(window, "delete", cx);
+    act(window, "scene::Delete", cx);
     wait_words("“hut.bsn” is in the", cx);
     let text = fs::read_to_string(desk.path("trash/hut.bsn")).unwrap();
     assert!(text.contains("shapes.gltf"), "{text}");
@@ -164,7 +162,7 @@ fn a_deleted_scene_is_in_the_trash_with_all_its_work(cx: &mut TestAppContext) {
     // The game would miss this one.
     choose("shed.bsn, The game starts here", window, cx);
     focus_the_list(window, cx);
-    press(window, "delete", cx);
+    act(window, "scene::Delete", cx);
     wait_words("Delete “shed.bsn”?", cx);
     press(window, "escape", cx);
     step(cx);
@@ -214,4 +212,79 @@ fn a_copy_stands_beside_its_scene(cx: &mut TestAppContext) {
     wait_words("hut-2.bsn", cx);
     let text = |name| fs::read_to_string(file(&folder, name)).unwrap();
     assert_eq!(text("hut.bsn"), text("hut-2.bsn"));
+}
+
+/// Whoever holds Backspace to empty the search goes on for a moment after the last letter.
+#[gpui_kit::test]
+fn no_key_for_typing_deletes_a_scene(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["hut.bsn"]);
+    fs::create_dir_all(desk.path("trash")).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("hut.bsn", cx);
+    focus_the_list(window, cx);
+    type_text(window, "h", cx);
+    for key in ["backspace", "backspace", "backspace", "delete", "delete"] {
+        press(window, key, cx);
+    }
+    // A new scene comes behind them on the same way.
+    press(window, keys("cmd-d", "ctrl-d"), cx);
+    wait_words("hut-2.bsn", cx);
+    assert!(file(&folder, "hut.bsn").exists());
+}
+
+#[gpui_kit::test]
+fn a_half_typed_name_waits_while_another_app_is_in_front(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["hut.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("hut.bsn", window, cx);
+    focus_the_list(window, cx);
+    press(window, "f2", cx);
+    wait_id("rename", cx);
+    type_text(window, "ho", cx);
+    VisualTestContext::from_window(window, cx).deactivate_window();
+    // The field hears it with the next picture.
+    look(window, cx, |_| ());
+    step(cx);
+    activate(window, cx);
+    wait_id("rename", cx);
+    type_text(window, "use", cx);
+    press(window, "enter", cx);
+    wait_words("house.bsn", cx);
+    assert!(!file(&folder, "ho.bsn").exists());
+}
+
+/// The disk goes on whoever waits, so the window stays until the app knows how it ended.
+#[gpui_kit::test]
+fn a_rename_that_began_cannot_be_left(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["hut.bsn"]);
+    // Enough of them that the disk is busy for a moment.
+    let users: Vec<_> = (0..60).map(|number| format!("user-{number}.bsn")).collect();
+    for user in &users {
+        fs::write(file(&folder, user), ":\"hut.bsn\" #One").unwrap();
+    }
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("hut.bsn", window, cx);
+    wait_for("the picture", cx, draws("hut.bsn"));
+    focus_the_list(window, cx);
+    press(window, "f2", cx);
+    wait_id("rename", cx);
+    type_text(window, "house", cx);
+    press(window, "enter", cx);
+    wait_id("rename-question", cx);
+    press(window, "enter", cx);
+    press(window, "escape", cx);
+    let is_asked = look(window, cx, |window| {
+        !window.find_all("rename-question").is_empty()
+    });
+    assert!(is_asked == Some(true) || file(&folder, "house.bsn").exists());
+    wait_words("3D view of house.bsn", cx);
+    wait_without("hut.bsn", cx);
+    for user in &users {
+        let text = fs::read_to_string(file(&folder, user)).unwrap();
+        assert_eq!(text, ":\"house.bsn\" #One");
+    }
 }

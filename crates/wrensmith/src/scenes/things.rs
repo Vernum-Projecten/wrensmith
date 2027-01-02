@@ -75,8 +75,6 @@ pub(crate) fn add_items(menus: &mut Menus) {
     }
     menus.shortcut("mod-d", Box::new(Duplicate), list::KEYS);
     menus.shortcut("f2", Box::new(Rename), list::KEYS);
-    menus.shortcut("delete", Box::new(Delete), list::KEYS);
-    menus.shortcut("backspace", Box::new(Delete), list::KEYS);
     menus.command(
         Place(MenuName::Edit, 45, 5),
         Text::new("things.find"),

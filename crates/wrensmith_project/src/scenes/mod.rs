@@ -9,14 +9,15 @@
 mod file;
 
 use std::collections::BTreeSet;
-use std::io::{ErrorKind, Read as _};
+use std::fs;
+use std::io::{self, ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::is_folder;
-use crate::{Access, SaveError, Saving, save_in_project};
-use wrensmith_place::{ProjectPath, ProjectRoot};
+use crate::{Access, SaveError, Saving, move_to_free_place, save_in_project};
+use wrensmith_place::{PathError, ProjectRoot};
 
 pub use file::{HiddenOrLocked, SceneFile, WayToThing};
 
@@ -120,19 +121,60 @@ pub fn find_while(game: &ProjectRoot, time: Duration, goes_on: &dyn Fn() -> bool
     Some(found)
 }
 
-/// Writes a scene at a place where no file is. Nothing is written when one is there.
+/// Writes a scene at a place where no file is, seen from the folder of the game. Nothing is written when one is there,
+/// also when it comes in the last moment.
 ///
 /// # Errors
 ///
 /// Returns an error when the system does not write the file.
-pub fn make(place: &ProjectPath, text: &str) -> Result<Saving, SaveError> {
+pub fn make(game: &ProjectRoot, scene: &Path, text: &str) -> Result<Saving, MakeError> {
+    let target = entry(game, scene)?;
     // A link that leads nowhere is there too.
-    let is_free = || Ok::<_, SaveError>(place.absolute().symlink_metadata().is_err());
-    if !is_free()? {
+    if target.symlink_metadata().is_ok() {
         return Ok(Saving::Stopped);
     }
-    // Checked again right before the file gets its name.
-    save_in_project(place, text.as_bytes(), Access::LikeOtherFiles, is_free)
+    let number = getrandom::u32().map_err(io::Error::from)?;
+    let whole = game.resolve(scene.with_file_name(format!(".{number:08x}.new-scene")))?;
+    save_in_project(&whole, text.as_bytes(), Access::LikeOtherFiles, || {
+        Ok::<_, SaveError>(true)
+    })?;
+    let moved = move_to_free_place(whole.absolute(), &target);
+    if moved.is_err() {
+        // What stays has a name that nobody lists.
+        drop(fs::remove_file(whole.absolute()));
+    }
+    match moved {
+        Ok(_) => Ok(Saving::Saved),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(Saving::Stopped),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Why a scene was not made.
+#[derive(Debug, thiserror::Error)]
+pub enum MakeError {
+    /// The name leads to no place in the game.
+    #[error(transparent)]
+    Place(#[from] PathError),
+    /// The text was not written.
+    #[error(transparent)]
+    Save(#[from] SaveError),
+    /// The file did not get its name.
+    #[error(transparent)]
+    System(#[from] io::Error),
+}
+
+/// Returns the place of a file itself, seen from the folder of the game. For a link that is the link, and what it leads
+/// to can be elsewhere.
+///
+/// # Errors
+///
+/// Returns an error when its folder is not in the game, or the system cannot answer.
+pub fn entry(game: &ProjectRoot, file: &Path) -> Result<PathBuf, PathError> {
+    let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
+        return Err(PathError::Outside(file.to_owned()));
+    };
+    Ok(game.resolve(folder)?.absolute().join(name))
 }
 
 /// Finds the scene that the game starts with, as the code of our templates opens it.
@@ -157,37 +199,63 @@ pub fn first(game: &ProjectRoot) -> Option<String> {
 /// A main file is never so large, and a larger one is cut off.
 const LARGEST_CODE: u64 = 1 << 20;
 
+/// The files of the code that name a scene.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct InCode {
+    /// Seen from the folder of the game, in the order of their names.
+    pub files: Vec<String>,
+    /// Whether not all of the code could be read, so that a file can be missing.
+    pub incomplete: bool,
+}
+
 /// Finds the files in `src` whose code names a scene, as Bevy names it from the assets, such as `scenes/first.bsn`.
 ///
 /// It reads every file there, so call it in a background task. A name that the code puts together from parts is not
 /// found.
 #[must_use]
-pub fn named_in_code(game: &ProjectRoot, scene: &str) -> Vec<String> {
+pub fn named_in_code(game: &ProjectRoot, scene: &str) -> InCode {
     let budget = Budget::new(TIME, &|| true);
     let mut found = BTreeSet::new();
+    let mut incomplete = false;
     let mut waiting = vec![PathBuf::from("src")];
     while let Some(folder) = waiting.pop() {
-        let Ok(entries) = game
-            .resolve(&folder)
-            .map(|place| place.absolute().read_dir())
-        else {
-            continue;
-        };
-        for entry in entries.into_iter().flatten().flatten() {
-            if !budget.step() {
-                return found.into_iter().collect();
+        let entries = game.resolve(&folder).map_err(|_outside| None);
+        let entries = entries.and_then(|place| {
+            let entries = place.absolute().read_dir();
+            entries.map_err(|error| Some(error.kind()))
+        });
+        let entries = match entries {
+            Ok(entries) => entries,
+            // A game can have its code elsewhere.
+            Err(Some(ErrorKind::NotFound)) => continue,
+            Err(_) => {
+                incomplete = true;
+                continue;
             }
+        };
+        for entry in entries.take_while(|_| budget.step()) {
+            let Ok(entry) = entry else {
+                incomplete = true;
+                continue;
+            };
             let path = folder.join(entry.file_name());
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 waiting.push(path);
-            } else if path.extension().is_some_and(|ending| ending == "rs")
-                && code_of(game, &path).is_some_and(|code| names(&code, scene))
-            {
-                found.insert(path.to_string_lossy().replace('\\', "/"));
+            } else if path.extension().is_some_and(|ending| ending == "rs") {
+                match code_of(game, &path) {
+                    Some(code) if names(&code, scene) => {
+                        found.insert(path.to_string_lossy().replace('\\', "/"));
+                    }
+                    Some(_) => {}
+                    None => incomplete = true,
+                }
             }
         }
     }
-    found.into_iter().collect()
+    InCode {
+        files: found.into_iter().collect(),
+        incomplete: incomplete || budget.is_spent() || budget.is_late(),
+    }
 }
 
 fn code_of(game: &ProjectRoot, file: &Path) -> Option<String> {
@@ -243,7 +311,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    use super::{Found, Stopped, find, find_while, first, named_in_code};
+    use super::{Found, InCode, Stopped, find, find_while, first, named_in_code};
     use wrensmith_place::ProjectRoot;
 
     fn game(files: &[&str]) -> (tempfile::TempDir, ProjectRoot) {
@@ -329,9 +397,12 @@ mod tests {
             "// \"levels/a.bsn\"\nload(\"more-levels/a.bsn\");",
         );
         write("src/main.rs", "include_str!(\"../assets/levels/a.bsn\");");
-        let files = named_in_code(&root, "levels/a.bsn");
-        assert_eq!(files, ["src/levels/mod.rs", "src/main.rs"]);
-        assert_eq!(named_in_code(&root, "b.bsn"), [""; 0]);
+        let found = named_in_code(&root, "levels/a.bsn");
+        assert_eq!(found.files, ["src/levels/mod.rs", "src/main.rs"]);
+        assert!(!found.incomplete);
+        assert_eq!(named_in_code(&root, "b.bsn"), InCode::default());
+        fs::write(around.path().join("src/strange.rs"), [0xff, 0xfe]).unwrap();
+        assert!(named_in_code(&root, "b.bsn").incomplete);
     }
 
     #[test]

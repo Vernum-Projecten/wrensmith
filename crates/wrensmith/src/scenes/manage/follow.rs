@@ -18,8 +18,9 @@ use gpui_kit::{
 };
 use wrensmith_desk::{Project as Desk, SceneUses};
 use wrensmith_link::message::PathInProject;
+use wrensmith_project::scenes::InCode;
 
-use super::{is_renamed, is_unsure, name_of, named, named_files, reason};
+use super::{is_renamed, is_unsure, is_unsure_code, name_of, named, named_files, reason};
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::pieces::{WithTip, button, muted, text};
@@ -37,15 +38,17 @@ pub(super) struct Rename {
 pub(super) struct Users {
     /// Nothing when nobody knows it.
     pub(super) scenes: Option<SceneUses>,
-    /// The files of the code.
-    pub(super) code: Vec<String>,
+    /// Those of them that are open with work that is not saved.
+    pub(super) unsaved: Vec<PathInProject>,
+    /// Nothing when the look at the code took too long.
+    pub(super) code: Option<InCode>,
 }
 
 impl Users {
     pub(super) fn are_none(&self) -> bool {
         let scenes = self.scenes.as_ref();
         let none = scenes.is_some_and(|uses| uses.scenes.is_empty() && !uses.is_incomplete);
-        none && self.code.is_empty()
+        none && self.code == Some(InCode::default())
     }
 }
 
@@ -92,12 +95,14 @@ impl Question {
             if is_new.replace(false) {
                 shown.read(cx).go.clone().focus(window, cx);
             }
-            let goes = shown.clone();
+            let (goes, stays) = (shown.clone(), shown.clone());
             dialog
                 .title(title.clone())
                 .width(scaled(480., cx))
                 .child(shown.clone())
                 .footer(buttons.clone())
+                // What the disk began goes on without this window, so it stays until that is done.
+                .on_cancel(move |_, _, cx| stays.read(cx).work.is_none())
                 .on_close(give_back(before.clone()))
                 .on_ok(move |_, window, cx| {
                     goes.update(cx, |question, cx| question.rename(window, cx));
@@ -152,11 +157,23 @@ impl Render for Question {
         });
         let perhaps =
             is_unsure(scenes).then(|| text("perhaps", Text::new("scene_file.perhaps_used")));
-        let code = (!self.users.code.is_empty()).then(|| {
-            let files = named_files(&self.users.code);
+        let unsaved = (!self.users.unsaved.is_empty()).then(|| {
+            let names = named(&self.users.unsaved);
+            let words = Text::new("scene_file.rename.unsaved").with(&[("names", &names)]);
+            text("unsaved", words)
+        });
+        let code = self
+            .users
+            .code
+            .as_ref()
+            .filter(|code| !code.files.is_empty());
+        let code = code.map(|code| {
+            let files = named_files(&code.files);
             let words = Text::new("scene_file.rename.code").with(&[("files", &files)]);
             text("code", words)
         });
+        let perhaps_code = is_unsure_code(self.users.code.as_ref())
+            .then(|| text("perhaps-code", Text::new("scene_file.perhaps_in_code")));
         let failed = self.failed.as_ref().map(|why| {
             LiveRegion::new("failed", why.clone())
                 .assertive()
@@ -168,8 +185,10 @@ impl Render for Question {
             .text_normal()
             .gap_4()
             .children(users)
+            .children(unsaved)
             .children(perhaps)
             .children(code)
+            .children(perhaps_code)
             .child(muted("back", Text::new("scene_file.rename.back"), cx))
             .children(failed)
     }
@@ -189,6 +208,7 @@ impl Render for Buttons {
             .flex_wrap()
             .child(
                 button("cancel", Text::new("unsaved.cancel"))
+                    .off_because(off)
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(Cancel), cx)),
             )
             .child(

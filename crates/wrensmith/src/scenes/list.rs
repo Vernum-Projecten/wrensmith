@@ -19,10 +19,9 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Action, AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, anchored, deferred,
-    div, rems,
+    AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Task, WeakEntity, Window, anchored, deferred, div, rems,
 };
 use wrensmith_link::message::{PathInProject, SceneFile};
 use wrensmith_project::{Foreign, scenes};
@@ -261,20 +260,11 @@ impl SceneList {
         let away: Does = |project, scene, window, cx| manage::delete(project, scene, window, cx);
         let (delete, delete_too) = (does(away), does(away));
         let rename_too = rename.clone();
-        let list = self.list.clone();
         part.on_action(move |_: &Rename, window, cx| rename(window, cx))
             .on_action(move |_: &RenameFromMenu, window, cx| rename_too(window, cx))
             .on_action(move |_: &Duplicate, window, cx| duplicate(window, cx))
             .on_action(move |_: &DeleteFromMenu, window, cx| delete_too(window, cx))
-            .on_action(move |_: &Delete, window, cx| {
-                // The key belongs to the text in the search, when there is one, and to a name that is typed.
-                let rows = list.read(cx).delegate();
-                if rows.query.is_empty() && rows.renaming.is_none() {
-                    delete(window, cx);
-                } else {
-                    cx.propagate();
-                }
-            })
+            .on_action(move |_: &Delete, window, cx| delete(window, cx))
     }
 
     /// Shows a field in the row of the chosen scene.
@@ -291,9 +281,10 @@ impl SceneList {
         let hears = cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
             InputEvent::PressEnter { .. } => this.rename(true, window, cx),
             // As in the file managers of the systems, a click elsewhere keeps the name.
-            InputEvent::Blur => this.rename(false, window, cx),
+            InputEvent::Blur if window.is_window_active() => this.rename(false, window, cx),
             InputEvent::Change => this.list.update(cx, |_, cx| cx.notify()),
-            InputEvent::Focus => {}
+            // The name waits while another app is in front.
+            InputEvent::Blur | InputEvent::Focus => {}
         });
         input.focus_handle(cx).focus(window, cx);
         // The first letter then replaces the old name.
@@ -348,12 +339,6 @@ impl SceneList {
             .folder
             .as_ref()
             .filter(|_| row.work != Some(Work::NotOnDisk));
-        // The menu shows its key. With a text in the search the key belongs to that, and then the menu shows none.
-        let delete: Box<dyn Action> = if rows.query.is_empty() {
-            Box::new(Delete)
-        } else {
-            Box::new(DeleteFromMenu)
-        };
         let menu = menu
             .action_context(self.list.focus_handle(cx))
             .menu(Text::new("scenes.open"), Box::new(open(&row.scene)))
@@ -363,7 +348,8 @@ impl SceneList {
                     menu.separator()
                         .menu(Text::new("things.rename"), Box::new(Rename))
                         .menu(Text::new("things.duplicate"), Box::new(Duplicate))
-                        .menu(Text::new("things.delete"), delete)
+                        // No key does it, because the focus is in the search field.
+                        .menu(Text::new("things.delete"), Box::new(Delete))
                 },
             );
         match folder {

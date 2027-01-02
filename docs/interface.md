@@ -245,13 +245,16 @@ that work. "The game starts here" stands below the scene that the game opens fir
 starts in 3D, in 2D or empty. What the first scene of the game has is chosen already. The scene then opens. It never goes
 over a file that is there, and a name that one of the three systems cannot have is refused with the reason.
 
-A right click on a scene has Open, Rename, Duplicate, Delete and Show the file. `F2`, `Mod+D` and `Delete` do the same
-while the list has the focus. With a text in the search, `Delete` belongs to that text.
+A right click on a scene has Open, Rename, Duplicate, Delete and Show the file. `F2` and `Mod+D` do the same
+while the list has the focus. Delete has no key, because the focus is in the search field: whoever empties the search with
+a key held down would delete a scene right behind it. Delete is also in the menu Edit and in the palette.
 
 - **Rename** is typed in the row. What is wrong with the name stands in a small box over the rows below, so none of them
   moves. When scenes or code name this one, Enter asks once more: a tick changes the name in those scenes too, and it is on
   from the start. All of it happens or nothing: when one of the files cannot be written, no name changes and a message
-  says why. An open scene keeps its steps of undo and its unsaved work. The code of the game stays as it is, and the
+  says why. Once it began, the window stays until the disk is done. An open scene keeps its steps of undo, its unsaved
+  work and what is hidden or locked in it. When one that uses it is open with unsaved work, the window says that its file
+  gets the new name when it is saved. What could not be read, of the scenes or of the code, it says too. The code of the game stays as it is, and the
   window names the files that have the old name. The old name given back does the same in the other direction.
 - **Duplicate** writes a copy beside it, such as `first-2.bsn`, also with what is not saved.
 - **Delete** moves the file to the trash of the system, and a message says so. It asks first when other scenes or the code

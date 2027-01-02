@@ -71,13 +71,25 @@ impl Uses {
     pub(super) fn of(&self, scene: &PathInProject) -> SceneUses {
         let found = scenes::find(&self.project);
         let mut all: BTreeSet<_> = self.open.keys().cloned().collect();
-        let places = found.scenes.iter();
-        let places = places.filter_map(|path| self.project.resolve(path).ok());
-        all.extend(places.filter_map(|place| PathInProject::new(&place).ok()));
-        let uses = |other: &PathInProject| other != scene && self.inside(other).contains(scene);
+        let mut is_incomplete = found.incomplete || found.stopped.is_some();
+        for path in &found.scenes {
+            let place = self.project.resolve(path).ok();
+            match place.and_then(|place| PathInProject::new(&place).ok()) {
+                Some(path) => drop(all.insert(path)),
+                None => is_incomplete = true,
+            }
+        }
+        let mut scenes = Vec::new();
+        for other in all.into_iter().filter(|other| other != scene) {
+            match self.names(&other) {
+                Some(names) if self.find(&names).contains(scene) => scenes.push(other),
+                Some(_) => {}
+                None => is_incomplete = true,
+            }
+        }
         SceneUses {
-            scenes: all.into_iter().filter(uses).collect(),
-            is_incomplete: found.incomplete,
+            scenes,
+            is_incomplete,
         }
     }
 
@@ -90,26 +102,26 @@ impl Uses {
         let mut written = BTreeSet::new();
         let users = self.of(scene).scenes;
         for user in &users {
-            let names = self.names(user).into_iter();
+            let names = self.names(user).into_iter().flatten();
             written.extend(names.filter(|name| self.find_one(name).as_ref() == Some(scene)));
         }
         (users, written)
     }
 
-    /// A file that is missing or is no scene has nothing in it.
+    /// A file that is missing or is no scene has nothing in it, and Bevy shows nothing of it.
     fn inside(&self, scene: &PathInProject) -> Vec<PathInProject> {
-        self.find(&self.names(scene))
+        self.find(&self.names(scene).unwrap_or_default())
     }
 
-    /// Returns what a scene starts from, as it is written there.
-    fn names(&self, scene: &PathInProject) -> BTreeSet<String> {
+    /// Returns what a scene starts from, as it is written there. Nobody knows that of a file that cannot be read.
+    fn names(&self, scene: &PathInProject) -> Option<BTreeSet<String>> {
         if let Some(inside) = self.open.get(scene) {
-            return inside.clone();
+            return Some(inside.clone());
         }
         let text = scene.resolve(&self.project).ok();
         let text = text.and_then(|place| file::read(&place).ok());
         let document = text.and_then(|text| Document::read(&text).ok());
-        document.map_or_else(BTreeSet::new, |document| document.other_scenes())
+        document.map(|document| document.other_scenes())
     }
 
     fn find(&self, files: &BTreeSet<String>) -> Vec<PathInProject> {

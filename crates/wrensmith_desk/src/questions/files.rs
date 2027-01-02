@@ -24,7 +24,7 @@ use super::inside::Uses;
 use super::reading::Reading;
 use super::{Answering, wanted};
 use crate::ask::Reply;
-use crate::disk::{self, Came, Wait};
+use crate::disk::{self, Wait};
 use crate::project::SceneUses;
 use crate::read;
 use crate::room::Room;
@@ -73,7 +73,7 @@ impl Room {
                 None => file::read(&read::find(&from, &project)?)
                     .map_err(|error| read::refuse_file(&error))?,
             };
-            write_new(&read::find(&to, &project)?, &text)
+            write_new(&project, &to, &text)
         };
         let reading = Reading::start((), reply, &self.bell, copy);
         self.questions.open = reading.map(Answering::CopyScene);
@@ -119,13 +119,15 @@ impl Room {
         } = renamed;
         if let Some(opened) = self.scenes.get(from) {
             let was_in_front = self.scenes.front().is_some_and(|front| front.path == *from);
-            self.disk.closed(opened);
+            let old = opened.kept_as.clone();
             self.forget_changes(from);
             let number = self.count();
             self.scenes.rename(from, to, |opened| {
                 (opened.place, opened.kept_as, opened.number) = (place, kept_as, number);
             });
-            self.disk.opened(to, Came::Fresh);
+            if let Some(opened) = self.scenes.get(to) {
+                self.disk.renamed(from, opened, old);
+            }
             self.view.close(from);
             if was_in_front {
                 self.view.show(to);
@@ -221,7 +223,10 @@ fn rename(
     let moved = all
         .and_then(|()| move_to_free_place(&old, &new).map_err(|error| refuse_move(&error)))
         .inspect_err(|_| put_back(&changed));
-    moved?;
+    if let Some(aside) = moved? {
+        // Another program saved it in the same moment. That text is a scene beside it now, and the list has it.
+        warn!(aside = %aside.display(), "a scene was saved while it got another name");
+    }
     if let Some(folder) = new.parent() {
         flush_folder(folder);
     }
@@ -233,17 +238,24 @@ fn rename(
     })
 }
 
-/// The file of another scene with its text from before.
-type Before = (ProjectPath, String);
+/// The file of another scene that got the new name.
+struct Changed {
+    place: ProjectPath,
+    before: String,
+    now: String,
+}
 
-/// Gives every scene its text from before, because one of them or the move did not work.
-fn put_back(changed: &[Before]) {
-    for (place, text) in changed {
-        let back = save_in_project(place, text.as_bytes(), Access::LikeOtherFiles, || {
-            Ok::<_, SaveError>(true)
-        });
-        if let Err(error) = back {
-            warn!(%error, "a scene keeps the new name of another one");
+/// Gives every scene its text from before, because one of them or the move did not work. One that another program
+/// changed since then keeps that.
+fn put_back(changed: &[Changed]) {
+    for Changed { place, before, now } in changed {
+        let is_ours = || Ok::<_, SaveError>(file::read(place).is_ok_and(|text| text == *now));
+        match save_in_project(place, before.as_bytes(), Access::LikeOtherFiles, is_ours) {
+            Ok(Saving::Saved) => {}
+            Ok(Saving::Stopped) => {
+                warn!("a scene was changed since it got the new name of another one");
+            }
+            Err(error) => warn!(%error, "a scene keeps the new name of another one"),
         }
     }
 }
@@ -272,7 +284,7 @@ fn change_file(
     scene: &PathInProject,
     written: &BTreeSet<String>,
     new: &str,
-) -> Result<Before, Refusal> {
+) -> Result<Changed, Refusal> {
     let place = read::find(scene, project)?;
     let before = file::read(&place).map_err(|error| read::refuse_file(&error))?;
     let mut scene: OpenScene = read::read(&place)?;
@@ -282,28 +294,26 @@ fn change_file(
         .map_err(|error| refuse(&read::describe(&error)))?;
     let saved = scene.to_save().save(&place);
     saved.map_err(|error| refuse(&read::describe(&error)))?;
-    Ok((place, before))
+    Ok(Changed {
+        place,
+        before,
+        now: scene.document().write(),
+    })
 }
 
 /// Writes a scene at a place where no file is.
-fn write_new(place: &ProjectPath, text: &str) -> Result<(), Refusal> {
-    let taken = || refuse_move(&io::ErrorKind::AlreadyExists.into());
-    match scenes::make(place, text) {
+fn write_new(project: &ProjectRoot, scene: &PathInProject, text: &str) -> Result<(), Refusal> {
+    match scenes::make(project, Path::new(scene.as_str()), text) {
         Ok(Saving::Saved) => Ok(()),
-        Ok(Saving::Stopped) => Err(taken()),
+        Ok(Saving::Stopped) => Err(refuse_move(&io::ErrorKind::AlreadyExists.into())),
         Err(error) => Err(refuse(&read::describe(&error))),
     }
 }
 
 /// Returns the place of a file itself. A link moves as a link, and what it leads to stays.
 fn entry(project: &ProjectRoot, scene: &PathInProject) -> Result<PathBuf, Refusal> {
-    let path = Path::new(scene.as_str());
-    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
-        return Err(Refusal::SceneNotFound);
-    };
-    let folder = project.resolve(folder);
-    let folder = folder.map_err(|error| read::explain_path(&error).in_scene(None))?;
-    Ok(folder.absolute().join(name))
+    let entry = scenes::entry(project, Path::new(scene.as_str()));
+    entry.map_err(|error| read::explain_path(&error).in_scene(None))
 }
 
 fn refuse_move(error: &io::Error) -> Refusal {
@@ -319,5 +329,31 @@ fn refuse(why: &str) -> Refusal {
     Refusal::NotSaved {
         problem: Text::shortened(why),
         reason: Some(trouble.into_reason()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn a_scene_that_was_changed_since_then_keeps_that() {
+        let around = tempfile::tempdir().unwrap();
+        let project = ProjectRoot::open(around.path()).unwrap();
+        let changed = ["ours.bsn", "newer.bsn"].map(|name| {
+            fs::write(around.path().join(name), "now").unwrap();
+            Changed {
+                place: project.resolve(name).unwrap(),
+                before: "before".to_owned(),
+                now: "now".to_owned(),
+            }
+        });
+        fs::write(around.path().join("newer.bsn"), "newer").unwrap();
+        put_back(&changed);
+        let text = |name| fs::read_to_string(around.path().join(name)).unwrap();
+        assert_eq!(text("ours.bsn"), "before");
+        assert_eq!(text("newer.bsn"), "newer");
     }
 }

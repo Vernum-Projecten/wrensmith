@@ -478,7 +478,7 @@ impl Room {
                 Read::Open(reading) => Some(Answering::CopyScene(reading)),
                 Read::Answered => None,
             },
-            Answering::RenameScene(reading) => match reading.look() {
+            Answering::RenameScene(reading) => match reading.look_to_the_end() {
                 Read::Done(question, reply, renamed) => {
                     self.scene_is_renamed(&question, reply, renamed);
                     None

@@ -287,7 +287,7 @@ pub(crate) fn files(to: &Path) -> Made {
     scene.draw("scenes-rename", to)?;
     super::frame::type_keys(&mut scene.cx, window, "escape");
     scene.settle()?;
-    super::frame::type_keys(&mut scene.cx, window, "delete");
+    scene.run("scene::Delete", None)?;
     scene.wait("the question", &|window| window.try_find("ok").is_some())?;
     scene.draw("scenes-delete", to)?;
     super::frame::type_keys(&mut scene.cx, window, "escape");
