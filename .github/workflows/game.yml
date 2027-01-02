@@ -45,7 +45,9 @@ jobs:
           cp "target/debug/examples/new_project$end" made/
           "made/new_project$end" "$RUNNER_TEMP/projects"
           cd "$RUNNER_TEMP/projects/played"
-          cargo build --message-format=json --manifest-path "$PWD/Cargo.toml" > /dev/null
+          # A new project has no Cargo.lock yet. The build takes exactly the versions that this writes.
+          cargo generate-lockfile --manifest-path "$PWD/Cargo.toml"
+          cargo build --locked --message-format=json --manifest-path "$PWD/Cargo.toml" > /dev/null
       # With the exact time of each file, because Cargo looks at it.
       - name: Pack it
         run: |
