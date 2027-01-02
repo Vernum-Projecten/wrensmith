@@ -118,6 +118,9 @@ line when it has the focus. With strong contrast every field has an edge of more
   size draws its whole screen again.
 - **Code:** the editor has no buttons inside a line. "Ask about this" is our own button over
   the editor.
+- **"Show the file"** stands beside a message that names a line of your code, on the boards `GameViewStates` and
+  `AssetChangeStates`. It becomes "Show the line" when our own code editor is there, because then we open the file
+  ourselves.
 - **Build error:** the message stands below the code, and the bar in the 3D view is an `Alert`
   in that view. A `Notification` would cover the panel below.
 - **Get from Git, Learn and Waiting** are on the picture of Home and not in the app. They come
