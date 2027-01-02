@@ -456,6 +456,11 @@ async fn a_restart_waits_for_the_answer(cx: &mut TestAppContext) {
     let ask = |cx: &mut TestAppContext| {
         click("restart", cx);
         wait_words("Save before Wrensmith restarts?", cx);
+        // The name with its folder stands only in the question, and not on the tab or in the list behind it.
+        wait_so("the name of the scene", cx, |cx| {
+            let words = all_words(cx);
+            words.windows(2).any(|it| it == ["herd.bsn", "assets"])
+        });
     };
     click("update", cx);
     ask(cx);

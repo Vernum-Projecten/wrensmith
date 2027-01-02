@@ -41,6 +41,14 @@ pub(crate) fn path(name: &str) -> PathInProject {
     PathInProject::try_from(name.to_owned()).unwrap()
 }
 
+/// Returns the project as an agent has it.
+pub(crate) fn agent(scenes: &Entity<OpenScenes>, cx: &TestAppContext) -> wrensmith_desk::Project {
+    scenes.read_with(cx, |scenes, _| {
+        let held = scenes.held.as_ref().unwrap();
+        held.project.as_ref().unwrap().for_agent()
+    })
+}
+
 /// Opens a scene, and returns how it stands when it is open.
 pub(crate) fn load(
     scenes: &Entity<OpenScenes>,

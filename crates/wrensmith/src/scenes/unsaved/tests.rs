@@ -8,8 +8,9 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext};
+use wrensmith_desk::DeskError;
 use wrensmith_link::message::{
-    EditScene, SceneAuthor, SceneCommand, SceneEdit, ThingHolder, ThingPlace,
+    EditScene, SaveScene, SceneAuthor, SceneCommand, SceneEdit, Text, ThingHolder, ThingPlace,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -18,7 +19,7 @@ use crate::MainWindow;
 use crate::messages::tests::{live_words, settle};
 use crate::project::Project;
 use crate::scenes::open::OpenScenes;
-use crate::scenes::open::tests::{game, load, path};
+use crate::scenes::open::tests::{agent, game, load, path};
 
 fn wait(what: &str, cx: &mut TestAppContext, mut is_so: impl FnMut(&mut TestAppContext) -> bool) {
     let begun = Instant::now();
@@ -32,20 +33,24 @@ fn wait(what: &str, cx: &mut TestAppContext, mut is_so: impl FnMut(&mut TestAppC
     }
 }
 
-/// Works as a person, also while the question is open.
-fn work(scenes: &Entity<OpenScenes>, cx: &mut TestAppContext) {
-    let edit = EditScene {
+fn adds(name: &str, author: SceneAuthor) -> EditScene {
+    EditScene {
         scene: path("a.bsn"),
         command: SceneCommand {
             name: None,
-            author: SceneAuthor::Person,
+            author,
             edits: vec![SceneEdit::Add {
                 place: ThingPlace::LastIn(ThingHolder::Top),
-                things: "#New".into(),
+                things: name.into(),
             }],
             gesture: None,
         },
-    };
+    }
+}
+
+/// Works as a person, also while the question is open.
+fn work(scenes: &Entity<OpenScenes>, cx: &mut TestAppContext) {
+    let edit = adds("#New", SceneAuthor::Person);
     let edited = scenes.read_with(cx, |scenes, _| scenes.ask(edit)).unwrap();
     edited.wait().unwrap();
 }
@@ -134,6 +139,59 @@ fn newer_work_is_never_thrown_away_without_a_question(cx: &mut TestAppContext) {
         fs::read_to_string(folder.path().join("a.bsn")).unwrap(),
         "#Tree\n"
     );
+}
+
+/// What the person decides about stays as they see it. An agent goes on when the person does.
+#[gpui_kit::test]
+fn an_agent_changes_and_saves_nothing_while_the_person_is_asked(cx: &mut TestAppContext) {
+    let folder = game(&["a.bsn"]);
+    cx.executor().allow_parking();
+    cx.update(crate::start);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    let root = ProjectRoot::open(folder.path()).unwrap();
+    let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+    let scenes = project.read_with(cx, |project, cx| project.engine().read(cx).scenes().clone());
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    work(&scenes, cx);
+    let agent = agent(&scenes, cx);
+    let add = || {
+        let author = SceneAuthor::Agent {
+            tool: Text::shortened("Claude Code"),
+            task: Text::shortened("a fence"),
+        };
+        agent.ask(adds("#Fence", author))
+    };
+    let save = || {
+        agent.ask(SaveScene {
+            scene: path("a.bsn"),
+        })
+    };
+
+    for closes in [Closes::Project, Closes::Tab(path("a.bsn"))] {
+        cx.update_window(window, |_, window, cx| {
+            ask(&project, closes, window, cx, |_, _| {
+                panic!("nothing closes");
+            });
+        })
+        .unwrap();
+        wait("the question", cx, |cx| has("unsaved-question", window, cx));
+        let (added, saved) = (add(), save());
+        assert_eq!(added.wait().map(drop), Err(DeskError::PersonIsAsked));
+        assert_eq!(saved.wait().map(drop), Err(DeskError::PersonIsAsked));
+        let text = fs::read_to_string(folder.path().join("a.bsn")).unwrap();
+        assert_eq!(text, "#Hut\n");
+        click("stay", window, cx);
+        wait("the end of the question", cx, |cx| {
+            !has("unsaved-question", window, cx)
+        });
+    }
+    add().wait().unwrap();
+    save().wait().unwrap();
+    let text = fs::read_to_string(folder.path().join("a.bsn")).unwrap();
+    assert_eq!(text.matches("#Fence").count(), 1, "{text}");
 }
 
 /// Somebody asks for the end twice, and a change failed in between. The question that is open still has to say it.
