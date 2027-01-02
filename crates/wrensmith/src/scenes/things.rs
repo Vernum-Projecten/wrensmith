@@ -301,8 +301,6 @@ pub(super) enum Then {
     Nothing,
     /// Something hidden was in what it removed.
     SayHiddenIsGone,
-    /// What was hidden or locked with the group stays so.
-    HandOn(Vec<Apart>),
 }
 
 /// Asks for an edit, and selects what it is about.
@@ -342,9 +340,6 @@ fn is_done(
         return;
     };
     engine.update(cx, |engine, cx| {
-        if let Then::HandOn(marks) = then {
-            engine.hand_on(&scene, edited.things.clone(), marks.clone(), cx);
-        }
         // A part of them would make the next key work on that part alone.
         if !edited.has_others {
             engine.select(&scene, edited.things, cx);
@@ -448,11 +443,10 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
                 group,
                 author,
             };
-            let marks = [Apart::Hidden, Apart::Locked].into_iter();
-            let engine = it.engine.read(cx);
-            let marks = marks.filter(|how| engine.is_apart(&it.scene, group, *how));
-            let then = Then::HandOn(marks.collect());
-            ask(it.engine, edit, it.scene, then, cx);
+            it.engine.update(cx, |engine, cx| {
+                engine.is_taken_apart(&it.scene, group, cx);
+            });
+            ask(it.engine, edit, it.scene, Then::Nothing, cx);
         }
     });
     let is_one = selected.things.len() == 1 || selected.engine.read(cx).is_waiting();

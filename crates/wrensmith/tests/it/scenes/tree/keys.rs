@@ -187,6 +187,20 @@ fn delete_behind_a_copy_that_takes_too_long_says_so(cx: &mut TestAppContext) {
     assert!(now.contains("House"), "{now}");
 }
 
+/// The view says nothing about the group for ten seconds, and every key in that time is refused.
+#[gpui_kit::test]
+fn each_key_behind_a_group_that_takes_too_long_says_so(cx: &mut TestAppContext) {
+    let (_desk, window) = open_as("island-stuck.bsn", TEXT, cx);
+    click_row("Sun", Modifiers::default(), window, cx);
+    press(window, keys("cmd-g", "ctrl-g"), cx);
+    for _ in 0..2 {
+        press(window, "delete", cx);
+        wait_words("The scene did not take it. Try again.", cx);
+        press(window, "escape", cx);
+    }
+    wait_rows("island-stuck.bsn House *Sun PointLight", cx);
+}
+
 #[gpui_kit::test]
 fn undo_behind_cut_takes_only_the_cut_back(cx: &mut TestAppContext) {
     let (_desk, window) = open_as("island-lazy.bsn", TEXT, cx);

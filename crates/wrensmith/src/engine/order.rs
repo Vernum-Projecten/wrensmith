@@ -206,6 +206,7 @@ async fn go_on(engine: &WeakEntity<Engine>, cx: &mut AsyncApp) {
         return;
     }
     let clock = cx.background_executor().clone();
+    let mut late = Vec::new();
     loop {
         let holds = engine.update(cx, |engine, _| std::mem::take(&mut engine.row.holds));
         for one in holds.unwrap_or_default() {
@@ -213,9 +214,12 @@ async fn go_on(engine: &WeakEntity<Engine>, cx: &mut AsyncApp) {
             if one.recv().with_timeout(LIMIT, &clock).await.is_err() {
                 // Fails when the window closed in the meantime.
                 drop(engine.update(cx, Engine::hold_took_too_long));
+                late.push(one);
             }
         }
         let Ok(Some(does)) = engine.update(cx, Engine::next_in_row) else {
+            // Until its answer is here, the next key waits for it too.
+            drop(engine.update(cx, |engine, _| engine.row.holds.append(&mut late)));
             return;
         };
         cx.update(does);

@@ -704,6 +704,15 @@ fn what_was_hidden_with_its_group_stays_hidden(cx: &mut TestAppContext) {
     wait_rows("island.bsn House *Group, hidden PointLight", cx);
     press(window, keys("cmd-shift-g", "ctrl-shift-g"), cx);
     wait_rows("island.bsn House *Sun, hidden PointLight", cx);
+    // Undo gives the mark back to the group alone, so one key shows all of it. Redo hands it on again.
+    undo(window, cx);
+    wait_rows("island.bsn House *Group, hidden Sun, hidden PointLight", cx);
+    click("bar-redo", cx);
+    wait_rows("island.bsn House *Sun, hidden PointLight", cx);
+    undo(window, cx);
+    wait_rows("island.bsn House *Group, hidden Sun, hidden PointLight", cx);
+    press(window, "h", cx);
+    wait_rows("island.bsn House *Group Sun PointLight", cx);
 }
 
 #[gpui_kit::test]
