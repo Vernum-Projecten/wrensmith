@@ -123,8 +123,8 @@ pub(crate) struct OpenScenes {
     told: BTreeSet<PathInProject>,
     looks: Option<Task<()>>,
     typed: typed::Typed,
-    /// A sentence for each change that the scene did not take.
-    not_taken: Vec<SharedString>,
+    /// The changes that a scene did not take, with a sentence for each.
+    not_taken: Vec<(PathInProject, SharedString)>,
     /// The changes that wait for a file, which the desk knows nothing of.
     coming: Vec<Coming>,
     /// The scene that the desk has in front.
@@ -807,16 +807,26 @@ impl OpenScenes {
     }
 
     /// Notes which change the scene did not take, for the question before something closes.
-    pub(crate) fn did_not_take(&mut self, sentence: SharedString) {
-        self.not_taken.push(sentence);
+    pub(crate) fn did_not_take(&mut self, scene: PathInProject, sentence: SharedString) {
+        let lost = (scene, sentence);
+        // What stands behind one in the row has the same reason.
+        if !self.not_taken.contains(&lost) {
+            self.not_taken.push(lost);
+        }
     }
 
-    pub(crate) const fn has_not_taken(&self) -> bool {
-        !self.not_taken.is_empty()
+    /// Returns the scenes of these changes.
+    pub(crate) fn not_taken_in(&self) -> impl Iterator<Item = &PathInProject> {
+        self.not_taken.iter().map(|(scene, _)| scene)
     }
 
-    pub(crate) fn take_not_taken(&mut self) -> Vec<SharedString> {
-        std::mem::take(&mut self.not_taken)
+    /// Takes the sentences about these scenes.
+    pub(crate) fn take_not_taken(
+        &mut self,
+        is_asked: impl Fn(&PathInProject) -> bool,
+    ) -> Vec<SharedString> {
+        let taken = self.not_taken.extract_if(.., |(scene, _)| is_asked(scene));
+        taken.map(|(_, sentence)| sentence).collect()
     }
 
     /// Forgets how the last save went when that does not count any more.

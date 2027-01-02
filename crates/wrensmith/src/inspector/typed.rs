@@ -66,7 +66,7 @@ impl Inspector {
         field: Option<(Key, &mut Window)>,
         cx: &mut Context<Self>,
     ) {
-        let question = by_person(scene, edit, None);
+        let question = by_person(scene.clone(), edit, None);
         let scenes = self.project.read(cx).engine().read(cx).scenes().clone();
         let Some((key, window)) = field else {
             scenes.update(cx, |scenes, cx| scenes.change(question, cx));
@@ -83,7 +83,7 @@ impl Inspector {
                 return;
             };
             if let Some(lost) = lost {
-                scenes.update(cx, |scenes, _| scenes.did_not_take(lost));
+                scenes.update(cx, |scenes, _| scenes.did_not_take(scene, lost));
             }
             drop(this.update_in(cx, |this, window, cx| {
                 if shown_thing(&this.shows) == thing {

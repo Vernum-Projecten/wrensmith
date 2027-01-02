@@ -159,7 +159,10 @@ impl Change {
     pub(crate) fn end(self, went: Result<(), SharedString>, cx: &mut App) {
         if let Err(why) = &went {
             let why = in_the_question(why);
-            let told = self.scenes.update(cx, |scenes, _| scenes.did_not_take(why));
+            let scene = self.scene.clone();
+            let told = self
+                .scenes
+                .update(cx, |scenes, _| scenes.did_not_take(scene, why));
             // Fails when the window closed in the meantime.
             drop(told);
         }

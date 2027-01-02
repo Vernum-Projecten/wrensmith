@@ -108,22 +108,39 @@ fn closing_takes_along_what_waits_for_a_click(cx: &mut TestAppContext) {
     press(window, "delete", &mut cx);
     act(window, "panel::CloseTab", &mut cx);
     wait_id("unsaved-question", &mut cx);
-    let says_why = |cx: &mut TestAppContext| {
-        look(window, cx, |it| it.find_all(("no-value", 0_usize)).len()) == Some(1)
-    };
-    // The view has as long for the click as the question waits, so either can be first.
-    wait_so("the reason in the question", &mut cx, |cx| {
-        let can_save = look(window, cx, |it| {
-            it.try_find("save-and-close")
-                .is_some_and(|it| it.disabled() != Some(true))
-        });
-        let is_said = says_why(cx);
-        if !is_said && can_save == Some(true) {
+    wait_for_the_reason(window, &mut cx);
+    wait_words("3D view of island-numb.bsn", &mut cx);
+}
+
+/// The view has as long for the click as the question waits, so either can be first.
+fn wait_for_the_reason(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    wait_so("the reason in the question", cx, |cx| {
+        let (is_said, can_save) = look(window, cx, |it| {
+            let save = it.try_find("save-and-close");
+            (
+                !it.find_all(("no-value", 0_usize)).is_empty(),
+                save.is_some_and(|it| it.disabled() != Some(true)),
+            )
+        })
+        .unwrap();
+        if !is_said && can_save {
             click("save-and-close", cx);
         }
         is_said
     });
-    wait_words("3D view of island-numb.bsn", &mut cx);
+}
+
+/// A copy changes nothing, but what stands behind it does, and goes with it.
+#[gpui_kit::test]
+fn closing_says_that_a_change_behind_a_copy_is_lost(cx: &mut TestAppContext) {
+    let (_desk, _, window) = open_with_its_file("island-numb.bsn", TEXT, cx);
+    click("view", cx);
+    press(window, keys("cmd-c", "ctrl-c"), cx);
+    press(window, "delete", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_id("unsaved-question", cx);
+    wait_for_the_reason(window, cx);
+    wait_words("3D view of island-numb.bsn", cx);
 }
 
 /// The save shows that nothing waits any more.

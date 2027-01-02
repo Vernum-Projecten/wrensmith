@@ -165,7 +165,9 @@ fn a_second_question_takes_no_reason_from_the_first(cx: &mut TestAppContext) {
     asks(cx);
     cx.executor().advance_clock(Duration::from_secs(3));
     wait("the question", cx, |cx| has("unsaved-question", window, cx));
-    scenes.update(cx, |scenes, _| scenes.did_not_take("It failed.".into()));
+    scenes.update(cx, |scenes, _| {
+        scenes.did_not_take(path("a.bsn"), "It failed.".into());
+    });
     asks(cx);
     drop(until);
     click("save-and-close", window, cx);
@@ -176,4 +178,37 @@ fn a_second_question_takes_no_reason_from_the_first(cx: &mut TestAppContext) {
         })
         .unwrap()
     });
+}
+
+/// A busy desk answers late that nothing is unsaved. Then there is nothing to ask, and what the person wanted happens.
+#[gpui_kit::test]
+fn a_question_without_anything_in_it_goes_on(cx: &mut TestAppContext) {
+    let folder = game(&["a.bsn"]);
+    cx.executor().allow_parking();
+    cx.update(crate::start);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let window = cx.windows()[0];
+    let root = ProjectRoot::open(folder.path()).unwrap();
+    let project = cx.update(|cx| cx.new(|cx| Project::new(root, cx)));
+    let scenes = project.read_with(cx, |project, cx| project.engine().read(cx).scenes().clone());
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    let until = scenes.update(cx, |scenes, _| {
+        scenes.comes_later(path("a.bsn"), "It waits.".into())
+    });
+    let closed = Rc::new(Cell::new(false));
+    let tells = Rc::clone(&closed);
+    cx.update_window(window, |_, window, cx| {
+        ask(&project, Closes::Project, window, cx, move |_, _| {
+            tells.set(true);
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(3));
+    wait("the question", cx, |cx| has("unsaved-question", window, cx));
+    drop(until);
+    wait("the end", cx, |_| closed.get());
+    assert!(!has("unsaved-question", window, cx));
 }

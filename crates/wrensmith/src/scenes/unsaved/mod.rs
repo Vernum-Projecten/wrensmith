@@ -214,7 +214,7 @@ fn open(
         let is_here = here.as_ref() == Some(&project);
         let refused = scenes.read(cx).refused_edits();
         let sent = send_typed(&scenes, is_here.then_some(&mut *window), cx);
-        waits.extend(sent.wait);
+        // A colour stands in the list below, which knows its scene.
         no_value.extend(sent.no_value);
         waits.extend(still_coming(&project, &scenes, &closes, cx));
         let Some(deciding) = scenes.read(cx).deciding() else {
@@ -242,7 +242,11 @@ fn open(
     }
     // What failed before this question is told already.
     for asked in &asked {
-        drop(asked.scenes.update(cx, |it, _| it.take_not_taken()));
+        drop(
+            asked
+                .scenes
+                .update(cx, |it, _| it.take_not_taken(|scene| closes.has(scene))),
+        );
     }
     cx.set_global(Open(window.window_handle()));
     let question = cx.new(|cx| {
@@ -490,13 +494,18 @@ impl Question {
             cx.spawn_in(window, async move |this, cx| {
                 until_all_came(&this, waits, cx).await;
                 let rows = look(&this, cx).await;
-                drop(this.update(cx, |this, cx| {
+                drop(this.update_in(cx, |this, window, cx| {
                     // A save that goes on looks by itself. A reason comes only after a press, because one that shows up
                     // just before it counts as read.
                     if this.stage == Stage::Asks && !this.has_failures(cx) {
                         (this.is_on_its_way, this.news) = (false, None);
                         this.coming.clear();
                         this.take_rows(rows);
+                        this.only_game = !this.has_work();
+                        if this.only_game && this.playing(cx).is_empty() {
+                            // Nothing was unsaved, and only the desk was busy.
+                            this.go_on(window, cx);
+                        }
                         cx.notify();
                     }
                 }));
@@ -507,7 +516,9 @@ impl Question {
     /// Whether a change did not work that the person was not told of.
     fn has_failures(&self, cx: &App) -> bool {
         self.asked.iter().any(|asked| {
-            asked.deciding.refused_edits() != asked.refused || asked.scenes.read(cx).has_not_taken()
+            let mut not_taken = asked.scenes.read(cx).not_taken_in();
+            asked.deciding.refused_edits() != asked.refused
+                || not_taken.any(|scene| self.closes.has(scene))
         })
     }
 
@@ -537,8 +548,13 @@ impl Question {
         let before = self.not_taken.len();
         for asked in &mut self.asked {
             let refused = asked.deciding.refused_edits();
-            let sentences = asked.scenes.update(cx, |it, _| it.take_not_taken());
-            let is_named = refused == asked.refused || !sentences.is_empty();
+            // One of a scene that stays open has a name too.
+            let is_named =
+                refused == asked.refused || asked.scenes.read(cx).not_taken_in().next().is_some();
+            let closes = &self.closes;
+            let sentences = asked
+                .scenes
+                .update(cx, |it, _| it.take_not_taken(|scene| closes.has(scene)));
             asked.refused = refused;
             if !is_named {
                 self.not_taken
@@ -725,18 +741,20 @@ impl Question {
         let Some(then) = self.then.take() else {
             return;
         };
-        for asked in &self.asked {
-            asked.scenes.update(cx, |scenes, _| {
-                scenes.give_up_what_comes(|scene| self.closes.has(scene));
-            });
-        }
         // The other windows went on, so there can be a project in one of them that the person was not asked about.
         match self.closes.ends() {
             Some(go) if self.misses_a_project(cx) => {
                 let closes = self.closes.clone();
                 window.defer(cx, move |_, cx| cx.defer(move |cx| end(closes, go, cx)));
             }
-            _ => window.defer(cx, then),
+            _ => {
+                for asked in &self.asked {
+                    asked.scenes.update(cx, |scenes, _| {
+                        scenes.give_up_what_comes(|scene| self.closes.has(scene));
+                    });
+                }
+                window.defer(cx, then);
+            }
         }
     }
 

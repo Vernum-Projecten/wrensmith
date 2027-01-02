@@ -639,6 +639,32 @@ fn a_save_that_is_done_before_the_colour_leaves_it_unsaved(cx: &mut TestAppConte
     wait_in_file(ORANGE, &file, cx);
 }
 
+/// The colour belongs to another scene, and that one stays open.
+#[gpui_kit::test]
+fn a_tab_closes_while_a_colour_of_another_scene_waits(cx: &mut TestAppContext) {
+    let (desk, file, window) = open("valued.bsn", cx);
+    write(&file.with_file_name("other.bsn"), HUT).unwrap();
+    go_to("other.bsn", window, cx);
+    wait_for("the picture", cx, draws("other.bsn"));
+    go_to("valued.bsn", window, cx);
+    wait_words("Colour, #", cx);
+    write(&desk.path("silent"), "").unwrap();
+    type_code("#FF8800", window, cx);
+    press(window, "enter", cx);
+    go_to("other.bsn", window, cx);
+    wait_words("3D view of other.bsn", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_so("the end of the tab", cx, |cx| {
+        let asks = look(window, cx, |it| it.try_find("unsaved-question").is_some());
+        assert_eq!(asks, Some(false), "nothing of it gets lost");
+        !words(window, cx)
+            .iter()
+            .any(|it| it == "3D view of other.bsn")
+    });
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_words(NOT_SAVED, cx);
+}
+
 /// The disk never answers, and the person can leave all the same.
 #[gpui_kit::test]
 fn a_colour_that_never_comes_holds_nobody(cx: &mut TestAppContext) {

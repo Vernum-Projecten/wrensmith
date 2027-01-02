@@ -296,3 +296,35 @@ fn an_old_answer_hides_no_newer_edit(cx: &mut TestAppContext) {
         assert_eq!(scenes.unsaved_now().count(), 0);
     });
 }
+
+/// The numbers of a scene begin again when it opens again.
+#[gpui_kit::test]
+fn a_scene_that_opens_again_shows_how_it_stands(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = game(&["a.bsn"]);
+    let scenes = cx.new(OpenScenes::new);
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    scenes.update(cx, |scenes, _| {
+        scenes.stands(&path("a.bsn"), SceneState::new(9));
+    });
+    scenes.update(cx, |scenes, cx| scenes.close(&path("a.bsn"), cx));
+    let again = load(&scenes, &folder, "a.bsn", cx).unwrap();
+    assert!(again.revision < 9, "{again:?}");
+}
+
+/// A failure in one scene holds no other one.
+#[gpui_kit::test]
+fn a_change_that_failed_is_told_for_its_own_scene(cx: &mut TestAppContext) {
+    let scenes = cx.new(OpenScenes::new);
+    scenes.update(cx, |scenes, _| {
+        for _ in 0..2 {
+            scenes.did_not_take(path("a.bsn"), "It failed.".into());
+        }
+        let about = |scenes: &mut OpenScenes, name| {
+            let name = path(name);
+            scenes.take_not_taken(|scene| *scene == name)
+        };
+        assert_eq!(about(scenes, "b.bsn").len(), 0);
+        assert_eq!(about(scenes, "a.bsn"), ["It failed."]);
+    });
+}
