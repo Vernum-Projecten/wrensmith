@@ -520,9 +520,15 @@ What stays when the window is 800 by 500 pixels. The last places go behind the t
 
 ### Large text
 
-The editor in the smallest window with its text at 200%. One button at the top has every place with its name. The tools take two lines, and the button "View" has the rest of the view. The mark of the axes has no room there. Requirements: DSK-7, DSK-15.
+The editor in the smallest window with its text at 200%. One button at the top takes the place of the bars at the sides. Its menu has the places, and below a line the panels with a mark at each open one. The button has a dot when something is not saved. The tools show only their icons on two lines, and the button "View" below them has the rest of the view. The mark of the axes has no room there. Requirements: DSK-7, DSK-15.
 
 ![Large text screen: the smallest window with text at 200%, and the open menu with the places](large-text.jpg)
+
+### Large text, every state
+
+The same window with the menu closed, with the menu further down at the panels, and with a scene that is not saved yet. Requirements: DSK-7, DSK-15.
+
+![Large text, every state screen: the closed menu, the panels further down in the menu, and a scene that is not saved yet, in the dark and the light](large-text-states.jpg)
 
 ### The Wrensmith menu on macOS
 
