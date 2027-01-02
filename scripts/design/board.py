@@ -40,8 +40,10 @@ def read(path):
 
 
 def icons():
-    both = read(HERE / "icons.html") + read(HERE / "icons-lucide.html")
-    return dict(re.findall(r'<icon name="([\w-]+)">(.*?)</icon>\n', both, re.S))
+    """Every drawing by its name, and for each kind of thing also where its drawing comes from."""
+    text = "".join(read(HERE / f"icons{which}.html") for which in ("", "-lucide", "-kinds"))
+    found = re.findall(r'<icon name="([\w-]+)"(?: from="([\w-]+)")?>(.*?)</icon>\n', text, re.S)
+    return {name: drawing for name, _, drawing in found} | {f"from {name}": place for name, place, _ in found}
 
 
 def whole(name, icon, used=None):
@@ -55,6 +57,7 @@ def whole(name, icon, used=None):
     def fill(text):
         text = re.sub(r"\n\t+", "", text)
         text = re.sub(r'<part name="([\w-]+)"/>', part, text)
+        text = re.sub(r'<from icon="([\w-]+)"/>', lambda m: icon[f"from {m[1]}"], text)
         return re.sub(
             r'<icon name="([\w-]+)" size="([\d.]+)" color="([^"]+)"/>',
             lambda m: ICON.format(size=m[2], color=m[3], drawing=icon[m[1]]),

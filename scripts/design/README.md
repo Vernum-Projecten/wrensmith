@@ -38,6 +38,7 @@ Set `CHROME` to the path of the program when the script does not find the browse
 | `boards/` | One file for each screen. |
 | `parts/` | Pieces that stand in several boards, such as the bar at the left. `<part name="..."/>` puts one in. |
 | `icons.html`, `icons-lucide.html` | The icons. `<icon name="save" size="15" color="#a8a8a8"/>` puts one in. |
+| `icons-kinds.html` | One icon for each kind of file, code and thing, for every list. `<icon name="kind-model" …/>` puts one in, and `from` says which one of Lucide it is, or `ours`. |
 | `pictures/` | The 3D views, drawings and thumbnails inside the boards. |
 | `canvas.json` | The place and the title of each board in Claude Design. |
 | `pictures.json` | The names that the pictures have in Claude Design. |
@@ -90,7 +91,7 @@ pipx run scripts/design/board.py --online target/design-online
 
 ## Work of others
 
-- `icons-lucide.html`: icons of [Lucide](https://lucide.dev), from `gpui-kit-assets` 1.2.0. The
+- `icons-lucide.html` and most of `icons-kinds.html`: icons of [Lucide](https://lucide.dev), from `gpui-kit-assets` 1.2.0. The
   [licence](../../LICENSES/ISC.txt) is ISC.
 - [three.js](https://threejs.org) 0.170.0 draws `scene.html`. The page loads it from jsDelivr.
 - [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/) come from Google Fonts.
