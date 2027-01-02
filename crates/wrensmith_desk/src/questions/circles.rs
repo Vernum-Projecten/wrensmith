@@ -15,10 +15,8 @@ use super::inside::{Circle, Uses};
 use super::reading::{Read, Reading};
 use crate::News;
 use crate::ask::{Pending, Reply};
+use crate::project::ProjectNumber;
 use crate::room::Room;
-
-/// So many things are named at most. When there are more, the same problem comes again for the rest.
-const MOST: usize = 1000;
 
 /// What the desk knows about scenes that are inside themselves.
 #[derive(Debug, Default)]
@@ -41,13 +39,16 @@ struct Look {
 
 impl Circles {
     /// Takes note of an edit, which mostly has nothing to do with other scenes.
-    pub(crate) fn hear(&mut self, changes: &Changes) {
-        let mut keys = changes.parts.iter().flat_map(|parts| &parts.keys);
+    pub(crate) fn hear(&mut self, changes: &Changes, document: &Document) {
+        // Only another scene has a file in quotes there.
+        let names_one = |key: &str| key.contains('"');
         let can_be_over = !self.told.is_empty() || self.look.is_some();
-        self.is_due |= !changes.added.is_empty()
-            || (!changes.removed.is_empty() && can_be_over)
-            // Only another scene has a file in quotes there.
-            || keys.any(|key| key.contains('"'));
+        let mut keys = changes.parts.iter().flat_map(|parts| &parts.keys);
+        let added = changes.added.iter();
+        let mut added = added.filter_map(|thing| document.thing(*thing));
+        self.is_due |= (can_be_over && !changes.removed.is_empty())
+            || keys.any(|key| names_one(key))
+            || added.any(|thing| thing.parts().any(|part| names_one(&part.key().into_raw())));
     }
 
     /// Takes note of something that can have changed more than one edit does.
@@ -70,6 +71,13 @@ impl Circles {
 }
 
 impl Room {
+    /// Another program can have changed scenes that are not open.
+    pub(crate) fn other_scenes_changed(&mut self, project: ProjectNumber) {
+        if self.project_number() == Some(project) {
+            self.circles.look_again();
+        }
+    }
+
     /// Looks for open scenes that are inside themselves, when something changed, and tells the app what is new.
     pub(crate) fn look_for_circles(&mut self) {
         if let Some(Look { reading, wanted }) = self.circles.look.take() {
@@ -122,30 +130,25 @@ impl Room {
     }
 }
 
-/// Names the two scenes, and the part of this scene that leads to them with its things.
+/// Names the two scenes, and the one in this scene that leads to them.
 fn describe(circle: &Circle, document: &Document) -> Option<Trouble> {
+    let (other, written) = &circle.through;
     let things = document.all_things().into_iter();
-    let mut key = None;
-    let named: Vec<_> = things
-        .filter(|thing| {
-            let mut parts = document.thing(*thing).into_iter().flat_map(|it| it.parts());
-            parts.any(|part| {
-                let is_it = matches!(
-                    part.read().map(|part| part.kind),
-                    Some(PartKind::Scene { file, .. }) if *file == circle.through
-                );
-                is_it && *key.get_or_insert_with(|| part.key().into_raw()) == part.key().into_raw()
-            })
-        })
-        .take(MOST)
-        .collect();
+    let mut views = things.filter_map(|thing| document.thing(thing));
+    let key = views.find_map(|thing| {
+        let mut parts = thing.parts();
+        let part = parts.find(|part| {
+            let kind = part.read().map(|part| part.kind);
+            matches!(kind, Some(PartKind::Scene { file, .. }) if *file == *written)
+        });
+        Some(part?.key().into_raw())
+    })?;
     let [first, second] = [&circle.holder, &circle.held].map(PathInProject::as_str);
     let text = format!(
         "The scenes {first} and {second} are inside each other. A game shows nothing of this scene \
          until one of them is taken out."
     );
     let trouble = Trouble::new(ReasonCode::ScenesInCircle, text);
-    let trouble = trouble.with(first).with(second).with(&key?);
-    let numbers = named.iter().map(|thing| thing.number().to_string());
-    Some(numbers.fold(trouble, |trouble, number| trouble.with(&number)))
+    let trouble = trouble.with(first).with(second);
+    Some(trouble.with(other.as_str()).with(&key))
 }

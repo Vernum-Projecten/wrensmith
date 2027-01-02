@@ -26,8 +26,8 @@ pub(super) struct Circle {
     /// The one that has the other in it again.
     pub(super) holder: PathInProject,
     pub(super) held: PathInProject,
-    /// The file in the first scene that leads there, as it is written.
-    pub(super) through: String,
+    /// The other scene through which it comes, and its file as it is written.
+    pub(super) through: (PathInProject, String),
 }
 
 /// What is left to look at in a scene.
@@ -75,12 +75,12 @@ impl Uses {
     fn circle(&self, scene: &PathInProject, inside: &BTreeSet<String>) -> Option<Circle> {
         let mut done = BTreeSet::new();
         inside.iter().find_map(|file| {
-            let (holder, held) = self.circle_through(scene, file, &mut done)?;
-            let through = file.clone();
+            let other = self.find([file]).pop()?;
+            let (holder, held) = self.circle_through(scene, other.clone(), &mut done)?;
             Some(Circle {
                 holder,
                 held,
-                through,
+                through: (other, file.clone()),
             })
         })
     }
@@ -89,12 +89,12 @@ impl Uses {
     fn circle_through(
         &self,
         scene: &PathInProject,
-        file: &str,
+        other: PathInProject,
         done: &mut BTreeSet<PathInProject>,
     ) -> Option<(PathInProject, PathInProject)> {
         let mut around = vec![Around {
             scene: scene.clone(),
-            inside: self.find([file]),
+            inside: vec![other],
         }];
         while let Some(last) = around.last_mut() {
             let Some(next) = last.inside.pop() else {
@@ -119,18 +119,18 @@ impl Uses {
     /// A file that is missing or is no scene has nothing in it.
     fn inside(&self, scene: &PathInProject) -> Vec<PathInProject> {
         if let Some(inside) = self.open.get(scene) {
-            return self.find(inside.iter().map(String::as_str));
+            return self.find(inside);
         }
         let text = scene.resolve(&self.project).ok();
         let text = text.and_then(|place| file::read(&place).ok());
         let document = text.and_then(|text| Document::read(&text).ok());
         let inside = document.map(|document| document.other_scenes());
-        self.find(inside.iter().flatten().map(String::as_str))
+        self.find(inside.into_iter().flatten())
     }
 
-    fn find<'a>(&self, files: impl IntoIterator<Item = &'a str>) -> Vec<PathInProject> {
+    fn find(&self, files: impl IntoIterator<Item = impl AsRef<str>>) -> Vec<PathInProject> {
         let places = files.into_iter().filter_map(|file| {
-            let place = self.project.resolve(without_ways_back(file)?);
+            let place = self.project.resolve(without_ways_back(file.as_ref())?);
             PathInProject::new(&place.ok()?).ok()
         });
         places.collect()

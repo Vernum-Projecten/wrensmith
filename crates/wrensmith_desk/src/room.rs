@@ -279,8 +279,9 @@ impl Room {
             Ok((answer, done)) => (Ok(answer), done),
             Err(error) => (Err(error), Done::default()),
         };
-        self.view.follow(path, opened.scene.document(), &done);
-        self.circles.hear(&done.changes);
+        let document = opened.scene.document();
+        self.view.follow(path, document, &done);
+        self.circles.hear(&done.changes, document);
         if opened.state() != before || !done.changes.is_empty() {
             self.tell_changes(path, to_message(&done.changes));
         }

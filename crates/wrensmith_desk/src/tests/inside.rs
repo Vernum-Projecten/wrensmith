@@ -171,10 +171,15 @@ fn an_undo_that_puts_two_scenes_into_each_other_is_told() -> Outcome {
         part: ":\"a.bsn\"".into(),
     };
     app.ask(command(of_town(), vec![part]))?;
-    let new = add(&app, &scene(), "town.bsn")?.things[0];
-    let expected = ["assets/a.bsn", "assets/town.bsn", ":\"a.bsn\"", "1"];
+    let things = add(&app, &scene(), "town.bsn")?.things;
+    let in_town = [
+        "assets/a.bsn",
+        "assets/town.bsn",
+        "assets/a.bsn",
+        ":\"a.bsn\"",
+    ];
     app.ask(Undo { scene: of_town() })?;
-    assert_eq!(circle(&app, &town)?, expected);
+    assert_eq!(circle(&app, &town)?, in_town);
     app.ask(Redo { scene: of_town() })?;
     wait_for_the_end(&app, &town)?;
     app.ask(GoToStep {
@@ -182,20 +187,14 @@ fn an_undo_that_puts_two_scenes_into_each_other_is_told() -> Outcome {
         step: None,
     })?;
     let told = circle(&app, &scene())?;
-    assert_eq!(
-        told[..3],
-        ["assets/town.bsn", "assets/a.bsn", ":\"town.bsn\""]
-    );
-    assert_eq!(told[3..], [new.0.to_string()]);
-
-    // What was told is enough to take it out, and that is one step.
-    app.ask(command(
-        scene(),
-        vec![SceneEdit::RemovePart {
-            things: vec![ThingNumber(told[3].parse()?)],
-            part: told[2].as_str().into(),
-        }],
-    ))?;
+    let in_a = [
+        "assets/town.bsn",
+        "assets/a.bsn",
+        "assets/town.bsn",
+        ":\"town.bsn\"",
+    ];
+    assert_eq!(told, in_a);
+    app.ask(command(scene(), vec![SceneEdit::Remove { things }]))?;
     wait_for_the_end(&app, &scene())
 }
 
@@ -208,30 +207,55 @@ fn a_circle_in_files_written_by_hand_is_told_when_the_scene_opens() -> Outcome {
             "#Outer :\"tree.bsn\" -- :\"one.bsn\" -- :\"one.bsn\"",
         ),
         ("one.bsn", ":\"two.bsn\""),
-        ("two.bsn", ":\"levels/../one.bsn\""),
+        ("two.bsn", ":\"three.bsn\""),
+        ("three.bsn", ":\"levels/../one.bsn\""),
         ("tree.bsn", "#Tree"),
         ("self.bsn", "#Self :\"self.bsn\""),
     ])?;
-    let outer = ["assets/two.bsn", "assets/one.bsn", ":\"one.bsn\"", "2", "3"];
-    let two = [
-        "assets/one.bsn",
-        "assets/two.bsn",
-        ":\"levels/../one.bsn\"",
-        "1",
-    ];
-    let own = ["assets/self.bsn", "assets/self.bsn", ":\"self.bsn\"", "1"];
     for (name, expected) in [
-        ("outer.bsn", &outer[..]),
-        ("two.bsn", &two),
-        ("self.bsn", &own),
+        (
+            "outer.bsn",
+            ["three.bsn", "one.bsn", "one.bsn", ":\"one.bsn\""],
+        ),
+        // The one that goes out of this scene is none of the two that close the circle.
+        (
+            "one.bsn",
+            ["three.bsn", "one.bsn", "two.bsn", ":\"two.bsn\""],
+        ),
+        (
+            "three.bsn",
+            ["two.bsn", "three.bsn", "one.bsn", ":\"levels/../one.bsn\""],
+        ),
+        (
+            "self.bsn",
+            ["self.bsn", "self.bsn", "self.bsn", ":\"self.bsn\""],
+        ),
     ] {
-        let scene = named(name)?;
         // A tab that opens once more forgot what it heard.
         for _ in 0..2 {
-            let scene = scene.clone();
+            let scene = named(name)?;
             app.ask(LoadScene { scene })?;
-            assert_eq!(circle(&app, &named(name)?)?, expected, "{name}");
+            let told = circle(&app, &named(name)?)?;
+            let told: Vec<_> = told
+                .iter()
+                .map(|it| it.trim_start_matches("assets/"))
+                .collect();
+            assert_eq!(told, expected, "{name}");
         }
     }
     Ok(())
+}
+
+/// The scene with the circle is open, and the one that is repaired is not.
+#[test]
+fn a_circle_that_another_program_makes_and_repairs_is_told() -> Outcome {
+    let (place, app) = with(&[("town.bsn", "#Town")])?;
+    let file = place.file().with_file_name("town.bsn");
+    add(&app, &scene(), "town.bsn")?;
+    fs::write(&file, "#Town :\"a.bsn\"")?;
+    app.project.other_scenes_changed();
+    circle(&app, &scene())?;
+    fs::write(&file, "#Town")?;
+    app.project.other_scenes_changed();
+    wait_for_the_end(&app, &scene())
 }

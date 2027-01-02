@@ -450,16 +450,17 @@ pub(crate) fn line_room(window: &Window) -> Rems {
 pub(crate) fn line_button(
     id: impl Into<ElementId>,
     icon: IconName,
-    name: Text,
+    name: impl Into<SharedString>,
     window: &Window,
     cx: &App,
 ) -> Button {
+    let name = name.into();
     if !is_tight(window) {
         return button_with_icon(id, icon, name, cx);
     }
     Button::new(id)
         .icon(icon)
-        .accessibility_label(name)
+        .accessibility_label(name.clone())
         .with_tip(name)
 }
 

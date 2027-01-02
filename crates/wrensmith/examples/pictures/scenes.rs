@@ -583,6 +583,30 @@ pub(crate) fn gone(to: &Path) -> Made {
     Ok(())
 }
 
+/// Scenes that are inside each other, as the one in front and further inside.
+pub(crate) fn circle(to: &Path) -> Made {
+    let (desk, folder) = game(
+        "wrensmith_engine",
+        &[
+            ("herd.bsn", "#Herd :\"town.bsn\""),
+            ("town.bsn", "#Town :\"farm.bsn\""),
+            ("farm.bsn", "#Farm :\"herd.bsn\""),
+            ("island.bsn", "#Island :\"herd.bsn\""),
+        ],
+    )?;
+    let mut scene = open(desk, &folder)?;
+    for (file, name) in [
+        ("herd.bsn", "scene-circle"),
+        ("island.bsn", "scene-circle-inside"),
+    ] {
+        show(&mut scene, file)?;
+        scene.wait_for("take-out")?;
+        scene.has_view = true;
+        scene.draw(name, to)?;
+    }
+    Ok(())
+}
+
 /// A project whose folder goes, and then another one in its place.
 fn folders(to: &Path) -> Made {
     let (desk, folder) = game(

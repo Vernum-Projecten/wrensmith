@@ -1217,7 +1217,10 @@ reason:
   into_itself: "A thing cannot move into itself."
   # %{first} and %{second} are the files of two scenes.
   scenes_in_circle: "%{first} and %{second} are inside each other, so a game shows nothing of this scene."
-  scene_is_in_itself: "%{name} is inside itself, so a game shows nothing of it."
+  scene_is_in_itself: "%{first} is inside itself, so a game shows nothing of it."
+  # The same, when this scene only has one of them in it.
+  circle_further_in: "%{first} and %{second} are inside each other, so a game shows nothing of this scene either. You can repair it in one of those two."
+  scene_further_in_is_in_itself: "%{first} is inside itself, so a game shows nothing of this scene either. You can repair it there."
   scene_in_itself: "The scene %{value} would be inside itself, and a game shows nothing of it then."
   shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."
   not_a_group: "This is no group. Only a thing that does nothing but hold others can be ungrouped."
@@ -1721,8 +1724,8 @@ unseen:
 scene:
   view: "3D view of %{name}"
   save: "Save"
-  # Below the words that two scenes are inside each other.
-  take_out: "Take the other scene out"
+  # Below the words that two scenes are inside each other. %{name} is the file of the one in this scene that leads there.
+  take_out: "Take %{name} out"
   # While everything in a scene is hidden. Players see it all.
   all_hidden:
     text: "Everything in this scene is hidden here. Players still see it."

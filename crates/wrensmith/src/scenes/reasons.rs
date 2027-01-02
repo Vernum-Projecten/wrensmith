@@ -18,7 +18,11 @@ use crate::messages::{self, Message, Topic};
 
 /// Says a problem in plain words.
 pub(crate) fn told(problem: &Problem) -> SharedString {
-    words(problem.reason.as_ref(), &problem.text).into()
+    let reason = problem.reason.as_ref();
+    if let Some(reason) = reason.filter(|it| it.code == ReasonCode::ScenesInCircle) {
+        return circle::words(reason, problem.file.as_ref());
+    }
+    words(reason, &problem.text).into()
 }
 
 /// Returns the path of a file that has no place in the project, as the scene has it.
@@ -95,9 +99,6 @@ pub(crate) fn note(reason: &Reason) -> SharedString {
 /// Says a reason in plain words. A newer engine can have one that this app does not know, and then
 /// its own words stand here.
 pub(crate) fn words(reason: Option<&Reason>, english: &message::Text) -> String {
-    if let Some(reason) = reason.filter(|it| it.code == ReasonCode::ScenesInCircle) {
-        return circle::words(reason).into();
-    }
     let known = reason.and_then(|reason| Some((reason, sentence_of(reason)?)));
     let Some((reason, sentence)) = known else {
         return shown(english);
