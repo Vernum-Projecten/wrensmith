@@ -518,7 +518,7 @@ impl Inspector {
             Field::Range(..) => {
                 let all = [Text::new("inspector.from"), Text::new("inspector.to")];
                 let all = all.map(|word| SharedString::from(word).to_string());
-                self.numbers(key, row, name, all.into_iter(), cx)
+                self.numbers(key, row, name, all.into_iter(), (window, cx))
             }
             Field::Turn(_) => {
                 let all = ["X", "Y", "Z"].map(ToOwned::to_owned).into_iter();
