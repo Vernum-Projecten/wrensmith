@@ -2334,6 +2334,26 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "CameraNotesV2.dc.html": {
+   "x": 43680,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.27 The line below the small picture",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
+  },
+  "CompareMoreV2.dc.html": {
+   "x": 38640,
+   "y": 12960,
+   "w": 1600,
+   "h": 1000,
+   "title": "10.24 Comparing a colour, and a thing that is gone",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2568,7 +2588,9 @@
   "KindsV2.dc.html",
   "AssetViewsV2.dc.html",
   "AssetViewSizesV2.dc.html",
-  "CodeKindsV2.dc.html"
+  "CodeKindsV2.dc.html",
+  "CameraNotesV2.dc.html",
+  "CompareMoreV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2592,7 +2614,7 @@
    "y": 2620,
    "text": "Make things for the game",
    "kind": "title1",
-   "maxW": 43600,
+   "maxW": 45280,
    "page": "updated"
   },
   "t3u": {
@@ -2648,7 +2670,7 @@
    "y": 12700,
    "text": "When something is different",
    "kind": "title1",
-   "maxW": 38560,
+   "maxW": 40240,
    "page": "updated"
   },
   "t10u": {

@@ -224,6 +224,8 @@ A camera is selected, with its own values and a small picture of what it sees. R
 
 ![What a camera sees, every state in the dark and the light: the small picture, a camera that is off, one that draws on top of another, the entry in the menu Show, looking through a camera and through a locked one, and the smallest window with text at 200%](camera-states.jpg)
 
+![What the line below the small picture says, in the dark and the light: a camera that draws on top of another one or below it, with and without a name, one that draws in a part of the window, and one that draws into an image or another window](camera-notes.jpg)
+
 "Put this camera where I look" moves the chosen camera or light to the place of the view, as one step to undo. Edit and the palette have one entry for a camera and one for a light, and the one that does not fit is grey. A right-click shows only the one that fits. A point light has neither, because it shines the same in every direction. A flag in the tree marks the camera that the game starts with. It has its own place beside the lock and the eye, so nothing in the row moves. When two cameras would draw over each other, or none is on, there is no flag and a line over the view says why. Requirements: SCN-50, SCN-60.
 
 ![Putting a camera or a light where you look, from the right-click menu, Edit and the palette, and the flag in the tree: for one camera, for two with the same Order and when none is on](camera-place.jpg)
@@ -364,7 +366,7 @@ The folder was moved, or its disk is not connected. The app asks nothing and ope
 
 The system does not let the app look into the folder. When it stays so, you look at the project and decide again. Requirements: PRJ-4.
 
-![A card in the place of the picture: Wrensmith cannot look into the folder of this project, with a button to look and decide](view-folder-closed.jpg)
+![A card in the place of the picture: Wrensmith cannot look into the folder of this project, with a button to look and decide. The list of the scene and the inspector say that they fill when it can look again](view-folder-closed.jpg)
 
 ### 3D view gets ready
 
@@ -728,7 +730,7 @@ The same menu has the size of the pictures, and the order with its direction: "A
 
 The line about a look that did not finish lies over the bottom, and everything that was found can be used. In a small window with large text the panel is a list without the tree, because pictures have no room. The first row goes up one folder, "View" has the types and the order, and one button lets the panel fill the window. Requirements: AST-1, AST-5, AST-8.
 
-![The assets, every state in the dark and the light: the first look, a project without files, nothing found, too many files, a look that took too long, matches with their folders, a folder that may not be read, and the smallest window with text at 200%](asset-states.jpg)
+![The assets, every state in the dark and the light: the first look, a project without files, nothing found, too many files, a look that took too long, matches with their folders, a folder that may not be read, and the smallest window with text at 200%, also with the search and the types beside it](asset-states.jpg)
 
 ### Bring files in
 
@@ -897,6 +899,8 @@ Another program changed the file of a scene, and you have work in it that is not
 ![Choose screen: two places for Kestrel 41, and a rock that one side changed and the other deleted](compare-choose.jpg)
 
 ![The same window when it is narrow, and the smallest window with text at 200%, where the whole first choice is in sight](compare-states.jpg)
+
+![Both changed the colour of a lantern, shown as a square beside its number, and one side deleted a barn in which the other moved a rock: nothing chosen in the dark, both chosen in the light, and the smallest window with text at 200%](compare-more.jpg)
 
 ### A scene whose file is gone
 
