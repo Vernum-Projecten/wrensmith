@@ -560,6 +560,51 @@ Turning {
     check(text, several, "#B -- #D -- #A -- #C\n");
 }
 
+/// Everything that is not about the group stays byte for byte.
+#[test]
+fn things_go_into_a_group_and_keep_their_text() {
+    let gather = |names: &'static [&str]| {
+        move |scene: &OpenScene| Edit::Gather {
+            things: names.iter().map(|name| named(scene, name)).collect(),
+            into: "#Group".to_owned(),
+            relationship: "Children".to_owned(),
+        }
+    };
+    check(
+        SCENE,
+        gather(&["Wheel", "Inn"]),
+        "\
+// Copyright: nobody
+
+#Town
+Children [
+    #Group
+    Children [
+        // the inn
+        #Inn Size(1)
+        --
+        #Wheel // it turns
+        Turning {
+            speed: 1.5, // slow
+        }
+    ]
+    --
+    #Mill
+    Link(#Inn)
+    Children [
+    ]
+]
+",
+    );
+    // No place changes, and the step is still about the things when undo takes the group away.
+    let mut scene = OpenScene::from_file("#A -- #B -- #C\n").unwrap();
+    let (a, c) = (named(&scene, "A"), named(&scene, "C"));
+    let edit = gather(&["A", "C"])(&scene);
+    let step = run(&mut scene, edit).unwrap().step.unwrap();
+    let group = named(&scene, "Group");
+    assert_eq!(scene.step(step).unwrap().things, [group, a, c]);
+}
+
 #[test]
 fn a_thing_does_not_move_into_itself() {
     let into = |scene: &OpenScene, thing: &str, place: Place| Edit::Move {

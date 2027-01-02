@@ -35,6 +35,8 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
 - Text that stays on screen is a `SharedString`.
 - A child refers to its parent with `WeakEntity`. Keep subscriptions and tasks in
   a field of their owner, so they stop with it.
+- A closure that a GPUI part keeps holds that part only weakly, or the part never goes. `WeakEntity::assert_released`
+  finds it in a test, with `set_reduce_motion(true)`.
 - A cached panel does not notice a change elsewhere. It observes what it shows, and
   notifies itself.
 - A slow result can arrive after the project or selection changed. Give work a revision,
@@ -51,8 +53,9 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
   available.
 - `docs/menus.md` is the plan for all menus. A feature that adds a command adds it there and
   to the app in the same pull request. An item without a working feature is not in the app.
-- Names of actions, key contexts and panels end up in files of the user. Never rename one
-  without keeping the old name (`deprecated_aliases` for actions).
+- Names of actions, key contexts and panels end up in files of the user. From 1.0.0 on, a new name keeps the old one
+  (`deprecated_aliases` for actions). Before that, just change it
+  (ADR 0058).
 - Shortcuts are made with `KeyBinding::load`, always with a key context. Shortcuts come
   before `set_menus`, and the menus are set again when shortcuts or the language change.
   `clear_key_bindings` also removes the keys of GPUI Kit, so a reload adds those again.

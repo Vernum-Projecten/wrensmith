@@ -15,6 +15,7 @@ pub(crate) mod tests;
 
 use std::rc::Rc;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::dock::DockPlacement;
 use gpui_kit::{
     Action, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable, Global, Render,
@@ -38,6 +39,8 @@ pub(crate) use commands::{
 const PANELS: u16 = 20;
 /// The group of the View menu that holds the three sides.
 const SIDES: u16 = 30;
+/// What can be done with the panel that has the focus.
+const OWN: u16 = 35;
 
 /// A part of the main window that holds panels.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -101,6 +104,7 @@ pub struct PanelKind {
     title: Text,
     side: Side,
     order: u16,
+    icon: IconName,
     is_shown_first: bool,
     build: Build,
 }
@@ -133,6 +137,7 @@ impl PanelKind {
             title,
             side,
             order,
+            icon: IconName::LayoutDashboard,
             is_shown_first: true,
             build: Rc::new(move |window, cx| {
                 let view = cx.new(|cx| build(window, cx));
@@ -154,6 +159,7 @@ impl PanelKind {
             title,
             side,
             order,
+            icon: IconName::LayoutDashboard,
             is_shown_first: true,
             build: Rc::new(move |window, cx| {
                 let project = projects::of_window(window, cx)?;
@@ -161,6 +167,12 @@ impl PanelKind {
                 Some(Content::new(view, cx))
             }),
         }
+    }
+
+    /// Gives the panel its icon in the bars at the sides.
+    #[must_use]
+    pub fn icon(self, icon: IconName) -> Self {
+        Self { icon, ..self }
     }
 
     /// Leaves the panel out until a person turns it on in the View menu.
@@ -178,6 +190,10 @@ impl PanelKind {
 
     pub(crate) fn title(&self) -> Text {
         self.title
+    }
+
+    pub(crate) fn its_icon(&self) -> IconName {
+        self.icon
     }
 
     pub(crate) fn side(&self) -> Side {

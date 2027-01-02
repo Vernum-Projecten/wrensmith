@@ -64,6 +64,87 @@ pub(crate) fn unhandled(
     })
 }
 
+/// The commands that need a scene, from the menu Edit.
+const SCENE: &[&str] = &[
+    "Select",
+    "Move",
+    "Turn",
+    "Scale",
+    "One step on the X axis",
+    "One step back on the X axis",
+    "One step on the Y axis",
+    "One step back on the Y axis",
+    "One step on the Z axis",
+    "One step back on the Z axis",
+    "One step larger on all sides",
+    "One step smaller on all sides",
+    "Use the axes of the world",
+    "Use the axes of the thing",
+    "Snap",
+    "Move in steps of 0.01 m",
+    "Move in steps of 0.1 m",
+    "Move in steps of 0.25 m",
+    "Move in steps of 0.5 m",
+    "Move in steps of 1 m",
+    "Move in steps of 2 m",
+    "Move in steps of 5 m",
+    "Turn in steps of 1°",
+    "Turn in steps of 5°",
+    "Turn in steps of 15°",
+    "Turn in steps of 30°",
+    "Turn in steps of 45°",
+    "Turn in steps of 90°",
+    "Scale in steps of 5%",
+    "Scale in steps of 10%",
+    "Scale in steps of 25%",
+    "Scale in steps of 50%",
+    "Find in this scene",
+    "Move up in the scene",
+    "Move down in the scene",
+    "Move into the thing above",
+    "Move out of the thing around it",
+    "Hide or show",
+    "Lock or unlock",
+    "Put on the ground",
+];
+
+/// The commands that need a scene, from the menu View.
+const VIEW: &[&str] = &[
+    "Look in perspective",
+    "Look from the top",
+    "Look from the bottom",
+    "Look from the front",
+    "Look from the back",
+    "Look from the right",
+    "Look from the left",
+    "Lit",
+    "Unlit",
+    "Wireframe",
+    "Grid",
+    "Lights",
+    "Cameras",
+    "Empty things",
+    "Sky",
+    "Fly at 0.5 m/s",
+    "Fly at 1 m/s",
+    "Fly at 2 m/s",
+    "Fly at 4 m/s",
+    "Fly at 8 m/s",
+    "Fly at 16 m/s",
+    "Fly at 32 m/s",
+    "Focus on the selection",
+    "Turn the view left",
+    "Turn the view right",
+    "Turn the view up",
+    "Turn the view down",
+    "Slide the view left",
+    "Slide the view right",
+    "Slide the view up",
+    "Slide the view down",
+    "Zoom in",
+    "Zoom out",
+];
+
 #[gpui_kit::test]
 async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContext) {
     cx.update(wrensmith::start);
@@ -72,65 +153,37 @@ async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContex
     let dead = unhandled(cx.windows()[0], cx).unwrap();
     // The start screen has no project either.
     let expected = [
-        "Save",
-        "Save all",
-        "Show the folder",
-        "Stop trusting this project",
-        "Close project",
-        "Undo",
-        "Redo",
-        "Cut",
-        "Paste",
-        "Duplicate",
-        "Rename",
-        "Delete",
-        "Select all",
-        "Select",
-        "Move",
-        "Turn",
-        "Scale",
-        "One step on the X axis",
-        "One step back on the X axis",
-        "One step on the Y axis",
-        "One step back on the Y axis",
-        "One step on the Z axis",
-        "One step back on the Z axis",
-        "One step larger on all sides",
-        "One step smaller on all sides",
-        "Use the axes of the world",
-        "Use the axes of the thing",
-        "Snap",
-        "Move in steps of 0.01 m",
-        "Move in steps of 0.1 m",
-        "Move in steps of 0.25 m",
-        "Move in steps of 0.5 m",
-        "Move in steps of 1 m",
-        "Move in steps of 2 m",
-        "Move in steps of 5 m",
-        "Turn in steps of 1°",
-        "Turn in steps of 5°",
-        "Turn in steps of 15°",
-        "Turn in steps of 30°",
-        "Turn in steps of 45°",
-        "Turn in steps of 90°",
-        "Scale in steps of 5%",
-        "Scale in steps of 10%",
-        "Scale in steps of 25%",
-        "Scale in steps of 50%",
-        "Find in this scene",
-        "Move up in the scene",
-        "Move down in the scene",
-        "Move into the thing above",
-        "Move out of the thing around it",
-        "Add something…",
-        "Focus on the selection",
-        "Run the game",
-        "Stop the game",
-        "Build",
-        "Stop the build",
-        "Use the newer library…",
-        "Go back to the older library",
-    ];
+        &[
+            "New scene…",
+            "Save",
+            "Save all",
+            "Show the folder",
+            "Stop trusting this project",
+            "Close project",
+            "Undo",
+            "Redo",
+            "Cut",
+            "Paste",
+            "Duplicate",
+            "Group",
+            "Ungroup",
+            "Rename",
+            "Delete",
+            "Select all",
+        ][..],
+        SCENE,
+        &["Add something…", "Add component…"][..],
+        VIEW,
+        &[
+            "Run the game",
+            "Stop the game",
+            "Build",
+            "Stop the build",
+            "Use the newer library…",
+            "Go back to the older library",
+        ][..],
+    ]
+    .concat();
     assert_eq!(dead, expected);
 }
 
@@ -158,81 +211,52 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
     assert_eq!(
         dead,
         [
-            "Save",
-            "Save all",
-            "Show the folder",
-            "Stop trusting this project",
-            "Close window",
-            "Close project",
-            "Duplicate",
-            "Rename",
-            "Delete",
-            "Select",
-            "Move",
-            "Turn",
-            "Scale",
-            "One step on the X axis",
-            "One step back on the X axis",
-            "One step on the Y axis",
-            "One step back on the Y axis",
-            "One step on the Z axis",
-            "One step back on the Z axis",
-            "One step larger on all sides",
-            "One step smaller on all sides",
-            "Use the axes of the world",
-            "Use the axes of the thing",
-            "Snap",
-            "Move in steps of 0.01 m",
-            "Move in steps of 0.1 m",
-            "Move in steps of 0.25 m",
-            "Move in steps of 0.5 m",
-            "Move in steps of 1 m",
-            "Move in steps of 2 m",
-            "Move in steps of 5 m",
-            "Turn in steps of 1°",
-            "Turn in steps of 5°",
-            "Turn in steps of 15°",
-            "Turn in steps of 30°",
-            "Turn in steps of 45°",
-            "Turn in steps of 90°",
-            "Scale in steps of 5%",
-            "Scale in steps of 10%",
-            "Scale in steps of 25%",
-            "Scale in steps of 50%",
-            "Find in this scene",
-            "Move up in the scene",
-            "Move down in the scene",
-            "Move into the thing above",
-            "Move out of the thing around it",
-            "Add something…",
-            "Find a command…",
-            "Focus on the selection",
-            "Run the game",
-            "Stop the game",
-            "Build",
-            "Stop the build",
-            "Use the newer library…",
-            "Go back to the older library",
-            "Minimise",
-            if SYSTEM == OperatingSystem::Mac {
-                "Zoom"
-            } else {
-                "Maximise"
-            },
-            "Full screen"
+            &[
+                "New scene…",
+                "Save",
+                "Save all",
+                "Show the folder",
+                "Stop trusting this project",
+                "Close window",
+                "Close project",
+                "Duplicate",
+                "Group",
+                "Ungroup",
+                "Rename",
+                "Delete",
+            ][..],
+            SCENE,
+            &["Add something…", "Add component…", "Find a command…",][..],
+            VIEW,
+            &[
+                "Run the game",
+                "Stop the game",
+                "Build",
+                "Stop the build",
+                "Use the newer library…",
+                "Go back to the older library",
+                "Minimise",
+                if SYSTEM == OperatingSystem::Mac {
+                    "Zoom"
+                } else {
+                    "Maximise"
+                },
+                "Full screen"
+            ][..]
         ]
+        .concat()
     );
 }
 
 #[test]
 fn each_system_has_its_menus_in_the_planned_order() {
-    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps";
-    let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Settings…";
-    let view = "Find a command…|-|Focus on the selection|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
+    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Group|Ungroup|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Put on the ground";
+    let others_edit = "Undo|Redo|-|Cut|Copy|Paste|-|Duplicate|Group|Ungroup|Rename|Delete|-|Select all|-|Select|Move|Turn|Scale|-|Use the axes of the world|Use the axes of the thing|-|Snap|Steps|-|Put on the ground|-|Settings…";
+    let view = "Find a command…|-|Side of the view|-|Lit|Unlit|Wireframe|-|Grid|Lights|Cameras|Empty things|Sky|-|Speed of the camera|-|Focus on the selection|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
                 Strong contrast";
     let window = "Minimise|Maximise|Full screen|-|Background work";
     // The projects that were opened before come into "Open recent" when there are any.
-    let file = "New project…|Open project…|Projects|-|Save|Save all|-|Show the folder|\
+    let file = "New project…|Open project…|Projects|-|New scene…|Save|Save all|-|Show the folder|\
                 Stop trusting this project|-|Close window|Close project";
     let others_file = format!("{file}|-|Quit Wrensmith");
     let game = (
@@ -248,24 +272,27 @@ fn each_system_has_its_menus_in_the_planned_order() {
         ),
         ("File", file),
         ("Edit", edit),
-        ("Add", "Add something…"),
+        ("Add", "Add something…|Add component…"),
         ("View", view),
         game,
         tools,
         ("Window", "Minimise|Zoom|Full screen|-|Background work"),
-        ("Help", "Guide|Report a problem…|Website"),
+        (
+            "Help",
+            "Guide|Your first scene|Shortcuts|Report a problem…|Website",
+        ),
     ];
     let others = [
         ("File", others_file.as_str()),
         ("Edit", others_edit),
-        ("Add", "Add something…"),
+        ("Add", "Add something…|Add component…"),
         ("View", view),
         game,
         tools,
         ("Window", window),
         (
             "Help",
-            "Guide|Report a problem…|Website|-|Check for updates…|About Wrensmith",
+            "Guide|Your first scene|Shortcuts|Report a problem…|Website|-|Check for updates…|About Wrensmith",
         ),
     ];
     for system in SYSTEMS {
@@ -376,6 +403,20 @@ fn every_shortcut_of_the_whole_window_belongs_to_an_item() {
     }
 }
 
+#[gpui_kit::test]
+fn help_opens_the_page_about_the_first_scene(cx: &mut TestAppContext) {
+    cx.update(wrensmith::start);
+    cx.update(|cx| {
+        let open = cx.build_action("wrensmith::OpenFirstScene", None).unwrap();
+        cx.dispatch_action(&*open);
+    });
+    cx.run_until_parked();
+    let page = "https://wrensmith.eu/docs/guide/first-scene.html";
+    assert_eq!(cx.opened_url().as_deref(), Some(page));
+    let pages = include_str!("../../../../docs/SUMMARY.md");
+    assert!(pages.contains("(guide/first-scene.md)"));
+}
+
 /// No menu shows the keys of a part, so the page about the menus is where they are found.
 #[test]
 fn every_shortcut_of_a_part_stands_in_the_documentation() {
@@ -480,7 +521,10 @@ fn a_feature_adds_its_items_at_a_fixed_place(cx: &mut TestAppContext) {
     let mut after = menus(SYSTEM);
     feature::add_items(&mut after);
     let help = texts(after.native()).pop().unwrap().1;
-    assert!(help.join("|").starts_with("Guide|Hush|Report a problem…"));
+    assert!(
+        help.join("|")
+            .starts_with("Guide|Your first scene|Shortcuts|Hush|Report a problem…")
+    );
     assert_eq!(texts(before.native()), texts(after.native()));
 }
 
@@ -585,7 +629,7 @@ fn an_item_looks_the_same_with_the_mouse_and_with_the_keys(cx: &mut TestAppConte
     let folder = desk.game("herd", MAIN).unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
-    click_at(window, center("layout", window, cx), cx);
+    click_at(window, center("cog", window, cx), cx);
     press(window, "down", cx);
     let first = chosen(Role::MenuItem, window, cx).unwrap();
     press(window, "down", cx);

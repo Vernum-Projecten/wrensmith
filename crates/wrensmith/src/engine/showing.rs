@@ -55,6 +55,14 @@ impl Engine {
 
     /// Opens a scene right after a look at the folder, and the project in the engine when it runs.
     fn hand_over(&mut self, folder: ProjectFolder, scene: &PathInProject, cx: &mut Context<Self>) {
+        if self.has_to_find_apart(scene)
+            && let Stage::Runs(running) = &mut self.stage
+            && running.has == Has::Scene
+        {
+            // `draw` goes on when that is known.
+            self.scenes.read(cx).draw_with(None);
+            running.has = Has::Project;
+        }
         let own = folder.clone();
         self.scenes
             .update(cx, |scenes, cx| scenes.load(own, scene, cx));
@@ -68,6 +76,7 @@ impl Engine {
     pub(super) fn hear_of_scenes(&mut self, heard: &Heard, cx: &mut Context<Self>) {
         match heard {
             Heard::InFront(scene) => {
+                self.find_apart(scene, cx);
                 if self.is_in_front(scene) {
                     self.draw(cx);
                 }
@@ -109,11 +118,15 @@ impl Engine {
         let Some(front) = self.front.clone().filter(|front| self.is_in_front(front)) else {
             return;
         };
+        let is_ready = matches!(&self.stage, Stage::Runs(running) if running.has == Has::Project);
+        if !is_ready || !self.scenes.read(cx).is_in_front(&front) || !self.find_apart(&front, cx) {
+            return;
+        }
+        if let Stage::Runs(running) = &self.stage {
+            self.give_all_apart(&running.link);
+        }
         let scenes = self.scenes.read(cx);
-        if let Stage::Runs(running) = &mut self.stage
-            && running.has == Has::Project
-            && scenes.is_in_front(&front)
-        {
+        if let Stage::Runs(running) = &mut self.stage {
             scenes.draw_with(Some(Arc::clone(&running.link)));
             running.has = Has::Scene;
         }
@@ -135,6 +148,7 @@ impl Engine {
             .update(cx, |screen, _| screen.show(scene.clone(), from));
         self.not_taken.remove(scene);
         self.in_view = Some(scene.clone());
+        self.look_as_before(scene, cx);
         self.give_selection(cx);
         cx.notify();
     }

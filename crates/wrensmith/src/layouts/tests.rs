@@ -154,7 +154,7 @@ fn wanted(size: f32) -> Wanted {
 fn all(first: Side) -> Sides {
     Sides {
         left: wanted(280.),
-        right: wanted(320.),
+        right: wanted(328.),
         bottom: wanted(220.),
         first,
         bottom_first: false,
@@ -183,9 +183,9 @@ fn fitted(sizes: [Option<f32>; 3]) -> Fitted {
 #[test]
 fn a_large_window_gives_every_side_what_the_person_wants() {
     let sides = all(Side::Right);
-    let usual = fitted([Some(280.), Some(320.), Some(220.)]);
+    let usual = fitted([Some(280.), Some(328.), Some(220.)]);
     assert_eq!(fit(&sides, room(1440., 850., 1.)), usual);
-    let large = fitted([Some(560.), Some(640.), Some(440.)]);
+    let large = fitted([Some(560.), Some(656.), Some(440.)]);
     assert_eq!(fit(&sides, room(2400., 1300., 2.)), large);
 }
 
@@ -193,7 +193,7 @@ fn a_large_window_gives_every_side_what_the_person_wants() {
 fn the_smallest_window_keeps_one_side_beside_the_middle() {
     let small = room(800., 454., 1.);
     let right = fit(&all(Side::Right), small);
-    assert_eq!((right.left, right.right), (None, Some(pixels(320.))));
+    assert_eq!((right.left, right.right), (None, Some(pixels(328.))));
     let left = fit(&all(Side::Left), small);
     assert_eq!((left.left, left.right), (Some(pixels(280.)), None));
     assert!(left.bottom.unwrap() >= pixels(180.));
@@ -206,6 +206,10 @@ fn the_bottom_opens_in_a_small_window_only_when_a_person_asks() {
     assert_eq!(fit(&sides, small).bottom, None);
     sides.prefer(Side::Bottom);
     assert!(fit(&sides, small).bottom.is_some());
+    // Here it gets half, and it stays away by itself although that half is large enough.
+    let low = room(1440., 400., 1.);
+    assert_eq!(fit(&all(Side::Right), low).bottom, None);
+    assert_eq!(fit(&sides, low).bottom, Some(pixels(200.)));
 }
 
 proptest! {

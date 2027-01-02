@@ -10,6 +10,7 @@ use wrensmith_link::app::Engine;
 use wrensmith_link::message::{InputNumber, PathInProject};
 
 use crate::ask::{Ask, DeskError, Pending, Reply};
+use crate::copy::SceneCopy;
 use crate::desk::{Inner, Message, News};
 use crate::drag::DragView;
 use crate::questions::Wish;
@@ -110,12 +111,56 @@ impl Project {
         pending
     }
 
+    /// Takes a scene with its unsaved edits as it is now, to write it somewhere else. Nothing comes when it has none any
+    /// more. The answer comes at once, as with [`Project::unsaved`].
+    pub fn copy(&self, scene: PathInProject) -> Pending<Option<SceneCopy>> {
+        let (reply, pending) = Reply::new();
+        self.desk.send(Message::Copy(self.number, scene, reply));
+        pending
+    }
+
     /// Closes a scene. A save on its way ends first.
     pub fn close_scene(&self, scene: PathInProject, unsaved: Unsaved) -> Pending<()> {
         let (reply, pending) = Reply::new();
         self.send(Wish::CloseScene {
             scene,
             unsaved,
+            reply,
+        });
+        pending
+    }
+
+    /// Finds the scenes that start from this one, as they are now, also when that is not saved. It reads every scene of
+    /// the project.
+    pub fn who_uses(&self, scene: PathInProject) -> Pending<SceneUses> {
+        let (reply, pending) = Reply::new();
+        self.send(Wish::WhoUses(scene, reply));
+        pending
+    }
+
+    /// Writes a copy of a scene as it is now, also with what is not saved. It never goes over a file that is there.
+    pub fn copy_scene(&self, from: PathInProject, to: PathInProject) -> Pending<()> {
+        let (reply, pending) = Reply::new();
+        self.send(Wish::CopyScene { from, to, reply });
+        pending
+    }
+
+    /// Gives the file of a scene another name, and never goes over a file that is there. An open one keeps its steps of
+    /// undo and its unsaved edits.
+    ///
+    /// With `follow`, the scenes that start from it get the new name too, or nothing is renamed when one of their files
+    /// cannot be written. In an open one that is a step of undo.
+    pub fn rename_scene(
+        &self,
+        from: PathInProject,
+        to: PathInProject,
+        follow: bool,
+    ) -> Pending<()> {
+        let (reply, pending) = Reply::new();
+        self.send(Wish::RenameScene {
+            from,
+            to,
+            follow,
             reply,
         });
         pending
@@ -169,6 +214,12 @@ impl Project {
     /// seconds.
     pub fn let_go(&self, press: InputNumber) {
         self.desk.send(Message::LetGo(self.number, press));
+    }
+
+    /// Says that another program can have changed scenes that are not open. The desk then looks again whether an open one
+    /// is inside itself through them, and its news says so.
+    pub fn other_scenes_changed(&self) {
+        self.desk.send(Message::OtherScenesChanged(self.number));
     }
 
     fn send(&self, wish: Wish) {
@@ -271,6 +322,15 @@ fn project(desk: Arc<Inner>, opened: Opened) -> (Project, ProjectNews) {
         dragged: opened.dragged,
     };
     (project, news)
+}
+
+/// The scenes that start from a scene.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SceneUses {
+    /// Their files, in the order of their names.
+    pub scenes: Vec<PathInProject>,
+    /// Whether a folder could not be read, so that one can be missing.
+    pub is_incomplete: bool,
 }
 
 /// What happens to edits that are not saved.

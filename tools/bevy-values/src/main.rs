@@ -11,6 +11,8 @@
 mod ask;
 mod features;
 mod gate;
+#[cfg(test)]
+mod loaded;
 mod moves;
 mod parts;
 #[cfg(test)]

@@ -97,6 +97,13 @@ impl Disk {
         }
     }
 
+    /// Lets what is kept of an open scene follow its new name. `old` is what it was kept under.
+    pub(crate) fn renamed(&mut self, from: &PathInProject, opened: &Opened, old: SceneName) {
+        if let Some(job) = self.keeper.renamed(from, opened, old) {
+            self.start(job);
+        }
+    }
+
     /// Throws away the edits that a crash left of a scene. When it is open, `open` is its name, and
     /// its unsaved edits are kept again from now on.
     pub(crate) fn forget(&mut self, name: SceneName, open: Option<&PathInProject>) {
@@ -177,6 +184,11 @@ impl Disk {
     }
 
     #[cfg(test)]
+    pub(crate) fn may_try_again(&mut self) -> bool {
+        self.keeper.may_try_again()
+    }
+
+    #[cfg(test)]
     pub(crate) fn is_missing(&self, opened: &Opened) -> bool {
         self.keeper.is_missing(opened).is_some()
     }
@@ -228,6 +240,7 @@ impl Room {
         self.disk.wait_for_writes().until_done();
         self.take_finished();
         writes.are_left(self.unsaved_scenes());
+        writes.can_be_copied(self.scenes.iter().filter_map(Opened::copy).collect());
         for job in self.disk.keeper.jobs(&self.scenes, true) {
             self.disk.start(job);
         }
@@ -283,33 +296,7 @@ impl Room {
             {
                 refuse_folder(wrong)
             }
-            SaveSceneError::NotReadable(mistake) => {
-                // The log has no words of the project.
-                error!(line = mistake.line, "the new text of a scene is no scene");
-                let why = describe(&mistake);
-                let line = mistake.line.to_string();
-                let trouble = Trouble::new(ReasonCode::TextNotReadable, why.clone()).with(&line);
-                Refusal::NotSaved {
-                    problem: Text::shortened(&format!(
-                        "Wrensmith made a mistake in line {line} of the new text: {why}. The file \
-                         stays as it was."
-                    )),
-                    reason: Some(trouble.into_reason()),
-                }
-            }
-            error => {
-                let why = describe(&error);
-                let code = why_not_written(&error);
-                let trouble = Trouble::new(code, why.clone());
-                let trouble = match code {
-                    ReasonCode::NotWritten => trouble.with(&why),
-                    _ => trouble,
-                };
-                Refusal::NotSaved {
-                    problem: Text::shortened(&why),
-                    reason: Some(trouble.into_reason()),
-                }
-            }
+            error => not_saved(&error),
         })?;
         let noted = self.edit(path, |opened| {
             opened.scene.was_saved(saved);
@@ -351,6 +338,10 @@ impl Room {
             look,
             saved_at,
         } = seen;
+        // It was found under a name that it loses now.
+        if self.is_renamed_now(&path) {
+            return;
+        }
         let mut refused = None;
         self.edit(&path, |opened| {
             // The scene was saved meanwhile, or this one is of another project. The watch looks again.
@@ -451,6 +442,34 @@ impl Room {
             Ok((edited, taken))
         });
         done.unwrap_or(Err(Refusal::SceneNotOpen))
+    }
+}
+
+/// Says why a scene is not written.
+pub(crate) fn not_saved(error: &SaveSceneError) -> Refusal {
+    if let SaveSceneError::NotReadable(mistake) = error {
+        // The log has no words of the project.
+        error!(line = mistake.line, "the new text of a scene is no scene");
+        let why = describe(mistake);
+        let line = mistake.line.to_string();
+        let trouble = Trouble::new(ReasonCode::TextNotReadable, why.clone()).with(&line);
+        return Refusal::NotSaved {
+            problem: Text::shortened(&format!(
+                "Wrensmith made a mistake in line {line} of the new text: {why}. The file stays as it was."
+            )),
+            reason: Some(trouble.into_reason()),
+        };
+    }
+    let why = describe(error);
+    let code = why_not_written(error);
+    let trouble = Trouble::new(code, why.clone());
+    let trouble = match code {
+        ReasonCode::NotWritten => trouble.with(&why),
+        _ => trouble,
+    };
+    Refusal::NotSaved {
+        problem: Text::shortened(&why),
+        reason: Some(trouble.into_reason()),
     }
 }
 

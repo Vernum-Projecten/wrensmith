@@ -15,9 +15,11 @@ use gpui_kit::component::popover::Popover;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::slider::{Slider, SliderState};
 use gpui_kit::component::{ActiveTheme, Colorize, Icon, Sizable, h_flex, theme, v_flex};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, Entity, Focusable, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
-    SharedString, StyleRefinement, Styled, Window, div, linear_color_stop, linear_gradient, rems,
+    SharedString, StyleRefinement, Styled, Window, checkerboard, div, linear_color_stop,
+    linear_gradient, rems,
 };
 
 use super::colour::colour_in;
@@ -40,6 +42,9 @@ const READY: [fn(usize) -> Hsla; 9] = [
     theme::pink,
 ];
 const SHADES: [usize; 11] = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
+
+/// The size of a square in the ground below a colour that is see-through.
+const SQUARE: f32 = 4.;
 
 /// How many pieces the track with all hues has.
 const HUES: u8 = 12;
@@ -90,7 +95,18 @@ fn piece(colour: Hsla, cx: &App) -> gpui_kit::Div {
         .border_1()
         .border_color(cx.theme().input)
         .rounded(cx.theme().radius)
-        .bg(colour)
+        .overflow_hidden()
+        // What is see-through shows this ground.
+        .when(colour.a < 1., |piece| {
+            piece
+                .bg(cx.theme().background)
+                .child(div().size_full().bg(checkerboard(
+                    cx.theme().muted_foreground.opacity(0.5),
+                    SQUARE,
+                )))
+        })
+        .relative()
+        .child(div().absolute().inset_0().bg(colour))
 }
 
 fn parts(

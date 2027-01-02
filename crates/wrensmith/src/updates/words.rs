@@ -20,7 +20,7 @@ pub(crate) fn this_version() -> SharedString {
 }
 
 /// Says of a test version which finished one it belongs to.
-fn named(version: &str) -> SharedString {
+pub(crate) fn named(version: &str) -> SharedString {
     match version.parse().ok().filter(is_test) {
         Some(test) => {
             let finished = finished(&test);
@@ -183,7 +183,7 @@ pub(super) fn problem(problem: &Problem, offer: Option<&Offer>) -> SharedString 
 pub(super) mod tests {
     use wrensmith_update::{Amount, Change, Offer, Version};
 
-    use super::{about, checked, long_amount, megabytes, named, newest, percent};
+    use super::{about, checked, long_amount, megabytes, named, newest, percent, this_version};
     use crate::moments::Words;
 
     pub(crate) fn offer() -> Offer {
@@ -257,7 +257,10 @@ pub(super) mod tests {
         let words = about(&test, true);
         let first = "It is a test version of 0.4.0 and can have more faults. You have ";
         assert!(words.starts_with(first), "{words}");
-        assert!(!about(&offer(), true).contains("test version"));
+        // The app that runs this can be a test version itself.
+        let words = about(&offer(), true);
+        let first = format!("You have {}.", this_version());
+        assert!(words.starts_with(&first), "{words}");
     }
 
     #[test]

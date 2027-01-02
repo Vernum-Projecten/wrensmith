@@ -585,8 +585,15 @@ fn names_choice_of_option(value: &Value<'_>) -> bool {
     matches!(choice, "Some" | "None") && owner.is_none_or(|owner| owner.contains("Option"))
 }
 
-fn default_of(kind: &TypeRegistration) -> Option<Box<dyn Reflect>> {
-    Some(kind.data::<ReflectDefault>()?.default())
+/// Returns the start value of a type. One with nothing inside has only one value.
+#[must_use]
+pub fn default_of(kind: &TypeRegistration) -> Option<Box<dyn Reflect>> {
+    if let Some(default) = kind.data::<ReflectDefault>() {
+        return Some(default.default());
+    }
+    let info = kind.type_info().as_struct().ok()?;
+    let make = kind.data::<ReflectFromReflect>()?;
+    (info.field_len() == 0).then(|| make.from_reflect(&DynamicStruct::default()))?
 }
 
 /// Makes a value of the type itself from one that only looks like it. Bevy panics when it has to

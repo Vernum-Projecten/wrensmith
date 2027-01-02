@@ -7,6 +7,7 @@
 //! document, and the things in the world follow that. Bevy 0.20 has no loader for a `.bsn` file, so
 //! `wrensmith_loader` turns the values into those of Bevy.
 
+mod changed;
 mod copy;
 mod directx;
 mod explain;
@@ -39,13 +40,13 @@ pub(crate) use copy::{
 pub(crate) use explain::refuse_project;
 pub(crate) use files::Files;
 pub(crate) use loading::{FILE_THREADS, Loading, SLOW, Signal, Stuck};
-pub(crate) use problems::{Problems, tell_about_the_folder};
+pub(crate) use problems::{Problems, file_of, tell_about_the_folder};
 pub(crate) use shown::ShownScene;
 #[cfg(test)]
 pub(crate) use source::Loader;
 
 use crate::gaze::Kept;
-use crate::select::Selected;
+use crate::select::{HiddenOrLocked, Selected};
 
 /// Returns where the paths in a scene lead now.
 pub(crate) fn files_now(world: &World) -> wrensmith_loader::values::Files {
@@ -78,6 +79,7 @@ impl Plugin for ScenePlugin {
         app.init_resource::<SceneCopy>()
             .init_resource::<ShownScene>()
             .init_resource::<Selected>()
+            .init_resource::<HiddenOrLocked>()
             .init_resource::<Kept>();
         problems::add_to(app);
         refused::add_to(app);
@@ -85,5 +87,9 @@ impl Plugin for ScenePlugin {
         shown::add_to(app);
         directx::add_to(app);
         letters::add_to(app);
+    }
+
+    fn finish(&self, app: &mut App) {
+        wrensmith_loader::parts::add_to(app);
     }
 }

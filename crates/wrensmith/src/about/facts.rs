@@ -18,7 +18,7 @@ const GPUI_KIT: &str = "GPUI Kit";
 /// It has no field for a name or a folder, so neither can end up in a report.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Facts {
-    version: SharedString,
+    pub(super) version: SharedString,
     commit: Option<SharedString>,
     /// Whether the source had changes that are in no commit.
     is_changed: bool,

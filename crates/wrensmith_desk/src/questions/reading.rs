@@ -68,11 +68,20 @@ impl<Q, A, T: Send + 'static> Reading<Q, A, T> {
         }
     }
 
-    pub(super) fn look(mut self) -> Read<Q, A, T> {
+    pub(super) const fn question(&self) -> &Q {
+        &self.question
+    }
+
+    pub(super) fn look(self) -> Read<Q, A, T> {
         if self.reply.is_cancelled() {
             // The thread ends by itself, and nobody looks at what it read.
             return Read::Answered;
         }
+        self.look_to_the_end()
+    }
+
+    /// Looks also when nobody waits for the answer any more, because the work changes what the desk has.
+    pub(super) fn look_to_the_end(mut self) -> Read<Q, A, T> {
         let result = match self.result.get_mut() {
             Ok(result) => result.try_recv(),
             Err(_) => Err(TryRecvError::Disconnected),

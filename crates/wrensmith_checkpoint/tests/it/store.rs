@@ -9,7 +9,7 @@ use wrensmith_checkpoint::{
     Rule, Step, StoreError, Work,
 };
 
-use crate::support::{Answer, World, asked, later, quiet, without_hash};
+use crate::support::{Answer, World, asked, content, later, quiet, seal};
 
 fn at(now: SystemTime) -> NewCheckpoint {
     NewCheckpoint {
@@ -309,9 +309,9 @@ fn a_broken_file_is_told() -> Answer {
     assert_eq!(fs::read(world.game().join("a"))?, b"a");
     // One from a later version of the app is left alone.
     let two = files.join(format!("{:0>6}.json", second.id.to_string()));
-    let mut newer = without_hash(&two)?;
+    let mut newer = content(&two)?;
     newer["version"] = 2.into();
-    fs::write(two, newer.to_string())?;
+    seal(&two, &newer)?;
     let restored = checkpoints.changes_since(second.id, &quiet());
     assert!(
         matches!(restored, Err(StoreError::TooNew(_))),
@@ -328,10 +328,10 @@ fn a_changed_date_name_or_number_is_noticed() -> Answer {
     let made = world.open()?.record(asked("before"), &quiet())?.checkpoint;
     let file = world.store()?.join("checkpoints/000001.json");
     let right = fs::read_to_string(&file)?;
-    let content = without_hash(&file)?;
+    let known = content(&file)?;
     let checkpoints = world.open()?;
     for key in ["made", "files", "bytes", "left_out", "label"] {
-        let value = &content[key];
+        let value = &known[key];
         let changed = if value.is_u64() {
             format!("{}", value.as_u64().unwrap_or_default() ^ 1)
         } else {
@@ -346,13 +346,8 @@ fn a_changed_date_name_or_number_is_noticed() -> Answer {
         let cleaned = checkpoints.clean_up(Rule { days: 0, newest: 0 }, later(), &quiet());
         assert!(matches!(cleaned, Err(StoreError::Damaged(_))), "{key}");
     }
-    // The first versions of the app wrote no hash. The next write gives it one.
-    fs::write(&file, content.to_string())?;
+    fs::write(&file, right)?;
     assert_eq!(checkpoints.check(&quiet())?, []);
-    checkpoints.keep(made.id, NeededBy::User, &quiet())?;
-    assert!(fs::read_to_string(&file)?.contains("sha256"));
-    let kept = checkpoints.list()?.0;
-    assert_eq!(kept[0].label.as_deref(), Some("before"));
     Ok(())
 }
 
@@ -582,9 +577,9 @@ fn a_store_of_a_later_version_is_left_alone() -> Answer {
     world.write("a", "a")?;
     world.record()?;
     let about = world.store()?.join("project.json");
-    let mut newer = without_hash(&about)?;
+    let mut newer = content(&about)?;
     newer["version"] = 2.into();
-    fs::write(&about, newer.to_string())?;
+    seal(&about, &newer)?;
     let later = fs::read(&about)?;
     assert_eq!(ids(&world.open()?)?, []);
     assert_eq!(fs::read(&about)?, later);

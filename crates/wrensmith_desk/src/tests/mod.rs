@@ -6,12 +6,15 @@
 mod closing;
 mod drags;
 mod edits;
+mod ended;
 mod engine;
 mod files;
 mod folder;
 mod gestures;
 mod inside;
+mod names;
 mod reading;
+mod sky;
 mod turns;
 mod view;
 

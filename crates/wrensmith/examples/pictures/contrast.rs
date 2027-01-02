@@ -3,17 +3,16 @@
 
 //! The app as the system asks for it: strong contrast, and the colours of a contrast theme of Windows.
 
-use std::error::Error;
 use std::path::Path;
 
-use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, HeadlessAppContext, MouseButton, Pixels, Role, Size, px, size};
+use gpui_kit::test::{TestEventExt, TestWindowExt};
+use gpui_kit::{AnyWindowHandle, HeadlessAppContext, MouseButton, Pixels, Size, px, size};
 use wrensmith::EditorSettings;
 use wrensmith::theme::{Brightness, InterfaceSize, Look, set_look, told};
 use wrensmith_desktop::look::{ChosenColours, Contrast, SystemLook};
 
 use crate::messages::{Made, open};
-use crate::scenes::{self, game, show, wait_for_the_picture};
+use crate::scenes::{self, HUT, game, place, pointer, show, wait_for_the_picture};
 use crate::{newest, picture, resize};
 
 /// "Aquatic" and "Desert", from their files on Windows Server 2025.
@@ -84,7 +83,8 @@ pub(crate) fn draw_all(to: &Path) -> Made {
 
     let (desk, folder) = game(
         "wrensmith_stand_in",
-        &[("island.bsn", ""), ("creatures/herd.bsn", "")],
+        // An empty scene has a card in the place of its picture.
+        &[("island.bsn", HUT), ("creatures/herd.bsn", HUT)],
     )?;
     let mut scene = scenes::open(desk, &folder)?;
     show(&mut scene, "creatures/herd.bsn")?;
@@ -92,16 +92,11 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     wait_for_the_picture(&mut scene)?;
     let window = scene.window().ok_or("no window")?;
     // A click chooses a row, so that the picture has one.
-    scene.cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let rows = window.find_all_by_role(Role::ListItem);
-        let row = rows.iter().find(|row| row.label() == Some("island.bsn"));
-        let row = row.ok_or("no row")?.bounds().center();
+    let row = place(&mut scene, "Hut")?;
+    pointer(&mut scene, |window, cx| {
         window.pointer_down(row, MouseButton::Left, cx);
         window.pointer_up(row, MouseButton::Left, cx);
-        Ok::<_, Box<dyn Error>>(())
-    })??;
-    scene.cx.run_until_parked();
+    })?;
     draw_each(&mut scene.cx, window, "project", to)?;
     scene.run("palette::OpenPalette", None)?;
     scene.cx.update_window(window, |_, window, cx| {

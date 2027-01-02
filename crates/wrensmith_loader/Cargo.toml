@@ -21,12 +21,35 @@ thiserror.workspace = true
 tracing.workspace = true
 wrensmith_bsn.workspace = true
 
+# Each one adds the parts of Bevy behind its feature of the same name to those that a file can name. A game switches
+# on the ones that it has such a part of, and Wrensmith writes them.
+[features]
+bevy_audio = ["bevy/bevy_audio"]
+bevy_camera = ["bevy/bevy_camera"]
+bevy_core_pipeline = ["bevy/bevy_core_pipeline"]
+bevy_dev_tools = ["bevy/bevy_dev_tools"]
+bevy_light = ["bevy/bevy_light"]
+bevy_pbr = ["bevy/bevy_pbr"]
+bevy_post_process = ["bevy/bevy_post_process"]
+bevy_text = ["bevy/bevy_text"]
+free_camera = ["bevy/free_camera"]
+pan_camera = ["bevy/pan_camera", "bevy/bevy_picking"]
+pan_orbit_camera = ["bevy/pan_orbit_camera", "dep:bevy_camera_controller"]
+pan_orbit_gizmo = ["bevy/pan_orbit_gizmo", "pan_orbit_camera"]
+
 # Any 0.20 of the game does. The rest of Wrensmith holds on to one.
 [dependencies.bevy]
 version = "0.20.1"
 default-features = false
 # Every game in 2D or 3D has the last one too. It is for the models in a scene.
 features = ["bevy_asset", "bevy_scene", "bevy_world_serialization"]
+
+# Bevy turns off what makes its cameras readable, and has no feature to turn it on. The code uses them through `bevy`.
+[dependencies.bevy_camera_controller]
+version = "0.20.1"
+default-features = false
+features = ["bevy_reflect"]
+optional = true
 
 [dev-dependencies]
 async-channel.workspace = true

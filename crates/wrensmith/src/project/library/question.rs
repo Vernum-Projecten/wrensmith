@@ -26,7 +26,7 @@ use crate::theme::scaled;
 use crate::window::questions;
 
 /// Shows the line before and after, and writes it when the person agrees.
-pub(in crate::project) fn ask(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
+pub(crate) fn ask(project: &Entity<Project>, window: &mut Window, cx: &mut App) {
     let before = window.focused(cx);
     let (focus, is_new) = (cx.focus_handle(), Cell::new(true));
     let is_copied = Rc::new(Cell::new(false));

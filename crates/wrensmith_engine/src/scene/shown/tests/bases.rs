@@ -50,6 +50,11 @@ pub(super) struct Both {
 
 impl Both {
     pub(super) fn new(files: &[(&str, &str)]) -> Outcome<Self> {
+        Self::with(files, |_| {})
+    }
+
+    /// The view does `more` before it opens the first scene.
+    pub(super) fn with(files: &[(&str, &str)], more: impl FnOnce(&mut App)) -> Outcome<Self> {
         let folder = tempfile::tempdir()?;
         fs::create_dir_all(folder.path().join("assets"))?;
         for (name, text) in files {
@@ -57,6 +62,7 @@ impl Both {
         }
         let text = whole(files.first().ok_or("a scene")?.1);
         let mut view = app();
+        more(&mut view);
         let files = view.world().resource::<Files>().clone();
         files.open(ProjectRoot::open(folder.path())?);
         open(&mut view, &text);
@@ -88,6 +94,14 @@ impl Both {
                 return Err("a scene is not read".into());
             }
         }
+    }
+
+    /// Changes a file as another program does.
+    pub(super) fn write(&self, name: &str, text: &str) -> Outcome {
+        Ok(fs::write(
+            self.folder.path().join("assets").join(name),
+            whole(text),
+        )?)
     }
 
     /// Runs an edit, and gives the game the same scene.
@@ -154,7 +168,7 @@ impl Both {
         })
     }
 
-    fn view(&self) -> Vec<Node> {
+    pub(super) fn view(&self) -> Vec<Node> {
         let world = self.view.world();
         let shown = world.resource::<ShownScene>();
         let tops = scene(&self.view).document().things();
@@ -208,15 +222,15 @@ impl Both {
 
 /// A thing in the world with everything in it.
 #[derive(Debug, PartialEq)]
-struct Node {
-    name: String,
+pub(super) struct Node {
+    pub(super) name: String,
     /// Where it is drawn, and whether.
     stands: Option<GlobalTransform>,
     /// What it points to, by the name of that.
     link: Option<String>,
     /// Each component with its values.
     components: Vec<String>,
-    children: Vec<Self>,
+    pub(super) children: Vec<Self>,
 }
 
 fn children(world: &World, thing: Entity) -> impl Iterator<Item = Entity> + '_ {
@@ -666,6 +680,23 @@ fn a_base_cannot_put_its_thing_into_another_one() -> Outcome {
     let parent = world.get::<ChildOf>(home).map(ChildOf::parent);
     assert_eq!(parent, Some(named_entity(&both, "Top")));
     both.check()
+}
+
+/// The desk names both for an open scene. This is for what only the files have.
+#[test]
+fn a_scene_that_is_inside_itself_is_named() -> Outcome {
+    let both = Both::new(&[
+        ("a.bsn", "#Top :\"b.bsn\""),
+        ("b.bsn", "#One :\"c.bsn\""),
+        ("c.bsn", "#Two :\"b.bsn\""),
+    ])?;
+    let reasons = both.reasons();
+    let told = reasons
+        .iter()
+        .find(|(code, _)| *code == ReasonCode::ScenesInCircle);
+    let (_, values) = told.ok_or_else(|| format!("{reasons:?}"))?;
+    assert_eq!(*values, ["assets/b.bsn"]);
+    Ok(())
 }
 
 /// Each file has few brackets, and together they would end the engine.

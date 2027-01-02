@@ -144,6 +144,7 @@ impl Old {
                         new,
                         at..at.saturating_add(1),
                         &mut entities,
+                        &[],
                     );
                 }
                 moved.extend(entities.get(at).copied().flatten());

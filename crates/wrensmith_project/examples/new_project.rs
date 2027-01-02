@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Makes the project with which a test plays a game in the installed app, or lets the app update itself. It takes the
-//! folder in which the project comes.
+//! Makes the projects "played" and "second", with which a test plays a game in the installed app, or lets the app update
+//! itself. It takes the folder in which they come.
 //!
-//! In the settings of this user, "Run the game" gets the key F5 and "Check for updates" F6, and the app becomes dark.
+//! In the settings of this user, "Run the game" gets the key F5, "Check for updates" F6 and "Go to the next part" F7, and
+//! the app becomes dark.
 //!
 //! The game gets the library for scenes from this source, because a version has no tag before it is released.
 
@@ -21,14 +22,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     let loader = Path::new(env!("CARGO_MANIFEST_DIR")).with_file_name("wrensmith_loader");
     let templates = templates()?;
     let template = templates.iter().find(|one| one.id() == "empty-3d");
-    NewProject {
-        title: "Played",
-        name: ProjectName::new("played")?,
-        parent: &parent,
-        template: template.ok_or("no template")?,
-        instructions_for_ai: false,
+    let template = template.ok_or("no template")?;
+    for (title, name) in [("Played", "played"), ("Second", "second")] {
+        NewProject {
+            title,
+            name: ProjectName::new(name)?,
+            parent: &parent,
+            template,
+            instructions_for_ai: false,
+        }
+        .create_with(&LoaderSource::Folder(loader.clone()))?;
     }
-    .create_with(&LoaderSource::Folder(loader))?;
     // The installed app is a release, and this program is not.
     let folders = Folders::find(Build::Release, &Surroundings::current())?;
     let key = |name: &str| Shortcut::Keys(vec![name.to_owned()]);
@@ -36,6 +40,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     settings.set_shortcuts(&[
         ("wrensmith::RunGame", key("f5")),
         ("wrensmith::CheckForUpdates", key("f6")),
+        ("panel::FocusNext", key("f7")),
     ])?;
     settings.set(Place::User, &THEME, &Theme::Dark)?;
     Ok(())

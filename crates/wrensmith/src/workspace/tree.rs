@@ -4,12 +4,12 @@
 //! Questions about where the panels are.
 
 use gpui_kit::component::dock::{NodeId, PaneNode, PaneRef, PanelId};
-use gpui_kit::{App, Axis, Entity, Window};
+use gpui_kit::{App, Axis, Entity, FocusHandle, SharedString, Window};
 
 use super::Workspace;
 use super::slot::Slot;
 use super::slots::id;
-use crate::panels::Side;
+use crate::panels::{PanelKind, Side};
 
 /// Panels that share one place, of which one is on the screen.
 pub(super) struct Group {
@@ -28,6 +28,8 @@ pub(super) struct Abilities {
     pub(super) can_change: (bool, bool),
     /// Its group fills the window.
     pub(super) is_filling: bool,
+    /// It has a title in place of a tab, because a bar has an icon for it. Files beside it need their tabs.
+    pub(super) has_title: bool,
 }
 
 /// A split around a panel, along one axis.
@@ -56,6 +58,56 @@ impl Workspace {
     pub(super) fn node_of(&self, name: &str, cx: &App) -> Option<NodeId> {
         let side = self.side_of(name, cx)?;
         self.node_in(side, id(&self.slots.get(name)?), cx)
+    }
+
+    /// Returns the panel at the bottom or the right in which the person works, or nothing when they work in the
+    /// place. A menu, a bar or a question changes nothing about that.
+    pub(crate) fn works_in(&mut self, window: &Window, cx: &App) -> Option<SharedString> {
+        let slots = self.slots.all();
+        let mut slots = slots.iter().map(|slot| slot.read(cx));
+        if let Some(slot) = slots.find(|slot| slot.has_focus(window, cx)) {
+            let name = slot.name();
+            let side = self.side_of(&name, cx);
+            // A file belongs to the place, also when a person moved its tab to another side.
+            let is_panel = matches!(side, Some(Side::Bottom | Side::Right)) && !slot.is_document();
+            self.works_in = is_panel.then_some(name);
+        } else if self.start.focus.contains_focused(window, cx) {
+            self.works_in = None;
+        }
+        let name = self.works_in.as_ref();
+        if name.is_some_and(|name| !self.is_on_screen(name, cx)) {
+            self.works_in = None;
+        }
+        self.works_in.clone()
+    }
+
+    /// Returns the kinds of panels at a side, and whether the person sees each of them.
+    pub(crate) fn panels_at(&self, side: Side, cx: &App) -> Vec<(PanelKind, bool)> {
+        let kinds = self.slots.kinds().iter();
+        let there = kinds.filter(|kind| self.side_of(kind.name(), cx) == Some(side));
+        there
+            .map(|kind| (kind.clone(), self.is_on_screen(kind.name(), cx)))
+            .collect()
+    }
+
+    /// Returns the focus of the first place in the bar at the left.
+    pub(crate) fn bar(&self) -> &FocusHandle {
+        &self.bar
+    }
+
+    /// Returns the focus of the icon of a panel in a bar.
+    pub(crate) fn icon(&mut self, panel: &SharedString, cx: &App) -> FocusHandle {
+        let icon = self.icons.entry(panel.clone());
+        icon.or_insert_with(|| cx.focus_handle()).clone()
+    }
+
+    /// Whether a side has the tab of a file.
+    pub(super) fn has_document(&self, side: Side, cx: &App) -> bool {
+        let tree = self.area.read(cx).layout(side.placement());
+        tree.is_some_and(|tree| {
+            let mut slots = tree.panels().filter_map(|panel| self.slots.find(panel));
+            slots.any(|slot| slot.read(cx).is_document())
+        })
     }
 
     /// Whether the person wants to see a panel. There can be no room for it.
@@ -191,8 +243,11 @@ impl Workspace {
             let has_edge = side.is_some_and(|side| sides.contains(&side));
             !self.is_filling(cx) && (has_edge || self.split_around(name, axis, cx).is_some())
         };
+        let files = group.iter().flat_map(|group| &group.panels);
+        let has_file = files.into_iter().any(|slot| slot.read(cx).is_document());
         Abilities {
             side,
+            has_title: matches!(side, Some(Side::Bottom | Side::Right)) && !has_file,
             has_neighbours: group.is_some_and(|group| group.panels.len() > 1),
             can_change: (
                 can(Axis::Horizontal, &[Side::Left, Side::Right]),

@@ -13,6 +13,7 @@ mod logs;
 mod other_process;
 mod runs;
 mod starts;
+mod trash;
 
 use std::time::{Duration, SystemTime};
 

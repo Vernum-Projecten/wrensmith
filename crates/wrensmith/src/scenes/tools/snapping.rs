@@ -8,17 +8,20 @@ use gpui_kit::component::Sizable;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::{
-    Action, App, Entity, FocusHandle, InteractiveElement, IntoElement, SharedString, actions,
+    Action, App, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, SharedString,
+    Styled, actions, div,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
 use wrensmith_project::settings::Snap;
 
+use super::steady;
 use crate::engine::{Engine, Tools};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Name, Place, State};
 use crate::pieces::WithTip;
 use crate::preferences::{self, Edit};
+use crate::theme::scaled;
 
 actions!(
     scene,
@@ -139,9 +142,23 @@ pub(super) fn handle<E: InteractiveElement>(element: E, engine: &Entity<Engine>)
 }
 
 /// Makes the two buttons with the steps: for moving, with those for scaling in its list, and for turning.
-pub(super) fn buttons(now: Tools, focus: &FocusHandle, cx: &App) -> Vec<impl IntoElement + use<>> {
-    let distance = Text::new("tools.metres").with(&[("count", &metres(now.snap.centimetres))]);
-    let angle = Text::new("tools.degrees").with(&[("count", &now.snap.degrees.to_string())]);
+pub(super) fn buttons(
+    now: Tools,
+    has_words: bool,
+    focus: &FocusHandle,
+    cx: &App,
+) -> Vec<impl IntoElement + use<>> {
+    let words = |of, number: u16| match of {
+        StepOf::Distance => Text::new("tools.metres").with(&[("count", &metres(number))]),
+        _ => Text::new("tools.degrees").with(&[("count", &number.to_string())]),
+    };
+    let distance = words(StepOf::Distance, now.snap.centimetres);
+    let angle = words(StepOf::Angle, now.snap.degrees);
+    let longest = |of| {
+        all()
+            .filter(move |step| step.of == of)
+            .map(move |step| words(of, step.number))
+    };
     let moving = Text::new("tools.steps_for_moving").with(&[("now", &distance)]);
     let turning = Text::new("tools.steps_for_turning").with(&[("now", &angle)]);
     let button = |id, icon, short, name: SharedString, of: &'static [StepOf]| {
@@ -152,7 +169,8 @@ pub(super) fn buttons(now: Tools, focus: &FocusHandle, cx: &App) -> Vec<impl Int
             .small()
             .compact()
             .icon(icon)
-            .label(short)
+            .h(scaled(28., cx))
+            .child(if has_words { short } else { div() })
             .dropdown_caret(true)
             .accessibility_label(name.clone())
             .with_tip(name)
@@ -175,14 +193,14 @@ pub(super) fn buttons(now: Tools, focus: &FocusHandle, cx: &App) -> Vec<impl Int
         button(
             "steps",
             IconName::Magnet,
-            distance,
+            steady(distance, longest(StepOf::Distance)),
             moving,
             &[StepOf::Distance, StepOf::Size],
         ),
         button(
             "angles",
             IconName::RotateCw,
-            angle,
+            steady(angle, longest(StepOf::Angle)),
             turning,
             &[StepOf::Angle],
         ),

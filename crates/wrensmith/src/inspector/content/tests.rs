@@ -1,11 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use super::super::sample::{self, HOUSE, PLACE, SHOWN};
+use wrensmith_link::message::{LeftOutPart, PartInfo};
+
+use super::super::sample::{self, GARDEN, HOUSE, PLACE, SHOWN, SKY, SOIL, WEATHER};
 use super::*;
 
 fn all() -> Content {
     let (thing, values) = sample::thing(1);
+    content(&thing, Some(&values), &sample::types())
+}
+
+fn garden() -> Content {
+    let (thing, values) = sample::garden(1);
     content(&thing, Some(&values), &sample::types())
 }
 
@@ -156,4 +163,280 @@ fn only_a_simple_shape_has_a_colour_below_its_mesh() {
         _ => None,
     };
     assert_eq!(why, Some(Why::Material));
+}
+
+/// Nobody sees in the picture that a part does nothing. A wrong word about one that works is worse.
+#[test]
+fn a_part_without_what_it_needs_is_marked() {
+    const LINES: &str = "bevy_pbr::wireframe::Wireframe";
+    let (mut thing, mut values) = sample::thing(1);
+    values.parts.retain(|part| part.name.as_str() == PLACE);
+    values.left_out.clear();
+    thing.parts.clear();
+    let mut lines = values.parts[0].clone();
+    lines.name = LINES.into();
+    values.parts.push(lines);
+    let marked = |thing: &ThingContent, values: &ThingValues| {
+        let content = content(thing, Some(values), &sample::types());
+        let mut parts = content.parts.into_iter();
+        parts.find_map(|part| Some((part.kind, part.belongs_on?)))
+    };
+    let wrong = Some((LINES.to_owned(), "a shape"));
+    assert_eq!(marked(&thing, &values), wrong);
+    for known in [MESH, HOUSE] {
+        let mut more = values.clone();
+        more.parts[0].name = known.into();
+        assert_eq!(marked(&thing, &more), None, "{known} is there");
+        let mut more = values.clone();
+        more.left_out = vec![LeftOutPart {
+            name: known.into(),
+            why: WhyLeftOut::UnknownType,
+        }];
+        assert_eq!(marked(&thing, &more), None, "{known} is left out");
+    }
+    // A scene that did not load is in the file alone.
+    let key = ":\"house.bsn\"";
+    let mut inside = thing.clone();
+    inside.parts = vec![PartInfo {
+        key: key.into(),
+        text: key.into(),
+    }];
+    assert_eq!(marked(&inside, &values), None);
+}
+
+/// The file has metres, and Bevy keeps the colour of the ground as three numbers.
+#[test]
+fn a_sky_has_words_and_units_for_people() {
+    let (thing, mut values) = sample::thing(1);
+    values.parts = sample::sky();
+    let content = content(&thing, Some(&values), &sample::types());
+    let air = row(&content, SKY, "medium");
+    let of_earth = Field::Locked {
+        shown: Shown::Words("Of the earth".to_owned()),
+        why: Why::Air,
+    };
+    assert_eq!((air.label.as_str(), &air.field), ("Air", &of_earth));
+    let planet = row(&content, SKY, "inner_radius");
+    assert_eq!(
+        (planet.label.as_str(), planet.unit.as_deref()),
+        ("Planet", Some("km"))
+    );
+    let ground = row(&content, SKY, "ground_albedo");
+    let Field::Numbers(numbers) = &ground.field else {
+        panic!("no numbers");
+    };
+    let unit = ground.unit.as_deref();
+    let names = numbers
+        .iter()
+        .map(|(name, _)| (name.as_str(), texts::letter_of(name, unit)));
+    let names: Vec<_> = names.collect();
+    // The name is the way to the number in the file.
+    let wanted = [("x", "R"), ("y", "G"), ("z", "B")];
+    assert_eq!(
+        names,
+        wanted.map(|(name, letter)| (name, letter.to_owned()))
+    );
+}
+
+#[test]
+fn a_busy_view_leaves_what_the_file_says() {
+    let (mut thing, _) = sample::thing(1);
+    let before = all();
+    assert_eq!(
+        coming(&thing, Some(&before)),
+        Content {
+            misfits: Vec::new(),
+            ..before.clone()
+        }
+    );
+    let new = |text: &str, kind: &str| PartInfo {
+        key: kind.into(),
+        text: text.into(),
+    };
+    let fog = "bevy_light::volumetric::FogVolume";
+    thing.parts.push(new(fog, fog));
+    let titles = |content: &Content| -> Vec<String> {
+        content
+            .parts
+            .iter()
+            .map(|part| part.title.clone())
+            .collect()
+    };
+    let now = coming(&thing, Some(&before));
+    let added: Vec<_> = now
+        .parts
+        .iter()
+        .filter(|it| it.note == Some(Note::Coming))
+        .collect();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].kind, fog);
+    // What only the view knows still stands behind it.
+    assert_eq!(now.parts.last().unwrap().title, "Gone");
+    // A step back takes it away again, and nothing else.
+    thing.parts.pop();
+    assert_eq!(titles(&coming(&thing, Some(&now))), titles(&before));
+    let fresh = coming(&thing, None);
+    assert_eq!(titles(&fresh)[0], "Transform");
+    assert!(fresh.parts.iter().all(|it| it.rows.is_empty()));
+}
+
+/// A lamp gets a written place when it is moved. After a step back it still has one, and a field of it can hold text.
+#[test]
+fn what_leaves_the_file_waits_for_the_view() {
+    let (mut thing, _) = sample::thing(1);
+    let before = all();
+    let place = |content: &Content| content.parts.iter().find(|it| it.kind == PLACE).cloned();
+    assert!(place(&before).is_some_and(|it| it.is_in_file));
+    thing.parts.retain(|it| it.key.as_str() != PLACE);
+    assert_eq!(place(&coming(&thing, Some(&before))), place(&before));
+}
+
+/// What a choice brings stands below it, and a value that is missing says what it begins with.
+#[test]
+fn a_choice_has_its_values_below_it() {
+    let content = garden();
+    let garden = |way| row(&content, GARDEN, way);
+    let Field::Choice { choices, now, .. } = &garden("gate").field else {
+        panic!("no choice");
+    };
+    assert_eq!(now, "Wooden");
+    let own = |name: &str, text: &str| (name.to_owned(), text.to_owned());
+    let open = own("Open", "village::Gate::Open");
+    let wooden = own("Wooden", "village::Gate::Wooden { width: 0.0 }");
+    assert_eq!(
+        choices[..],
+        [open, wooden],
+        "nobody can write the third one"
+    );
+    assert!(matches!(&garden("gate.width").field, Field::Number(one) if one.text == "1.5"));
+    assert_eq!(garden("gate.width").depth, 1);
+
+    let fence = garden("fence");
+    assert_eq!(fence.field, Field::NotSet);
+    let begins = fence.optional.as_ref().unwrap().begins.as_deref();
+    assert_eq!(begins, Some("Some(0.0)"));
+    let pond = garden("pond.0");
+    assert_eq!((&pond.field, pond.whole_way()), (&Field::Heading, "pond"));
+    assert_eq!(pond.optional.as_ref().unwrap().begins, None);
+    assert!(matches!(garden("pond.0.fish").field, Field::Number(_)));
+
+    assert!(matches!(&garden("opens").field, Field::Number(one) if one.number == Number::Time));
+    let Field::Range(ends) = &garden("seen").field else {
+        panic!("no range");
+    };
+    let [from, to] = &ends.numbers;
+    assert!(!ends.with_end && !ends.is_share);
+    assert_eq!((from.text.as_str(), to.text.as_str()), ("2.0", "8.0"));
+}
+
+/// A file cannot leave out a value without a name, so its button writes what it starts with.
+#[test]
+fn a_value_without_a_name_knows_what_it_starts_with() {
+    let content = garden();
+    let first = row(&content, SOIL, "0");
+    assert_eq!(
+        (first.is_changed, first.start.as_deref()),
+        (true, Some("0.5"))
+    );
+    assert!(!row(&content, SOIL, "1").is_changed);
+    assert_eq!(
+        row(&content, GARDEN, "gate.width").start,
+        None,
+        "it has a name"
+    );
+}
+
+/// A file can have such a value without `Some` around it.
+#[test]
+fn a_value_that_can_be_missing_is_found_as_the_file_writes_it() {
+    for (written, way) in [("2.0", "fence"), ("Some(2.0)", "fence.0")] {
+        let (mut thing, mut values) = sample::garden(1);
+        thing.parts[1].text = format!("{GARDEN} {{ fence: {written} }}").into();
+        let ValueNow::Fields(all) = &mut values.parts[0].value else {
+            panic!("no values");
+        };
+        all[0] = ValueNow::Choice {
+            name: "Some".into(),
+            values: vec![ValueNow::One("2.0".into())],
+        };
+        let content = content(&thing, Some(&values), &sample::types());
+        let fence = row(&content, GARDEN, way);
+        assert!(matches!(&fence.field, Field::Number(one) if one.text == "2.0"));
+        assert_eq!(fence.whole_way(), "fence");
+    }
+}
+
+/// Bevy draws nothing between 0.9 and 0.1, and a graphics driver can end the game for it.
+#[test]
+fn only_our_list_says_which_range_has_to_go_up() {
+    let name = names::part("bevy_camera::camera::Camera").unwrap();
+    assert!(name.is_share("viewport.depth") && !name.is_share("viewport"));
+    let ends = |from: &str, to: &str| [from.to_owned(), to.to_owned()];
+    assert!(texts::is_share(&ends("0.0", "1.0")) && texts::is_share(&ends("0.5", "0.5")));
+    assert!(!texts::is_share(&ends("0.9", "0.1")));
+    assert!(!texts::is_share(&ends("0.0", "1.5")) && !texts::is_share(&ends("-0.1", "1.0")));
+}
+
+/// Nothing below it has room, so the choice alone would say too little.
+#[test]
+fn a_choice_that_stands_too_deep_is_locked() {
+    let types = sample::types();
+    let mut rows = Rows {
+        part: GARDEN,
+        types: &types,
+        written: None,
+        is_by_game: false,
+        all: Vec::new(),
+    };
+    let place = Place {
+        way: "soil".to_owned(),
+        known: "soil".to_owned(),
+        label: "Soil".to_owned(),
+        depth: DEEPEST,
+    };
+    let limits = ValueLimits::default();
+    let what = What {
+        kind: SOIL,
+        limits: &limits,
+        help: None,
+    };
+    let now = ValueNow::Choice {
+        name: "Deep".into(),
+        values: vec![ValueNow::One("2.0".into()), ValueNow::One("1.0".into())],
+    };
+    rows.add(&place, &what, &now, None);
+    let shown = Shown::Words("Deep".to_owned());
+    let why = Why::NoField;
+    assert_eq!(rows.all.len(), 1);
+    assert_eq!(rows.all[0].field, Field::Locked { shown, why });
+}
+
+/// A person sees such a value only after "more", also when the part has no other one.
+#[test]
+fn a_value_that_hardly_anybody_needs_stands_last() {
+    let name = names::part("bevy_camera::components::Camera3d");
+    let mut depth = row(&garden(), GARDEN, "gate").clone();
+    depth.known = "depth_load_op".to_owned();
+    let (first, more) = in_order(vec![depth], name);
+    assert_eq!(first, []);
+    let [depth] = &more[..] else {
+        panic!("{more:?}");
+    };
+    assert_eq!(depth.label, "Distances at the start");
+    assert!(
+        depth
+            .help
+            .as_ref()
+            .is_some_and(|help| help.contains("camera"))
+    );
+}
+
+/// The name of the choice says what its one value is.
+#[test]
+fn a_part_that_is_a_choice_has_its_kind_first() {
+    let content = garden();
+    let kind = row(&content, WEATHER, "");
+    assert_eq!((kind.label.as_str(), kind.is_changed), ("Kind", true));
+    let rain = row(&content, WEATHER, "0");
+    assert_eq!((rain.label.as_str(), rain.depth), ("Rain", 1));
 }

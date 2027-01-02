@@ -73,8 +73,7 @@ pub struct ValueInside {
     /// it along.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thing: Option<ThingNumber>,
-    /// The type of the part. An engine of an older version takes it from `parts`.
-    #[serde(default)]
+    /// The type of the part.
     pub part: SceneText,
     /// The parts of the thing with this type, as they are written. Without one, the answer is a new part.
     pub parts: Vec<SceneText>,

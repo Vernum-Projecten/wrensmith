@@ -25,24 +25,13 @@ const VERSION: &str = "version";
 /// No file of ours comes near this. It keeps a damaged or hostile file from filling memory.
 const LARGEST: u64 = 4 * 1024 * 1024;
 
-/// Changes a document of one version into the next. It does not touch the version itself.
-type Upgrade = fn(&mut DocumentMut);
-
-/// The versions of one kind of file. The current one is one more than the upgrades.
+/// The form of one kind of file.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Format {
-    /// The first turns version 1 into 2, the next 2 into 3.
-    pub(crate) upgrades: &'static [Upgrade],
+    /// The one version that this Wrensmith reads and writes. A change of the form gives the next one.
+    pub(crate) version: i64,
     /// A text without which the file says nothing, so that it counts as broken.
     pub(crate) needs: Option<&'static str>,
-}
-
-impl Format {
-    fn current(self) -> i64 {
-        i64::try_from(self.upgrades.len())
-            .unwrap_or(i64::MAX)
-            .saturating_add(1)
-    }
 }
 
 /// What is wrong with a file that cannot be used at all.
@@ -66,13 +55,15 @@ pub enum BrokenReason {
     /// `version` is there and is not a number from 1.
     #[error("`version` is not a whole number from 1")]
     Version,
+    /// An older Wrensmith wrote it in another form.
+    #[error("it has version {0}, which this Wrensmith does not read any more")]
+    Older(i64),
 }
 
 /// What stands at the place of a file.
 #[derive(Debug)]
 pub(crate) enum Found {
     Missing,
-    /// The document, brought to the current version in memory only.
     Usable(Usable),
     Broken {
         reason: BrokenReason,
@@ -89,8 +80,6 @@ pub(crate) struct Usable {
     pub(crate) document: DocumentMut,
     text: Text,
     bytes: Vec<u8>,
-    /// The version in the file, before it was brought up to date.
-    version: i64,
 }
 
 /// Reads a file. This never changes it.
@@ -148,26 +137,25 @@ fn read_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
 }
 
 fn parse(bytes: Vec<u8>, format: Format) -> Found {
-    let (mut document, text) = match text::parse(&bytes) {
+    let (document, text) = match text::parse(&bytes) {
         Ok(parsed) => parsed,
         Err(reason) => return Found::Broken { reason, bytes },
     };
-    // A file that a person made by hand may lack the version. It counts as the first one, so
-    // every later upgrade still finds the old names in it.
+    // A file that a person made by hand may lack the version.
     let version = match document.get(VERSION).map(Item::as_integer) {
-        None => 1,
+        None => format.version,
         Some(Some(version)) if version >= 1 => version,
         Some(_) => {
             let reason = BrokenReason::Version;
             return Found::Broken { reason, bytes };
         }
     };
-    if version > format.current() {
+    if version > format.version {
         return Found::Newer { version };
     }
-    let done = usize::try_from(version.saturating_sub(1)).unwrap_or(usize::MAX);
-    for upgrade in format.upgrades.iter().skip(done) {
-        upgrade(&mut document);
+    if version < format.version {
+        let reason = BrokenReason::Older(version);
+        return Found::Broken { reason, bytes };
     }
     if let Some(name) = format.needs
         && document.get(name).and_then(Item::as_str).is_none()
@@ -179,6 +167,5 @@ fn parse(bytes: Vec<u8>, format: Format) -> Found {
         document,
         text,
         bytes,
-        version,
     })
 }

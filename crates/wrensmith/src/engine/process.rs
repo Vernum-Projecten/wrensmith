@@ -263,7 +263,7 @@ fn not_started(error: StartError) -> Why {
 
 fn not_met(error: MeetError) -> Why {
     match error {
-        MeetError::EngineTooOld { engine } | MeetError::EngineTooNew { engine } => {
+        MeetError::OtherVersion { engine } => {
             tracing::error!(%engine, "the engine comes from another version");
             Why::OtherVersion
         }

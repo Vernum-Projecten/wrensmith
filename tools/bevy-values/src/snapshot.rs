@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::parts::Read;
+
 /// Everything we keep about one version of Bevy.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Snapshot {
@@ -57,6 +59,9 @@ pub struct Kind {
     /// `component`, `resource`, `asset`, or nothing for a value inside another.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub role: String,
+    /// Who makes it a part that a file can name, when Bevy does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<Read>,
     /// The fields by name. A field of a choice is `Choice.field`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Field>,
@@ -106,9 +111,11 @@ pub fn in_crate(path: &str) -> String {
 }
 
 impl Snapshot {
-    /// Follows a path such as `Perspective.0.fov` from a type to a field.
+    /// Follows a path such as `Perspective.0.fov` from a type to a field. A value that can be missing is no step.
     #[must_use]
     pub fn has_path(&self, ty: &str, path: &str) -> bool {
+        let inside = ty.strip_prefix("core::option::Option<");
+        let ty = inside.and_then(|it| it.strip_suffix('>')).unwrap_or(ty);
         if let Some(source) = self.unlisted.get(ty) {
             let whole = path == "0" && !source.choices.is_empty();
             return whole || source.fields.contains_key(path);

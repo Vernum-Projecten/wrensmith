@@ -7,6 +7,7 @@
 
 - [What Wrensmith is](index.md)
 - [Install it](guide/install.md)
+- [Your first scene](guide/first-scene.md)
 - [How you will work with it](guide/how-you-work.md)
 - [Using your own AI tool](guide/your-ai-tool.md)
 - [Questions and answers](guide/questions.md)
@@ -86,4 +87,6 @@
   - [0053: Wrensmith on ARM](adr/0053-wrensmith-on-arm.md)
   - [0054: The app asks GitHub for new versions, and one workflow makes a release](adr/0054-releases-and-updates-the-github-way.md)
   - [0055: The look follows the system](adr/0055-look-of-the-system.md)
+  - [0056: Parts in the place of Bevy's](adr/0056-parts-in-place-of-bevy.md)
   - [0057: Each kind of work has its own place](adr/0057-places-at-the-left.md)
+  - [0058: No old versions before 1.0.0](adr/0058-no-old-versions-before-stable.md)

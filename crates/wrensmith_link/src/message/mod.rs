@@ -13,19 +13,14 @@
 //! # Adding a message
 //!
 //! A new question is a new type and a new line in `question.rs`. The engine names the
-//! questions that it knows when it starts, so an app that is newer than its engine can ask
-//! [`can`](crate::app::Engine::can) and leave a button out. [`PROTOCOL`](crate::PROTOCOL)
-//! stays the same for that.
+//! questions that it can answer when it starts, and the app asks [`can`](crate::app::Engine::can)
+//! and leaves a button out. [`PROTOCOL`](crate::PROTOCOL) stays the same for that.
 //!
-//! These rules keep an old and a new version together. A recorded message in
-//! `tests/recorded` fails when one of them is broken.
+//! # Changing a message
 //!
-//! - The name of a message, a field or a choice never changes, and never comes back with
-//!   another meaning.
-//! - A new field has a default value, which means what an old version did.
-//! - A field that is not needed any more is still sent as long as an old version needs it.
-//! - An unknown field is left out. An unknown message is refused, and the connection stays.
-//! - Everything else is a new version of the protocol.
+//! Until 1.0.0 no version reads the messages of another one (ADR 0058). A change of a message that exists
+//! gives [`PROTOCOL`](crate::PROTOCOL) the next number, and an app and an engine with other numbers say that
+//! they do not fit together. A recorded message in `tests/recorded` fails when one changed.
 
 mod event;
 mod input;
@@ -56,12 +51,13 @@ pub use reason::{Reason, ReasonCode};
 pub use refusal::Refusal;
 pub use scene::{
     AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
-    Dragged, EditScene, EndDrag, FileAnswer, FindPlaces, FindPlacesIn, FollowDrag, ForgetScene,
-    ForgetWork, FoundPlaces, GoToStep, ListSteps, ListThings, LookAtScene, PartInfo, PlaceThings,
-    ReadThing, ReadTree, Redo, RelatedInfo, SaveScene, SceneAuthor, SceneBytes, SceneChanges,
-    SceneCommand, SceneEdit, SceneEdited, SceneFile, SceneState, SceneText, ShowScene, StepInfo,
-    StepNumber, Steps, ThingAt, ThingContent, ThingHolder, ThingInTree, ThingInfo, ThingNumber,
-    ThingParts, ThingPlace, Things, Undo, UnixMillis, ValueInside,
+    Dragged, EditScene, EndDrag, FileAnswer, FindGround, FindPlaces, FindPlacesIn, FollowDrag,
+    ForgetScene, ForgetWork, FoundGround, FoundPlaces, GoToStep, GroupThings, ListSteps,
+    ListThings, LookAtScene, PartInfo, PlaceThings, ReadThing, ReadTree, Redo, RelatedInfo,
+    SaveScene, SceneAuthor, SceneBytes, SceneChanges, SceneCommand, SceneEdit, SceneEdited,
+    SceneFile, SceneState, SceneText, ShowScene, StepInfo, StepNumber, Steps, ThingAt,
+    ThingContent, ThingHolder, ThingInTree, ThingInfo, ThingNumber, ThingParts, ThingPlace, Things,
+    Undo, UngroupThings, UnixMillis, ValueInside,
 };
 pub use text::{Text, TextTooLong};
 pub use values::{
@@ -71,6 +67,7 @@ pub use values::{
 pub use view::{MOST_PIXELS, PixelSize, Point, ViewSize};
 pub use viewing::{
     Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind,
-    MoveCamera, MoveThings, Position, ReadSelection, ReadView, Select, SelectHow, SelectWhat,
-    Selection, Shading, SnapSteps, ThingMove, ViewChange, ViewSide, ViewState,
+    HideAndLock, MoveCamera, MoveThings, NamedThing, Position, ReadSelection, ReadView, Select,
+    SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingMove, ViewChange, ViewSide,
+    ViewState, WhyUnseen,
 };

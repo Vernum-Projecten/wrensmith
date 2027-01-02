@@ -8,11 +8,13 @@
 
 mod body;
 mod coming;
+mod hidden;
 mod outline;
 mod pick;
 #[cfg(test)]
 mod tests;
 mod twin;
+mod unseen;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -31,9 +33,11 @@ use crate::pace::Redraw;
 use crate::scene::{self, SceneCopy, ShownScene};
 pub(crate) use body::{Bodies, Body};
 pub(crate) use coming::Coming;
+pub(crate) use hidden::HiddenOrLocked;
 pub(crate) use outline::{COLOUR, DeepOutline, EDGE, LAYER, scale_of};
 pub(crate) use pick::{Mark, Marks, Picker};
 pub(crate) use twin::Twin;
+pub(crate) use unseen::tell as tell_unseen;
 
 /// A click so near to the last one means the same place, in units of the interface.
 const SAME_PLACE: f32 = 4.0;
@@ -43,6 +47,7 @@ pub(crate) struct SelectPlugin;
 
 impl Plugin for SelectPlugin {
     fn build(&self, app: &mut App) {
+        hidden::add_to(app);
         outline::add_to(app);
         twin::add_to(app);
     }
@@ -54,14 +59,15 @@ pub(crate) struct Selected {
     scenes: HashMap<PathInProject, Vec<ThingId>>,
     /// The scenes whose selection the app does not know yet.
     waiting: VecDeque<PathInProject>,
-    /// Where the last click was.
-    clicked: Option<Vec2>,
+    /// Where the last click was, and what it chose.
+    clicked: Option<(Vec2, Option<ThingId>)>,
 }
 
 /// What is selected in the scene that is in the view.
 #[derive(SystemParam)]
 pub(crate) struct SelectedHere<'w> {
     selected: Res<'w, Selected>,
+    apart: Res<'w, HiddenOrLocked>,
     copy: Res<'w, SceneCopy>,
     shown: Res<'w, ShownScene>,
 }
@@ -69,14 +75,17 @@ pub(crate) struct SelectedHere<'w> {
 impl SelectedHere<'_> {
     /// Whether it may be something else than before.
     pub(crate) fn is_changed(&self) -> bool {
-        self.selected.is_changed() || self.copy.is_changed()
+        self.selected.is_changed() || self.apart.is_changed() || self.copy.is_changed()
     }
 
+    /// Returns those that a person can see.
     pub(crate) fn entities(&self) -> impl Iterator<Item = Entity> {
         let scene = self.copy.shown();
         let things = scene.map(|scene| self.selected.of(scene));
         let things = things.into_iter().flatten();
-        things.filter_map(|thing| self.shown.entity_of(*thing))
+        things
+            .filter_map(|thing| self.shown.entity_of(*thing))
+            .filter(|entity| !self.apart.is_hidden(*entity))
     }
 }
 
@@ -92,7 +101,8 @@ impl Selected {
         let named: HashSet<ThingId> = things.iter().copied().collect();
         let without = || old.iter().filter(|thing| !named.contains(*thing)).copied();
         let new: Vec<ThingId> = match how {
-            SelectHow::Only => once_each(things),
+            SelectHow::OnlyIfNew if named.iter().any(|thing| old.contains(thing)) => return false,
+            SelectHow::Only | SelectHow::OnlyIfNew => once_each(things),
             SelectHow::Remove => without().collect(),
             SelectHow::Switch => {
                 let had: HashSet<ThingId> = old.iter().copied().collect();
@@ -191,6 +201,21 @@ pub(crate) fn select(
     }
 }
 
+/// Returns every thing that a person can reach with the mouse. In a scene that is not in the view that is each one.
+pub(crate) fn all(world: &World, scene: &PathInProject, document: &Document) -> Vec<ThingId> {
+    let mut things = document.all_things();
+    if scene::in_view(world) == Some(scene) {
+        things.retain(|thing| !is_hidden_or_locked(world, *thing));
+    }
+    things
+}
+
+/// Whether a thing of the scene in the view is hidden or locked.
+pub(crate) fn is_hidden_or_locked(world: &World, thing: ThingId) -> bool {
+    let entity = world.resource::<ShownScene>().entity_of(thing);
+    entity.is_some_and(|entity| world.resource::<HiddenOrLocked>().has(entity))
+}
+
 /// Selects what is at a place in the view, given in units of the interface.
 ///
 /// The same place once more finds what is behind the thing that is selected there.
@@ -201,19 +226,28 @@ pub(crate) fn select_at(world: &mut World, at: Vec2, how: SelectHow) {
     let found = world.run_system_cached_with(pick::things_at, at);
     let found = found.unwrap_or_default();
     let mut selected = world.resource_mut::<Selected>();
+    let is_known = |thing: &ThingId| selected.of(&scene).contains(thing);
+    let last = selected.clicked;
+    let last = last.filter(|(last, _)| last.distance(at) <= SAME_PLACE);
+    // A person points at the nearest one, or at the one that their clicks at this place went on to.
+    let is_meant = |thing: &ThingId| found.contains(thing) && is_known(thing);
+    let chosen = last.and_then(|(_, chosen)| chosen);
+    if how == SelectHow::OnlyIfNew
+        && (found.first().is_some_and(is_known) || chosen.as_ref().is_some_and(is_meant))
+    {
+        return;
+    }
     // Whoever looks for what is there, to add it or for a menu, clicked nothing yet.
-    let last = if how == SelectHow::Only {
-        selected.clicked.replace(at)
-    } else {
-        None
-    };
-    let is_same = last.is_some_and(|last| last.distance(at) <= SAME_PLACE);
+    let is_same = how == SelectHow::Only && last.is_some();
     let before = match selected.of(&scene) {
         [only] if is_same => found.iter().position(|thing| thing == only),
         _ => None,
     };
     let next = before.map_or(0, |before| before.saturating_add(1));
     let next = found.get(next).or_else(|| found.first()).copied();
+    if how == SelectHow::Only {
+        selected.clicked = Some((at, next));
+    }
     select(world, &scene, next.into_iter().collect(), how);
 }
 

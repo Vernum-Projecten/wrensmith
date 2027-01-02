@@ -200,12 +200,10 @@ others.
 ## Consequences
 
 - Checkpoints work without Git, in a repository that Git refuses, and in a project that you do not trust.
-- The format is ours, so we have to keep reading old ones. Each file has a version.
+- The format is ours, so from 1.0.0 on we have to keep reading old ones
+  ([ADR 0058](0058-no-old-versions-before-stable.md)). Each file has a version.
 - The small files of a store, such as the one of a checkpoint and the notes, have the SHA-256 of their own
-  text since 2026-12-31. A damaged date would otherwise let cleaning up remove a checkpoint too early. A file
-  from before that is read as it is. Nothing tells whether it changed, and it gets its hash when it is written
-  again. An app from before that day calls the new files damaged and changes nothing in them. No release had
-  the old form.
+  text since 2026-12-31. A damaged date would otherwise let cleaning up remove a checkpoint too early.
 - On a disk that does not share room, the first checkpoint takes as much as the project: 3,063 MB for
   the 3,056 MB above. A changed file of 200 MB takes 200 MB again, because we keep no differences.
 - A file of 200 MB is copied in one step, so stopping waits for that copy.

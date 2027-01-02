@@ -4,28 +4,31 @@
 //! Disks of other kinds, which the tests make. That needs the rights of an administrator on Linux and
 //! Windows, so only `cargo nextest run -p wrensmith_project --run-ignored only disks` runs them.
 
-use std::fs;
-use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Write as _};
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
 use wrensmith_project::trust::FolderMark;
 use wrensmith_project::trust::{Trust, TrustEnded, TrustFile, TrustedProject};
-use wrensmith_project::{Build, Folders, ProjectRoot, move_folder, move_to_free_place, swap};
+use wrensmith_project::{
+    Access, Build, Folders, ProjectRoot, SaveError, move_folder, move_to_free_place,
+    save_in_project, swap,
+};
 use wrensmith_test_disks::{Disk, Kind, copy_whole};
 
+use crate::saving::names;
 use crate::trust::place::{GAME, question};
 use crate::{Outcome, write};
 
-/// Makes a disk that is gone when the folder around it goes.
-fn make(kind: Kind) -> Result<(Disk, tempfile::TempDir), Box<dyn std::error::Error>> {
+/// Makes a disk and the folder around it. Keep them in this order: the last one goes first, and a folder with a disk in
+/// it stays.
+fn make(kind: Kind) -> Result<(tempfile::TempDir, Disk), Box<dyn std::error::Error>> {
     let around = tempfile::tempdir()?;
     let at = around.path().join("disk");
-    Ok((
-        Disk::make(kind, 40, &around.path().join("one.dmg"), &at)?,
-        around,
-    ))
+    let disk = Disk::make(kind, 40, &around.path().join("one.dmg"), &at)?;
+    Ok((around, disk))
 }
 
 fn all_kinds() -> impl Iterator<Item = Kind> {
@@ -42,7 +45,7 @@ fn says_little(kind: Kind) -> bool {
 #[ignore = "it makes disks"]
 fn no_file_is_lost_on_any_kind_of_disk() -> Outcome {
     for kind in all_kinds() {
-        let (disk, _around) = make(kind)?;
+        let (_around, disk) = make(kind)?;
         let [new, target, aside] = ["new", "target", "aside"].map(|name| disk.at.join(name));
         fs::write(&new, "new")?;
         fs::write(&target, "old")?;
@@ -67,6 +70,54 @@ fn no_file_is_lost_on_any_kind_of_disk() -> Outcome {
     Ok(())
 }
 
+/// Writes until nothing more fits, in ever smaller pieces.
+fn fill(file: &Path) -> Outcome {
+    let mut file = File::create(file)?;
+    for size in [256 * 1024, 4096, 1] {
+        let piece = vec![7; size];
+        loop {
+            match file.write_all(&piece).and_then(|()| file.sync_all()) {
+                Ok(()) => {}
+                Err(error) if error.kind() == ErrorKind::StorageFull => break,
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Scenes are saved this way. The person makes room, and the same save works.
+#[test]
+#[ignore = "it makes disks"]
+fn a_full_disk_leaves_the_old_file_whole_on_any_kind_of_disk() -> Outcome {
+    for kind in all_kinds() {
+        let (_around, disk) = make(kind)?;
+        let game = disk.at.join("game");
+        let old = "#Old\n".repeat(100_000);
+        write(&game.join("a.bsn"), &old)?;
+        let place = ProjectRoot::open(&game)?.resolve("a.bsn")?;
+        let new = "#New\n".repeat(200_000);
+        let save = || {
+            let look = || Ok::<_, SaveError>(true);
+            save_in_project(&place, new.as_bytes(), Access::LikeOtherFiles, look)
+        };
+        let filler = disk.at.join("filler");
+        fill(&filler)?;
+        let before = names(&game)?;
+        let refused = save();
+        let Err(SaveError::Write { source, .. }) = &refused else {
+            return Err(format!("{kind:?}: {refused:?}").into());
+        };
+        assert_eq!(source.kind(), ErrorKind::StorageFull, "{kind:?}");
+        assert_eq!(fs::read_to_string(game.join("a.bsn"))?, old, "{kind:?}");
+        assert_eq!(names(&game)?, before, "{kind:?}");
+        fs::remove_file(&filler)?;
+        save()?;
+        assert_eq!(fs::read_to_string(game.join("a.bsn"))?, new, "{kind:?}");
+    }
+    Ok(())
+}
+
 /// A project on a disk, and a copy of it on another one. The first one is connected.
 struct Two {
     disk: Disk,
@@ -81,7 +132,7 @@ struct Two {
 
 impl Two {
     fn make(kind: Kind, at: &'static str) -> Result<Self, Box<dyn std::error::Error>> {
-        let (disk, around) = make(kind)?;
+        let (around, disk) = make(kind)?;
         let source = around.path().join("source");
         write(&source.join("Cargo.toml"), GAME)?;
         let id = "version = 1\n[project]\nid = \"0123456789abcdef0123456789abcdef\"\n";
@@ -220,11 +271,12 @@ fn work_in_a_trusted_folder_ends_no_answer_on_any_kind_of_disk() -> Outcome {
 #[ignore = "it makes disks"]
 fn an_answer_goes_on_after_the_project_closed_on_any_kind_of_disk() -> Outcome {
     for (kind, at) in all_places() {
+        // The last one goes first, and the folder has to go after its disk.
         let Two {
+            around: _around,
             disk,
             project,
             file,
-            around: _around,
             ..
         } = Two::make(kind, at)?;
         drop(project);

@@ -109,8 +109,8 @@ things with handles. The app shows scenes, and has no screens for edits or the t
   ([ADR 0024](adr/0024-bevy-first.md)). A handle moves things in the picture only, and the app
   makes one step of undo of the whole drag. The selection and the camera belong to an open scene and are not saved. After a crash the app
   sends the camera back with `CameraMove::Return`. Everything that the mouse does
-  is a message too: `MoveCamera`, `ChangeView` and `Select`. The app hears
-  `SelectionChanged` and `ViewChanged`, whoever did it. A view that rests draws nothing.
+  is a message too: `MoveCamera`, `ChangeView` and `Select`. `HideAndLock` names what a person hid
+  or locked, which no scene has. The app hears `SelectionChanged` and `ViewChanged`, whoever did it. A view that rests draws nothing.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
   has and not where it is, so the engine takes the place on an American keyboard.
 - **What is wrong** with a scene or a file goes to the user as a `Problem`, and the engine goes
@@ -139,7 +139,7 @@ sequenceDiagram
   participant E as Engine
   A->>A: Open a private socket or pipe
   A->>E: Start, with address and token on its input
-  E->>A: Token, protocol versions, Bevy, abilities
+  E->>A: Token, protocol, Bevy, abilities
   alt They fit
     A-->>E: Welcome, with a token for pictures
     E->>A: Second connection for pictures
@@ -312,8 +312,11 @@ They look into a scene with `ListThings`, `ReadThing` and `ListSteps`. `SceneSta
 - **Work that only the recovery data has** stands in the list of scenes too, with "Not saved yet" or "Not on the disk",
   also before any scene is open. The list asks `wrensmith_desk::kept_scenes`, and so does every other place that tells
   about such work.
-- **Recovery data belongs to one folder**, and its identity is a part of the name of the file. Another project at the
-  same path gets none of it, and the data stays for when the old folder comes back. Some disks, such as those with
+- **Recovery data belongs to one folder.** The identity of the folder and the path of the scene inside it make the name
+  of the file, so the data goes along when the folder moves on its disk. Another project at the
+  same path gets none of it. `Closing::copies` gives the same work to the app at once, and the question about another
+  folder saves it elsewhere. One folder has one window, also after it moved (`project/moved.rs`), because two would
+  write the same data. Some disks, such as those with
   FAT, do not tell one folder from another for good. There the data goes by the path, and the list and the scene say
   that it may belong to another project.
 - **A desk that closes** writes what nobody saved, in the background. The next one for the same folder waits for that,

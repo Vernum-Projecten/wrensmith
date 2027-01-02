@@ -12,8 +12,8 @@
 //! that a project may decide makes the app read each project on its own, because its disk can be
 //! away.
 //!
-//! The names below stand in files of users and projects, so they never change. A new name
-//! needs a new version of the format, with an upgrade that keeps the old one working.
+//! The names below stand in files of users and projects. From 1.0.0 on a new name keeps the old
+//! one working. Until then it only needs a new version of the format (ADR 0058).
 
 mod files;
 mod level;
@@ -37,7 +37,7 @@ use setting::Check;
 pub use setting::{Setting, Settings};
 pub use shortcuts::{Shortcut, Shortcuts, WrongShortcut};
 pub use text::ValueText;
-pub use value::{Contrast, Language, LanguageTag, Snap, TextSize, Theme};
+pub use value::{Contrast, Language, LanguageTag, Show, Snap, TextSize, Theme};
 
 /// Light or dark, or as the system is.
 ///
@@ -81,6 +81,17 @@ pub const LANGUAGE: Setting<Language> = Setting::new(
     || Language::System,
     value::read_language,
     |language| language.name().into(),
+);
+
+/// Whether the bars at the sides have the names below their icons.
+///
+/// It is a habit of the person, so a project cannot set it.
+pub const BAR_NAMES: Setting<bool> = Setting::new(
+    "interface.bar_names",
+    Reach::UserOnly,
+    || false,
+    value::read_switch,
+    |shows| (*shows).into(),
 );
 
 /// Whether the app looks for a new version of itself.
@@ -136,16 +147,41 @@ pub const SNAP: Setting<Snap> = Setting::new(
     |snap| snap.write(),
 );
 
+/// What the 3D view shows beside the scene, and its sky.
+///
+/// It is a habit of the person, so a project cannot set it.
+pub const SHOW: Setting<Show> = Setting::new(
+    "view.show",
+    Reach::UserOnly,
+    Show::default,
+    value::read_show,
+    |show| show.write(),
+);
+
+/// Whether the camera of the 3D view looks down when the pointer goes up while it flies, as in an aeroplane.
+///
+/// It is a habit of the person, so a project cannot set it.
+pub const UP_IS_DOWN: Setting<bool> = Setting::new(
+    "view.up_is_down",
+    Reach::UserOnly,
+    || false,
+    value::read_switch,
+    |is| (*is).into(),
+);
+
 /// Every setting, to look through a file for problems.
-const ALL: [&dyn Check; 10] = [
+const ALL: [&dyn Check; 13] = [
     &THEME,
     &CONTRAST,
     &TEXT_SIZE,
     &LANGUAGE,
+    &BAR_NAMES,
     &CHECK_FOR_UPDATES,
     &TEST_VERSIONS,
     &GIT,
     &CARGO,
     &SNAP,
+    &SHOW,
+    &UP_IS_DOWN,
     &shortcuts::CheckShortcuts,
 ];

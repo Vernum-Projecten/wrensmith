@@ -104,7 +104,9 @@ const MIDDLE_HEIGHT: f32 = 300.;
 /// The part of the width that the middle has in a window with less room than that.
 const PART_OF_WIDTH: f32 = 0.55;
 /// The same for its height.
-const PART_OF_HEIGHT: f32 = 0.6;
+const PART_OF_HEIGHT: f32 = 0.5;
+/// The bottom opens by itself only when the middle keeps this part. A person who opens it wants to read it.
+const PART_BY_ITSELF: f32 = 0.6;
 /// The least size of a side at 100%. Tabs and a list are still useful in it.
 const LEAST: f32 = 180.;
 /// Two sides stand beside each other only when each of them gets this width at 100%.
@@ -147,8 +149,9 @@ pub(crate) fn fit(sides: &Sides, room: Room) -> Fitted {
         (left, right) => (left.map(alone), right.map(alone)),
     };
     let free = room.size.height - middle.height;
+    let wanted = pixels(MIDDLE_HEIGHT * room.scale).min(room.size.height * PART_BY_ITSELF);
     let bottom = open(sides.bottom)
-        .filter(|_| sides.bottom_first || free >= least)
+        .filter(|_| sides.bottom_first || room.size.height - wanted >= least)
         .map(|size| size.max(least).min(free.max(pixels(FLOOR))));
     Fitted {
         left,

@@ -17,7 +17,7 @@ use crate::history::OpenScene;
 const START: &[u8; 8] = b"wrscene\0";
 
 /// The version of the form. Another form gets the next number.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 /// The most bytes that are read. A full list of undo and the largest scene fit twice.
 const LARGEST: u64 = 512 << 20;
@@ -36,12 +36,21 @@ const LONGEST_NAME: usize = 40;
 
 /// What tells the recovery data of a scene from that of others.
 ///
-/// Another project can have a scene at the same path later, so the identity of its folder belongs to it. On a disk that
-/// says too little for that, there is none.
+/// Another project can have a scene at the same path later, and a project can move. So the identity of its folder and the
+/// path inside it count. On a disk that says too little for that, only the full path does.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SceneName {
     file: String,
-    project: Option<String>,
+    own: Option<InProject>,
+}
+
+/// Where a scene is in a project that is known for sure.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InProject {
+    /// The identity of the folder of the project, when no other folder can ever have the same one.
+    pub project: String,
+    /// The path of the scene inside that folder.
+    pub path: String,
 }
 
 /// Whether recovery data belongs to the project that asks.
@@ -65,7 +74,7 @@ pub struct Recovery {
 pub struct Recovered {
     /// The scene, with its unsaved edits.
     pub scene: OpenScene,
-    /// The file that it belongs to, as the app named it.
+    /// The file that it belongs to: its path inside the project when that is known for sure, and else its full path.
     pub file: String,
     /// Whether the steps of undo were damaged and are gone. The scene itself is whole.
     pub lost_steps: bool,
@@ -93,25 +102,36 @@ pub enum RecoverError {
 }
 
 impl SceneName {
-    /// Names a scene. `file` is how the app names its file, such as its full path. `project` is the identity of the
-    /// folder of its project, when no other folder can ever have the same one.
+    /// Names a scene by the full path of its file, and by its place in its project when that is known for sure.
     #[must_use]
-    pub fn new(file: impl Into<String>, project: Option<String>) -> Self {
+    pub fn new(file: impl Into<String>, own: Option<InProject>) -> Self {
         let file = file.into();
-        Self { file, project }
+        Self { file, own }
     }
 
-    /// Returns the name of the file of the scene.
+    /// Returns what the recovery data names the file of the scene.
+    fn told(&self) -> &str {
+        self.own.as_ref().map_or(&self.file, |own| &own.path)
+    }
+
+    /// Whether the recovery data goes along when the folder of the project moves.
     #[must_use]
-    pub fn file(&self) -> &str {
-        &self.file
+    pub const fn goes_along(&self) -> bool {
+        self.own.is_some()
+    }
+
+    /// Whether recovery data that names this file is about this scene.
+    #[must_use]
+    pub fn is(&self, file: &str) -> bool {
+        // Data that was kept without a project has the full path, also after this scene claimed it.
+        file == self.told() || file == self.file
     }
 
     /// Says whose a file with recovery data is. Returns nothing when it belongs to another scene or project.
     #[must_use]
     pub fn belongs(&self, recovery: &Path) -> Option<Belongs> {
         let name = recovery.file_name()?;
-        if self.project.is_some() && name == self.file_name().as_str() {
+        if self.own.is_some() && name == self.file_name().as_str() {
             return Some(Belongs::Surely);
         }
         (name == self.without_project().file_name().as_str()).then_some(Belongs::Perhaps)
@@ -129,11 +149,11 @@ impl SceneName {
         let is_plain =
             |letter: &char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_');
         let name: String = name.chars().filter(is_plain).take(LONGEST_NAME).collect();
-        let mut code = Sha256::new_with_prefix(self.file.as_bytes());
-        if let Some(project) = &self.project {
+        let mut code = Sha256::new_with_prefix(self.told().as_bytes());
+        if let Some(own) = &self.own {
             // No path has this sign.
             code.update(b"\0");
-            code.update(project.as_bytes());
+            code.update(own.project.as_bytes());
         }
         let code = code.finalize();
         let (code, _) = code.split_first_chunk().unwrap_or((&[0; 8], &[]));
@@ -152,7 +172,7 @@ impl Recovery {
     pub fn of(scene: &OpenScene, name: &SceneName) -> Self {
         Self {
             name: name.clone(),
-            bytes: Self::pack(&KeptScene::of(scene, &name.file)),
+            bytes: Self::pack(&KeptScene::of(scene, name.told())),
         }
     }
 
@@ -220,14 +240,14 @@ impl Recovery {
     pub fn claim(folder: &Path, name: &SceneName) -> io::Result<Option<Belongs>> {
         let own = name.place(folder);
         if own.try_exists()? {
-            let is_sure = name.project.is_some();
+            let is_sure = name.own.is_some();
             return Ok(Some(if is_sure {
                 Belongs::Surely
             } else {
                 Belongs::Perhaps
             }));
         }
-        if name.project.is_none() {
+        if name.own.is_none() {
             return Ok(None);
         }
         match fs::rename(name.without_project().place(folder), own) {
@@ -244,7 +264,7 @@ impl Recovery {
     /// The same as for [`Recovery::read`].
     pub fn find(folder: &Path, name: &SceneName) -> Result<Option<Recovered>, RecoverError> {
         match Self::read(&name.place(folder)) {
-            Ok(found) if found.file == name.file => Ok(Some(found)),
+            Ok(found) if name.is(&found.file) => Ok(Some(found)),
             // Somebody put the data of another scene there.
             Ok(_) => Err(RecoverError::Damaged),
             Err(RecoverError::System { source, .. })
@@ -309,7 +329,8 @@ impl Recovery {
         let version = u32::from_le_bytes(*version);
         match version {
             VERSION => {}
-            0 => return Err(Damaged),
+            // Before 1.0.0 nothing reads an older form (ADR 0058). The desk puts the file aside and says so.
+            ..VERSION => return Err(Damaged),
             newer => return Err(RecoverError::Newer(newer)),
         }
         let (sum, data) = rest.split_first_chunk::<32>().ok_or(Damaged)?;

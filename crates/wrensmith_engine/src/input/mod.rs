@@ -61,6 +61,14 @@ pub(crate) fn add(world: &mut World, number: InputNumber, input: Option<Input>) 
     waiting.0.push_back((number, input));
 }
 
+/// Whether an input waits for a round of its own.
+pub(crate) fn is_waiting(world: &World) -> bool {
+    // The tests of questions have no inputs.
+    world
+        .get_resource::<Waiting>()
+        .is_some_and(|waiting| !waiting.0.is_empty())
+}
+
 /// Gives Bevy the inputs of one round. Returns whether more wait for a round of their own.
 ///
 /// Bevy looks once in a round where the pointer is, so a button is alone in its round. The one

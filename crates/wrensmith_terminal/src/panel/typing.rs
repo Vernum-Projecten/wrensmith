@@ -268,7 +268,9 @@ mod tests {
     fn written(cx: &mut TestAppContext, act: impl FnOnce(&mut TestInput<'_>, &mut App)) -> String {
         let own = tempfile::tempdir().unwrap();
         let app = std::env::current_exe().unwrap();
-        let setup = Setup::new(Environment::default(), app, own.path().join("records"));
+        let mut setup = Setup::new(Environment::default(), app, own.path().join("records"));
+        // No program runs here, and the shell that is asked would outlive the test.
+        setup.asks_the_system = false;
         let programs = Arc::new(Programs::open(setup).unwrap());
         let folder = Folder::elsewhere(own.path()).unwrap();
         let run = Run::new(programs, "Test", move || {

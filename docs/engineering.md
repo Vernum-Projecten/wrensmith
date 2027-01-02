@@ -212,11 +212,11 @@ The project is large, so everyone has to find their way without a search.
 
 - Files are written to a temporary file in the same folder, flushed, and then
   renamed over the old one.
-- Every format Wrensmith owns has a version number. A newer version is refused
-  with an explanation. An older one is upgraded after a backup.
+- Every TOML file of Wrensmith has a version number, and so have recovery data and checkpoints. A newer version is refused
+  with an explanation. Until 1.0.0 an older one is not read either
+  ([ADR 0058](adr/0058-no-old-versions-before-stable.md)): the app starts with its defaults,
+  and copies an old file of its own aside before it writes a new one.
 - Unknown fields in a settings file are kept when it is written again.
-- Real files from every released version stay in the tests, so an upgrade path
-  cannot break unnoticed.
 
 ## Tests
 
@@ -233,6 +233,9 @@ The project is large, so everyone has to find their way without a search.
 - Run the tests with `cargo nextest run`. It gives each test its own process. With `cargo test`
   the tests share one, and the language is one value for a whole process in `rust-i18n`, so
   tests that change it disturb the others and some fail. `cargo test -- --test-threads=1` works.
+- The temporary folders of all tests stand in one folder: `/tmp/editor-tests-<your number>` on macOS and Linux, and
+  `%TEMP%\editor-tests` on Windows. A test removes its own, also when it fails. One that is killed leaves it, so you can
+  delete the whole folder when no test runs.
 - A test that hangs is ended after five minutes and shows what it wrote. The limit is in
   `.config/nextest.toml`, and a test that waits for something has a shorter one of its own.
 - The run at night sets `PROPTEST_CASES`, and that is stronger than the number that a test gives. So a random
@@ -254,8 +257,9 @@ The project is large, so everyone has to find their way without a search.
 ## Performance
 
 The budgets are Q-4, Q-5, Q-6, Q-10 and Q-11 in the
-[requirements](requirements.md). A scheduled run measures them and keeps the
-history. A pull request that makes one clearly worse explains why. Measure before
+[requirements](requirements.md). The run at night measures Q-4 and Q-10 on Windows, macOS and Linux. It fails when
+the middle one of many is over the limit, and its log has the numbers. Nothing measures Q-5, Q-6 and Q-11 by itself. A
+pull request that makes one clearly worse explains why. Measure before
 adding a cache.
 
 ## Official first

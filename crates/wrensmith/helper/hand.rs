@@ -9,9 +9,11 @@ use std::time::Duration;
 
 use wrensmith_link::engine::{FromApp, Link, NotSent, Reply};
 use wrensmith_link::message::{
-    Asked, Button, DescribedTypes, Done, Dragged, Event, FindPlaces, FollowDrag, FoundPlaces,
-    HandleTool, Input, InputNumber, Key, PathInProject, Select, SelectWhat, Selection, ThingAt,
-    ThingMove, ThingNumber, ThingValues, ViewChange, ViewState,
+    Amount, Asked, Button, CameraMove, DescribeTypes, DescribedTypes, Done, Dragged, Event,
+    FindPlaces, FindPlacesIn, FollowDrag, FoundGround, FoundPlaces, HandleTool, HideAndLock, Input,
+    InputNumber, Key, NamedThing, PathInProject, Position, ReadSelection, ReadValues, Select,
+    SelectWhat, Selection, Text, ThingAt, ThingMove, ThingNumber, ThingValues, TypeInfo, ValueKind,
+    ValueNow, ViewChange, ViewSide, ViewState, WhyUnseen,
 };
 
 use crate::sample;
@@ -22,8 +24,7 @@ const FIRST: ThingNumber = ThingNumber(1);
 #[derive(Default)]
 pub(crate) struct Hand {
     scene: Option<PathInProject>,
-    /// How many things are selected.
-    selected: usize,
+    selected: Vec<ThingNumber>,
     state: ViewState,
     press: InputNumber,
     is_held: bool,
@@ -34,10 +35,79 @@ pub(crate) struct Hand {
     /// How many steps the app asked for.
     steps: u8,
     asked: Option<(FollowDrag, Reply<FollowDrag>)>,
-    /// Each `Select` of a scene with "gap" in its name, until the next click.
+    /// Each `Select` of a scene with "gap" or "hush" in its name, until the next click.
     unanswered: Vec<(Selection, Reply<Select>)>,
     /// Each step in a scene with "stuck" in its name, which never gets an answer.
     stuck: Vec<Reply<FindPlaces>>,
+    /// The same for what goes into a group, until the next click.
+    stuck_in: Vec<(FoundPlaces, Reply<FindPlacesIn>)>,
+    /// Each step in a scene with "behind" in its name, until somebody asks what a click chose, and a moment longer.
+    behind: Vec<(FoundPlaces, Reply<FindPlaces>)>,
+    /// Each question what a click chose in a scene with "numb" in its name, which never gets an answer.
+    numb: Vec<Reply<ReadSelection>>,
+    /// Each question what a type is in a scene with "busy" in its name, which never gets an answer.
+    busy: Vec<Reply<DescribeTypes>>,
+    /// Each question for values in a scene with "blank" in its name but the first one, which never gets an answer.
+    blank: Vec<Reply<ReadValues>>,
+    /// Whether somebody asked for values in a scene with "renewed" or "blank" in its name.
+    is_read: bool,
+    /// The fence of a garden, when the person gave it one.
+    fence: Option<ValueNow>,
+}
+
+/// The parts of Bevy that the real engine is built without. A test of the engine holds the list against it.
+const NOT_IN_VIEW: &str = include_str!("../../../data/bevy/not-in-view.txt");
+
+/// It knows the parts of Bevy that the real engine knows, and no value of them.
+fn describe(question: DescribeTypes) -> DescribedTypes {
+    let mut types = sample::types();
+    for kind in question.types {
+        let name = kind.as_str().to_owned();
+        if NOT_IN_VIEW.lines().any(|other| other == name) {
+            continue;
+        }
+        types.entry(name).or_insert_with(|| TypeInfo {
+            name: kind,
+            kind: ValueKind::Fields { fields: Vec::new() },
+            start: None,
+            help: None,
+        });
+    }
+    let mut found = DescribedTypes::default();
+    found.types = types.into_values().collect();
+    found
+}
+
+/// Waits until the test writes the file `answer` beside this program, and takes it away for the next time.
+fn wait_for_the_test() {
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    let answer = program.with_file_name("answer");
+    for _ in 0..3_000 {
+        if std::fs::remove_file(&answer).is_ok() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Puts everything to one place in something else.
+fn places_in(question: FindPlacesIn) -> FoundPlaces {
+    let is_slanted = question.scene.as_str().contains("slant");
+    let slanted = question.things.clone().into_iter().filter(|_| is_slanted);
+    let slanted = slanted.collect();
+    let places = question.things.into_iter().map(|thing| ThingAt {
+        thing,
+        translation: Some([5.0, 0.0, 0.0]),
+        rotation: None,
+        scale: None,
+    });
+    let mut found = FoundPlaces::default();
+    found.places.extend(places);
+    found.middle = question.in_a_new_one.then_some([1.0, 2.0, 3.0]);
+    found.slanted = slanted;
+    found
 }
 
 impl Hand {
@@ -45,12 +115,41 @@ impl Hand {
     pub(crate) fn show(&mut self, scene: &PathInProject, link: &Link) -> Result<(), NotSent> {
         self.scene = Some(scene.clone());
         self.state.is_flat = scene.as_str().contains("flat");
+        // No two axes lie over each other from there.
+        self.state.camera.at = Position::new(3., 2., 4.).unwrap_or_default();
         self.tell(Some(scene.clone()), link)
+    }
+
+    /// Writes down what is hidden or locked, and whether the scene was in the view already.
+    pub(crate) fn hide(&self, question: &HideAndLock, reply: Reply<HideAndLock>) {
+        if let Ok(program) = std::env::current_exe() {
+            let is_shown = self.scene.as_ref() == Some(&question.scene);
+            let heard = format!("{question:?}, is shown: {is_shown}");
+            drop(super::add_line(&program, "inputs", &heard));
+        }
+        reply.give(Done::new());
     }
 
     fn tell(&self, scene: Option<PathInProject>, link: &Link) -> Result<(), NotSent> {
         let state = self.state;
         link.tell(Event::ViewChanged { scene, state })
+    }
+
+    fn change_view(&mut self, change: &ViewChange) {
+        match change {
+            ViewChange::Tool(tool) => self.state.tool = *tool,
+            ViewChange::Space(space) => self.state.space = *space,
+            ViewChange::Snaps(snaps) => self.state.snaps = *snaps,
+            ViewChange::Steps(steps) => self.state.steps = *steps,
+            ViewChange::Shading(shading) => self.state.shading = *shading,
+            ViewChange::Speed(speed) => self.state.speed = *speed,
+            ViewChange::UpIsDown(is) => {
+                if let Ok(program) = std::env::current_exe() {
+                    drop(super::add_line(&program, "up_is_down", &is.to_string()));
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Listens to everything that the app says, and returns what is not only for the tools.
@@ -62,52 +161,59 @@ impl Hand {
         match message {
             FromApp::Asked(Asked::ChangeView(question, reply)) => {
                 for change in &question.changes {
-                    match change {
-                        ViewChange::Tool(tool) => self.state.tool = *tool,
-                        ViewChange::Space(space) => self.state.space = *space,
-                        ViewChange::Snaps(snaps) => self.state.snaps = *snaps,
-                        ViewChange::Steps(steps) => self.state.steps = *steps,
-                        _ => {}
-                    }
+                    self.change_view(change);
                 }
                 self.tell(None, link)?;
                 reply.give(self.state);
             }
             FromApp::Asked(Asked::MoveCamera(question, reply)) => {
+                match question.to {
+                    CameraMove::Side(side) => self.state.side = side,
+                    CameraMove::Orbit { .. } => self.state.side = ViewSide::Free,
+                    CameraMove::Return(place) => self.state.side = place.side,
+                    _ => {}
+                }
                 // A test reads where the camera went, and with how many things selected.
                 if let Ok(program) = std::env::current_exe() {
-                    let to = format!("{:?} {}", question.to, self.selected);
+                    let to = format!("{:?} {}", question.to, self.selected.len());
                     drop(std::fs::write(program.with_file_name("camera"), to));
                 }
                 reply.give(self.state);
             }
             FromApp::Asked(Asked::Select(question, reply)) => {
-                if let Ok(program) = std::env::current_exe() {
-                    let what = format!("{:?}", question.what);
-                    drop(super::add_line(&program, "selected", &what));
-                }
-                if let SelectWhat::Things(things) = question.what {
-                    if question.scene.as_str().contains("late") {
-                        thread::sleep(Duration::from_millis(300));
-                        let (scene, selection) = (question.scene, Selection::new(things.clone()));
-                        link.tell(Event::SelectionChanged { scene, selection })?;
-                    } else if question.scene.as_str().contains("gap") {
-                        let (scene, selection) = (question.scene, Selection::new(things.clone()));
-                        link.tell(Event::SelectionChanged { scene, selection })?;
-                        self.unanswered.push((Selection::new(things), reply));
-                        return Ok(None);
-                    }
-                    reply.give(Selection::new(things));
-                }
-            }
-            FromApp::Asked(Asked::ReadValues(question, reply)) => {
-                reply.give(values_in(&question.scene));
-            }
-            FromApp::Asked(Asked::DescribeTypes(_, reply)) => {
-                reply.give(all_types());
+                self.choose(question, reply, link)?;
             }
             // As the real engine. Without this answer the app shows the whole scene anew after each edit.
-            FromApp::Asked(Asked::ChangeShown(_, reply)) => reply.give(Done::new()),
+            FromApp::Asked(Asked::ChangeShown(question, reply)) => {
+                // Every edit repairs it.
+                if !question.scene.as_str().contains("dim") {
+                    self.says_why(None, link)?;
+                }
+                let change = question.change.into_bytes();
+                let change = String::from_utf8_lossy(&change);
+                if change.contains("fence") {
+                    let has_one = change.contains("fence: Some(");
+                    self.fence = has_one.then(|| ValueNow::Choice {
+                        name: "Some".into(),
+                        values: vec![ValueNow::One("0.0".into())],
+                    });
+                }
+                reply.give(Done::new());
+            }
+            FromApp::Asked(Asked::ReadValues(question, reply)) => {
+                self.give_values(question, reply, link)?;
+            }
+            FromApp::Asked(Asked::DescribeTypes(_, reply))
+                if (self.scene.as_ref()).is_some_and(|it| it.as_str().contains("busy")) =>
+            {
+                self.busy.push(reply);
+            }
+            FromApp::Asked(Asked::DescribeTypes(question, reply)) => {
+                reply.give(describe(question));
+            }
+            FromApp::Asked(Asked::ReadSelection(question, reply)) => {
+                self.say_what_is_selected(&question, reply);
+            }
             FromApp::Asked(Asked::FindPlaces(question, reply))
                 if question.scene.as_str().contains("stuck") =>
             {
@@ -115,20 +221,33 @@ impl Hand {
             }
             FromApp::Asked(Asked::FindPlaces(question, reply)) => {
                 self.steps = self.steps.saturating_add(1);
+                let is_behind = question.scene.as_str().contains("behind");
                 let mut found = FoundPlaces::default();
-                found.places.push(self.after_a_step(question.by));
+                for thing in question.things {
+                    found.places.push(self.after_a_step(thing, question.by));
+                }
+                if is_behind {
+                    self.behind.push((found, reply));
+                    return Ok(None);
+                }
                 reply.give(found);
             }
-            FromApp::Asked(Asked::FindPlacesIn(question, reply)) => {
-                let places = question.things.into_iter().map(|thing| ThingAt {
-                    thing,
-                    translation: Some([5.0, 0.0, 0.0]),
-                    rotation: None,
-                    scale: None,
-                });
-                let mut found = FoundPlaces::default();
-                found.places.extend(places);
-                reply.give(found);
+            FromApp::Asked(Asked::FindPlacesIn(question, reply))
+                if question.scene.as_str().contains("stuck") =>
+            {
+                self.stuck_in.push((places_in(question), reply));
+            }
+            FromApp::Asked(Asked::FindPlacesIn(question, reply)) => reply.give(places_in(question)),
+            // Only a scene with "crate" in its name has something in the middle of the view.
+            FromApp::Asked(Asked::FindGround(question, reply)) => {
+                if question.scene.as_str().contains("crate")
+                    && let Ok(program) = std::env::current_exe()
+                {
+                    let mut found = FoundGround::default();
+                    found.height = Amount::new(1.);
+                    reply.give(found);
+                    drop(super::add_line(&program, "ground", "1"));
+                }
             }
             FromApp::Asked(Asked::FollowDrag(question, reply)) => {
                 self.asked = Some((question, reply));
@@ -136,31 +255,166 @@ impl Hand {
             }
             FromApp::Input { number, input } => {
                 self.take(number, &input);
-                if matches!(
-                    input,
-                    Input::Button {
-                        button: Button::Left,
-                        down: true
-                    }
-                ) && let Some(scene) = self.scene.clone()
-                {
-                    let things = if scene.as_str().contains("several") {
-                        vec![ThingNumber(2), FIRST]
-                    } else {
-                        vec![FIRST]
-                    };
-                    self.selected = things.len();
-                    let selection = Selection::new(things);
-                    link.tell(Event::SelectionChanged { scene, selection })?;
-                    for (selection, reply) in self.unanswered.drain(..) {
-                        reply.give(selection);
-                    }
-                }
+                self.select_with(&input, link)?;
                 return Ok(Some(FromApp::Input { number, input }));
             }
             other => return Ok(Some(other)),
         }
         Ok(None)
+    }
+
+    /// The house in a scene with "renewed" in its name comes from another scene, which is read a moment later.
+    fn give_values(
+        &mut self,
+        question: ReadValues,
+        reply: Reply<ReadValues>,
+        link: &Link,
+    ) -> Result<(), NotSent> {
+        let scene = question.scene;
+        if scene.as_str().contains("blank") && std::mem::replace(&mut self.is_read, true) {
+            self.blank.push(reply);
+            return Ok(());
+        }
+        let is_late =
+            scene.as_str().contains("renewed") && !std::mem::replace(&mut self.is_read, true);
+        if !is_late {
+            let mut values = values_in(&scene);
+            let garden = values.parts.first_mut();
+            if let (Some(fence), Some(garden)) = (&self.fence, garden)
+                && let ValueNow::Fields(all) = &mut garden.value
+                && let Some(first) = all.first_mut()
+            {
+                first.clone_from(fence);
+            }
+            reply.give(values);
+            return Ok(());
+        }
+        reply.give(ThingValues::default());
+        link.tell(Event::OtherScenesRead { scene })
+    }
+
+    fn choose(
+        &mut self,
+        question: Select,
+        reply: Reply<Select>,
+        link: &Link,
+    ) -> Result<(), NotSent> {
+        if let Ok(program) = std::env::current_exe() {
+            let what = format!("{:?}", question.what);
+            drop(super::add_line(&program, "selected", &what));
+        }
+        if let SelectWhat::At(_) = question.what {
+            self.click(question.scene, link)?;
+            reply.give(Selection::new(vec![FIRST]));
+        } else if let SelectWhat::Things(things) = question.what {
+            self.selected.clone_from(&things);
+            if question.scene.as_str().contains("late") {
+                thread::sleep(Duration::from_millis(300));
+                let (scene, selection) = (question.scene, Selection::new(things.clone()));
+                link.tell(Event::SelectionChanged { scene, selection })?;
+            } else if question.scene.as_str().contains("hush") {
+                self.unanswered.push((Selection::new(things), reply));
+                return Ok(());
+            } else if question.scene.as_str().contains("gap") {
+                let (scene, selection) = (question.scene, Selection::new(things.clone()));
+                link.tell(Event::SelectionChanged { scene, selection })?;
+                self.unanswered.push((Selection::new(things), reply));
+                return Ok(());
+            }
+            reply.give(Selection::new(things));
+        }
+        Ok(())
+    }
+
+    /// Selects the first thing when the left button goes down.
+    fn select_with(&mut self, input: &Input, link: &Link) -> Result<(), NotSent> {
+        if matches!(
+            input,
+            Input::Button {
+                button: Button::Left,
+                down: true
+            }
+        ) && let Some(scene) = self.scene.clone()
+        {
+            let is_tardy = scene.as_str().contains("tardy");
+            if is_tardy {
+                wait_for_the_test();
+            }
+            self.click(scene, link)?;
+            if is_tardy {
+                // What comes behind the answer shows when the app has heard it.
+                link.tell(Event::Problem {
+                    file: None,
+                    scene: None,
+                    text: Text::shortened("The click has its answer."),
+                    reason: None,
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    fn click(&mut self, scene: PathInProject, link: &Link) -> Result<(), NotSent> {
+        for (found, reply) in self.stuck_in.drain(..) {
+            reply.give(found);
+        }
+        let things = if scene.as_str().contains("several") {
+            vec![ThingNumber(2), FIRST]
+        } else {
+            vec![FIRST]
+        };
+        if scene.as_str().contains("hidden") {
+            let by = NamedThing {
+                thing: FIRST,
+                name: None,
+            };
+            self.says_why(Some(WhyUnseen::Hidden { by }), link)?;
+        }
+        if scene.as_str().contains("no_place") {
+            let by = NamedThing {
+                thing: FIRST,
+                name: None,
+            };
+            self.says_why(Some(WhyUnseen::NoPlace { by }), link)?;
+        }
+        if scene.as_str().contains("no_size") {
+            let by = NamedThing {
+                thing: FIRST,
+                name: None,
+            };
+            self.says_why(Some(WhyUnseen::NoSize { by }), link)?;
+        }
+        if scene.as_str().contains("no_shape") {
+            self.says_why(Some(WhyUnseen::NoMesh {}), link)?;
+        }
+        if scene.as_str().contains("no_material") {
+            self.says_why(Some(WhyUnseen::NoMaterial {}), link)?;
+        }
+        if scene.as_str().contains("no_model") {
+            let file = PathInProject::try_from("assets/gone.glb".to_owned()).ok();
+            self.says_why(Some(WhyUnseen::File { file }), link)?;
+        }
+        self.selected.clone_from(&things);
+        // The news of it is not there yet when the app needs it, however slow this computer is.
+        if !scene.as_str().contains("lazy") {
+            let selection = Selection::new(things);
+            link.tell(Event::SelectionChanged { scene, selection })?;
+        }
+        for (selection, reply) in self.unanswered.drain(..) {
+            reply.give(selection);
+        }
+        Ok(())
+    }
+
+    fn says_why(&self, why: Option<WhyUnseen>, link: &Link) -> Result<(), NotSent> {
+        let Some(scene) = self.scene.clone() else {
+            return Ok(());
+        };
+        link.tell(Event::Unseen {
+            scene,
+            thing: FIRST,
+            why,
+        })
     }
 
     fn take(&mut self, number: InputNumber, input: &Input) {
@@ -216,12 +470,32 @@ impl Hand {
         }
     }
 
+    fn say_what_is_selected(&mut self, question: &ReadSelection, reply: Reply<ReadSelection>) {
+        if question.scene.as_str().contains("numb") {
+            self.numb.push(reply);
+        } else {
+            // The person is quicker than such a view.
+            if question.scene.as_str().contains("lazy") {
+                thread::sleep(Duration::from_millis(300));
+            }
+            reply.give(Selection::new(self.selected.clone()));
+            for (found, reply) in self.behind.drain(..) {
+                thread::sleep(Duration::from_millis(300));
+                reply.give(found);
+            }
+        }
+    }
+
     /// Goes to another place with each step, and never to one where a drag ends.
-    fn after_a_step(&self, by: ThingMove) -> ThingAt {
+    fn after_a_step(&self, thing: ThingNumber, by: ThingMove) -> ThingAt {
         let far = 10.0 + f32::from(self.steps);
         ThingAt {
-            thing: FIRST,
-            translation: matches!(by, ThingMove::Move(_)).then_some([far, 0.0, 0.0]),
+            thing,
+            translation: match by {
+                ThingMove::Move(_) => Some([far, 0.0, 0.0]),
+                ThingMove::ToTheGround {} => Some([0.0, 0.5, 0.0]),
+                _ => None,
+            },
             rotation: matches!(by, ThingMove::Turn { .. }).then_some([1.0, 0.0, 0.0, 0.0]),
             scale: matches!(by, ThingMove::Scale(_)).then_some([far, 1.0, 1.0]),
         }
@@ -241,7 +515,13 @@ impl Hand {
 }
 
 fn values_in(scene: &PathInProject) -> ThingValues {
+    if scene.as_str().contains("garden") {
+        return sample::garden(1).1;
+    }
     let mut values = sample::thing(1).1;
+    if scene.as_str().contains("sky") {
+        values.parts = sample::sky();
+    }
     // A shape with a colour whose file nobody made.
     if scene.as_str().contains("coloured") {
         let parts = values.parts.iter_mut();
@@ -250,10 +530,4 @@ fn values_in(scene: &PathInProject) -> ThingValues {
         }
     }
     values
-}
-
-fn all_types() -> DescribedTypes {
-    let mut found = DescribedTypes::default();
-    found.types = sample::types().into_values().collect();
-    found
 }

@@ -8,8 +8,9 @@ use gpui_kit::base::step_value;
 use gpui_kit::component::Colorize;
 use gpui_kit::component::input::StepAction;
 use gpui_kit::{Hsla, Rgba};
-use wrensmith_bsn::{Limits, ValueKind, quote, read_value};
+use wrensmith_bsn::{Fields, Limits, ValueKind, quote, read_value};
 use wrensmith_link::message::ValueLimits;
+
 use wrensmith_project::{colours, shapes};
 
 use crate::language::Text;
@@ -20,6 +21,8 @@ pub(super) enum Number {
     Whole,
     Single,
     Double,
+    /// A length of time in seconds.
+    Time,
 }
 
 impl Number {
@@ -39,6 +42,8 @@ pub(super) fn of_one(unit: Option<&str>) -> f64 {
         // Bevy has angles in radians, and shares from 0 to 1.
         Some("deg") => 180. / std::f64::consts::PI,
         Some("%") => 100.,
+        // The file has metres.
+        Some("km") => 0.001,
         _ => 1.,
     }
 }
@@ -49,6 +54,7 @@ pub(super) enum NoValue {
     Number,
     WholeNumber,
     Colour,
+    Share,
 }
 
 impl NoValue {
@@ -56,9 +62,23 @@ impl NoValue {
         match self {
             Self::Colour => Text::new("inspector.refused.no_colour"),
             Self::Number => Text::new("inspector.refused.no_number"),
+            Self::Share => Text::new("inspector.refused.no_share"),
             Self::WholeNumber => Text::new("inspector.refused.no_whole_number"),
         }
     }
+}
+
+/// Returns what stands before a number beside others, such as `X`. The name is the way to it in the file.
+///
+/// Bevy keeps some colours as `x`, `y` and `z`, and our list of Bevy calls that unit `rgb`.
+pub(super) fn letter_of(name: &str, unit: Option<&str>) -> String {
+    let letter = match (unit, name) {
+        (Some("rgb"), "x") => "r",
+        (Some("rgb"), "y") => "g",
+        (Some("rgb"), "z") => "b",
+        _ => name,
+    };
+    letter.to_uppercase()
 }
 
 /// Returns the sign of a unit beside a number.
@@ -128,8 +148,19 @@ pub(super) fn number_for_file(
     let least = limit(&limits.least);
     let fraction = limit(&limits.most).map_or(fraction, |most| fraction.min(most));
     let fraction = least.map_or(fraction, |least| fraction.max(least));
+    let fraction = if number == Number::Time {
+        fraction.clamp(0., LONGEST)
+    } else {
+        fraction
+    };
     let text = written(fraction, number).ok_or(NoValue::Number)?;
     Ok(text)
+}
+
+/// Whether the ends of a range go up, and stay from 0 to 1.
+pub(super) fn is_share(ends: &[String]) -> bool {
+    let all: Vec<f64> = ends.iter().filter_map(|end| read_number(end)).collect();
+    all.is_sorted() && all.iter().all(|end| (0. ..=1.).contains(end))
 }
 
 /// What is smaller than this is left over from arithmetic, such as the -4.371139e-8 of a rotation.
@@ -138,11 +169,22 @@ const LEFT_OVER: f64 = 1e-6;
 /// Returns a number of a scene file as a person reads it: without needless zeros and without an exponent, and in the
 /// unit that `of_one` is for.
 pub(super) fn number_for_person(text: &str, number: Number, of_one: f64) -> String {
-    let Some(value) = read_number(text).filter(|_| number != Number::Whole) else {
+    let value = match number {
+        Number::Time => {
+            return read_time(text).map_or_else(|| text.to_owned(), |it| it.to_string());
+        }
+        Number::Whole => None,
+        _ => read_number(text),
+    };
+    let Some(value) = value else {
         return text.to_owned();
     };
     if of_one > 1. {
         return rounded(value * of_one);
+    }
+    if of_one < 1. {
+        // To the millimetre.
+        return (((value * of_one * 1e6).round() / 1e6) + 0.).to_string();
     }
     if value.abs() < LEFT_OVER {
         return "0".to_owned();
@@ -152,6 +194,33 @@ pub(super) fn number_for_person(text: &str, number: Number, of_one: f64) -> Stri
     match single.filter(|_| number == Number::Single) {
         Some(single) => single.to_string(),
         None => value.to_string(),
+    }
+}
+
+/// A longer time, about 3,000 years, has no use, and a fraction has too few digits for it.
+const LONGEST: f64 = 1e11;
+
+/// Returns the seconds of a length of time in a scene file.
+pub(super) fn read_time(text: &str) -> Option<f64> {
+    let ValueKind::Type { fields, .. } = read_value(text, Limits::default()).ok()?.kind else {
+        return None;
+    };
+    let Fields::Named { values, .. } = fields else {
+        return None;
+    };
+    let number = |name: &str| {
+        let mut all = values.iter();
+        let found = all.find(|it| it.name == name);
+        found.map_or(Some(0.), |it| read_number(it.value.text))
+    };
+    Some(number("secs")? + number("nanos")? / 1e9)
+}
+
+/// Returns both ends of a range in a scene file.
+pub(super) fn ends_of(text: &str) -> Option<[String; 2]> {
+    match read_value(text, Limits::default()).ok()?.kind {
+        ValueKind::Range { from, to, .. } => Some([from, to].map(|end| end.text.to_owned())),
+        _ => None,
     }
 }
 
@@ -166,6 +235,15 @@ fn written(value: f64, number: Number) -> Option<String> {
         Number::Single => {
             let single: f32 = value.to_string().parse().ok()?;
             single.is_finite().then(|| format!("{single:?}"))
+        }
+        Number::Time => {
+            // A fraction has no more digits than these for the time of a person.
+            let text = format!("{value:.9}");
+            let (seconds, rest) = text.split_once('.')?;
+            let rest: u32 = rest.parse().ok()?;
+            Some(format!(
+                "core::time::Duration {{ secs: {seconds}, nanos: {rest} }}"
+            ))
         }
         Number::Double | Number::Whole => Some(format!("{value:?}")),
     }
@@ -359,9 +437,14 @@ mod tests {
 
     #[test]
     fn a_unit_has_numbers_for_people() {
-        for (unit, typed, in_file) in [("deg", "60", "1.0471976"), ("%", "20", "0.2")] {
+        for (unit, typed, in_file) in [
+            ("deg", "60", "1.0471976"),
+            ("%", "20", "0.2"),
+            ("km", "6360", "6360000.0"),
+            ("km", "0.0125", "12.5"),
+        ] {
             let of_one = of_one(Some(unit));
-            let share = limits("0.0", "1.5");
+            let share = limits("0.0", if unit == "km" { "1e9" } else { "1.5" });
             let file = number_for_file(typed, Number::Single, of_one, &share).unwrap();
             assert_eq!(file, in_file);
             assert_eq!(number_for_person(&file, Number::Single, of_one), typed);
@@ -478,5 +561,28 @@ mod tests {
         fn a_text_comes_back(text: String) {
             prop_assert_eq!(text_for_person(&text_for_file(&text)), Some(text));
         }
+    }
+
+    #[test]
+    fn a_length_of_time_is_read_in_seconds() {
+        let text = "core::time::Duration { secs: 1, nanos: 500000000 }";
+        assert_eq!(number_for_person(text, Number::Time, 1.), "1.5");
+        let written =
+            |typed: &str| number_for_file(typed, Number::Time, 1., &ValueLimits::default());
+        assert_eq!(written("1.5").as_deref(), Ok(text));
+        let nothing = "core::time::Duration { secs: 0, nanos: 0 }";
+        assert_eq!(
+            written("-3").as_deref(),
+            Ok(nothing),
+            "no time is shorter than none"
+        );
+        assert!(written("soon").is_err());
+    }
+
+    #[test]
+    fn a_range_has_two_ends() {
+        let ends = ends_of("2.0..8.5").unwrap();
+        assert_eq!(ends, ["2.0", "8.5"]);
+        assert_eq!(ends_of("2.0"), None);
     }
 }

@@ -91,7 +91,7 @@ Enter or Space, before it was there for half a second. Escape and what you type 
 in one place for the whole app (`window/questions.rs`), so a new question needs nothing for it.
 
 What the app itself has to say stands in one card at the bottom end of the main window. At the
-top it would cover the buttons of a page. It never takes the focus and never goes away by itself.
+top it would cover the buttons of a page. It never takes the focus and never goes away by itself. While the app asks about unsaved work, the card waits, because it would cover the buttons that keep the work.
 
 - **One at a time.** The most important one comes first: a choice that was not saved, then a
   part that stopped, then the settings file, then the start, then an earlier crash. The card says how many follow.
@@ -147,7 +147,8 @@ of each.
 
 **What works today.** The frame has its bars, its panels, layouts and the command palette. A
 project opens in it with these panels. A bar shows only what works. The
-bars at the sides, and the project and the branch at the top left, are planned.
+bars at the sides have Scene and the panels, and the project at the top left opens its menu. The other places and the
+branch are planned.
 
 - **Scenes**, at the left, lists every `.bsn` file below `assets`. A click or Enter opens one in a
   tab in the middle. A file that comes, goes or gets another name is in the list within two seconds
@@ -166,9 +167,16 @@ bars at the sides, and the project and the branch at the top left, are planned.
 - **Inspector**, at the right, has the thing that was selected last: its name, its transform and all its parts, also those
   that the game adds by itself. Enter, or leaving a field, makes one step for undo. Escape brings the old value back. A comma counts as the
   point, and the unit can stand behind the number. Saving and closing take a text or a colour along that is still in a field, and closing
-  says which text is no value. When the 3D view is too busy to take a change, closing waits two seconds and then says that
-  it is still on its way. A change that the scene refuses meanwhile keeps the question open, with its name. A value that differs from its start has a brighter name, and beside it a button that brings the start back.
-  The room for that button is always there, so a change moves nothing. What has no field yet, such
+  says which text is no value. When the 3D view or the disk is too busy to take a change, closing waits two seconds and then
+  names what is still on its way. Saving waits for it once more, and nothing closes without it. A change that does not work meanwhile keeps the
+  question open, with the reason. When everything arrived, the question says "There is nothing to save now." and stays until the person answers.
+  A value that differs from its start has a brighter name, and beside it a button that brings the start back.
+  The room for that button is always there, so a change moves nothing.
+  A drag to the side on the letter or the name of a number changes it, and the 3D view follows. `Shift` goes ten times as
+  fast and `Alt` ten times as slow, and the whole drag is one step for undo. `Escape` brings back
+  the value from before, also after a save in the middle. A save, or an edit by an AI tool, splits the drag into more steps.
+  A colour follows in the same way while its picker is open, but that of a simple shape comes when the picker closes.
+  What has no field yet, such
   as a list, a file or another thing, shows its value with a lock and the reason. While the 3D view does not have the
   scene, the panel shows what the file says, and nothing can change.
   A simple shape has the row "Colour" below "Mesh". Each colour is a small file of the game, such as
@@ -204,35 +212,75 @@ While there is no picture, a card in the tab says why:
 | The disk of the project gives no answer for a minute | "Start it again" |
 | Another scene is in the 3D view | "Show this one" |
 
-When another program removes the file of an open scene, the picture stays and a bar above it says so, with "Save it
-again". When that fails, the reason stands there. When the file comes back with a mistake in it, the bar says that the app
+When another program removes the file of an open scene, the picture stays and a line at the bottom of it says so, with "Save it
+again". When that fails, the reason stands there. When the file comes back with a mistake in it, the line says that the app
 still has the scene from before. The scene stays in the list with "Not on the disk", also after its tab
 closed, and the bar at the bottom names it. All of it goes when the file is back.
 
 Save, Undo and Redo are in the menus, in the bar at the top, and on their usual keys. They are about the scene in the 3D
-view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. When a save
-fails, the same bar above the picture gives the reason. When another program changed the file and the scene has work
-that nobody saved, the bar asks: "Use the file" takes what the file has, and undo brings the work back. "Save over the
-file" writes the scene. "Compare…" and "Keep both" come beside them in 0.3.0. In a tight window the bar has only
-"Compare…", and its window has the rest. A file that is no scene any more has that button too. "Save all" in the File
-menu writes every open scene with unsaved work, also one without a tab.
+view, wherever the focus is. Only a text that has the focus takes the keys for undo and redo for itself. Undo and redo
+select what the step was about, so you see what came back. When a click loses two or more selected things, undo first
+selects them again, until the next edit. When a save fails, the same line over the picture gives the reason. With large
+text in a small window the words of such a line have the whole width, and the button stands below them with its name.
+The line can cover the whole view then, and longer words scroll. Over a card, such as that of an empty scene, and in the
+inspector it takes no more than half, and scrolls with its buttons. When another program changed the file and the scene
+has work that nobody saved, the line asks: "Use the file" takes what the file has, and undo brings the work back. "Save
+over the file" writes the scene. Undo that takes the work of the other program out of the scene brings the question
+back, so no save writes over that work by itself. "Compare…" and "Keep both" come beside them in 0.3.0. In a tight
+window the line then has only "Compare…", and its window has the rest. A file that is no scene any more has that button
+too. "Save all" in the File menu writes every open scene with unsaved work, also one without a tab.
 
 A tab with unsaved work has a dot before its name. A name that you still type in the tree and a thing that you still drag
 count as work too, and a save takes the name along. Before such a tab, its project, the app or a restart for a new
 version closes, one dialog names the scenes and offers to save them, to close without saving, or to cancel. It closes
 only when every scene is saved. When a save fails, the dialog stays and says why below that scene. A scene whose file is
 gone says there that all of it would be lost. "Close without saving" throws away the work that the dialog names, and no
-other. When the system ends the app, such as at a shutdown, nothing asks, and the work comes back at the next start.
+other. What happens stands above the scenes, and the buttons below them. The arrow and page keys show the rest when it does not
+fit. Below a scene that could not be saved stands "Save a copy elsewhere…", which opens the window of the system for choosing a
+place. The dialog then says where the work is, and closes only after "Close". Two scenes never go into one file, and the dialog
+waits while the window of the system is open. Before the app ends, it looks once more at every project, because a person can
+go on in another window. When only a game still runs, the dialog asks about
+that alone: "Stop the game and close?" When the system ends the app, such as at a shutdown, nothing asks, and the work comes back
+at the next start.
 
 The list also shows scenes with work from an earlier time that nobody saved, such as after a crash. "Not saved yet" stands
 below a scene whose file has older contents, and "Not on the disk" below one without a file. A click opens the scene with
-that work.
+that work. "The game starts here" stands below the scene that the game opens first. Wrensmith reads that from
+`src/lib.rs` or `src/main.rs`, when the code opens one scene as our templates do. Else it says nothing.
+
+"New scene…" below the list, in the File menu and on `Mod+N` asks for a name, a folder in `assets`, and whether the scene
+starts in 3D, in 2D or empty. What the first scene of the game has is chosen already. The scene then opens. It never goes
+over a file that is there, and a name that one of the three systems cannot have is refused with the reason.
+
+A right click on a scene has Open, Rename, Duplicate, Delete and Show the file. `F2` and `Mod+D` do the same
+while the list has the focus. Delete has no key, because the focus is in the search field: whoever empties the search with
+a key held down would delete a scene right behind it. Delete is also in the menu Edit and in the palette.
+
+- **Rename** is typed in the row. What is wrong with the name stands in a small box over the rows below, so none of them
+  moves. When scenes or code name this one, Enter asks once more: a tick changes the name in those scenes too, and it is on
+  from the start. All of it happens or nothing: when one of the files cannot be written, no name changes and a message
+  says why. Once it began, the window stays until the disk is done. An open scene keeps its steps of undo, its unsaved
+  work and what is hidden or locked in it. When one that uses it is open with unsaved work, the window says that its file
+  gets the new name when it is saved. What could not be read, of the scenes or of the code, it says too. The code of the game stays as it is, and the
+  window names the files that have the old name. The old name given back does the same in the other direction.
+- **Duplicate** writes a copy beside it, such as `first-2.bsn`, also with what is not saved.
+- **Delete** moves the file to the trash of the system, and a message says so. It asks first when other scenes or the code
+  name it, when the game starts with it, or when it has unsaved work. With "Save and delete" the trash has that work too,
+  and without saving it gets the scene as it was saved last. Once the work is in a copy elsewhere, the
+  window says that only the scene goes, as it was saved last. When the system takes nothing into its trash, the file stays
+  and a message has the reason. The words are "Recycle Bin" on Windows and "Trash" on macOS and Linux, as those systems
+  write them.
+
+A scene with work from an earlier time has to open before its file can change, and one without a file has to be saved.
+None of this is a step of undo in a scene. You give the old name back, or put the file back from the trash.
 
 The panel "In this scene" shows every thing of the scene in front as a tree, with the scene at the top and the number of its
 things. A thing without a name shows in grey what it is. What is chosen here is chosen in the 3D view too, and the other
 way round, and the tree opens itself so far that you see it. A click only chooses, and the arrow of a row opens it. `F2`,
 a double click or the right-click menu changes a name. `Enter` or a click elsewhere keeps the new name, and `Escape` the
-old one. `Delete` removes what is chosen, with everything in it.
+old one. `Delete` removes what is chosen, with everything in it. Then the thing behind it is chosen, or else the one before
+it or around it, so the keys go on from there. When the last thing goes, nothing is chosen. In the 3D view `Delete` leaves
+nothing chosen.
 
 Drag a row between two others, or onto one to put it in there. What is chosen goes along. `Alt` with the arrows does the
 same. A thing keeps its place in the world when it goes into another one, and only the running 3D view knows that place.
@@ -242,10 +290,37 @@ So without the view such a move stays undone, and the panel gives the reason bel
 thing looks different in its new place, which happens to a turned one in something that is scaled unevenly. Each of these changes is one
 step of undo.
 
+`Delete` right behind a click in the view is for what that click chose. Until the view says what that is, everything that
+a person does to a scene waits, and then it goes in its order. When the view does not say it within two seconds, a
+command for the chosen things does nothing and a message says so, until the person chooses something again. A click on a
+dim view is the same. What was pressed behind that command does not happen
+either, such as undo, but a save always does. Closing waits in the same way before it asks about unsaved work.
+
 The field above the tree finds things by their names, or by what they are when they have none. The tree then shows what
 it found with everything around that. `Enter` chooses the first one, and `Escape` shows the whole tree again.
 Meanwhile only what it found can be chosen, so `Delete` and the other commands never reach a thing that you do not see,
 apart from what is inside a thing that it found. The search ends when you choose something else in the 3D view, or when another scene comes to the front.
+
+`Mod+G` puts what is selected into a new group, which comes in the place of the first thing and stands in the middle of
+them. Everything stays where it is in the world. A group has the sign of a folder. It is a thing that does nothing but hold others, so `Mod+Shift+G`
+takes the things out of it and removes it. Anything that is more than that says so and stays. When a group is hidden or locked while you take it
+apart, its things stay so. Something that looks different in its new place, because what is around it is scaled unevenly,
+says so in a message. A group stays when a value in the scene points to it by its name.
+
+The eye at the end of a row hides a thing in the 3D view with everything in it, and the lock lets a click there go past
+it. Both show on a selected row, below the pointer, and always when they are on. The names of what is hidden along with
+a thing are grey too, and only the thing that hides them shows its eye. `H` and `L` do the same for what is selected.
+They change how you see a scene while you work: the file, the list of undo and the game have nothing of it. A hidden or
+locked thing can still be chosen in the tree, and it has no handles.
+
+The 3D view does not delete, cut, duplicate or move a thing that is hidden itself or sits in something hidden, and it
+pastes nothing beside one. It says why. Copy works. A thing that shows can have something hidden inside, and that goes
+along when you move or copy it. When you delete or cut it, a message says that something hidden is gone too, and has a
+button for undo.
+
+When you hid everything, a line at the bottom of the picture says so and has a button that shows it all. Everything is
+as you left it when you open the scene again. When a thing has another name or place by then, it shows and is not
+locked.
 
 Cut, copy, paste, duplicate, rename and delete are about what is selected, in the 3D view as in the tree. What you paste
 comes behind the thing that was selected last, or at the end of the scene, and is selected then. It can come from another
@@ -268,7 +343,20 @@ too.
 
 Two buttons in the bar have the steps: one for moving, with those for scaling in its list, and one for turning. Their
 lists switch Snap on and off and say how large a step is, and choosing a size switches it on. The handles and the keys
-take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line.
+take the same steps, and the next start of the app still has them. In a narrow view the bar goes on in a second line and
+shows only icons, and one button "View" below it has what the bar at the end has. In a view that is also low, such as
+with a panel open below, one line has the four tools and "View", and the axes and the steps are in the Edit menu.
+
+`End` puts the selection on the ground, and the Edit menu and the right-click menu have it too. Each thing falls by
+itself, the lowest one first, until it stands on what is below it. What is in one group stays together. Without
+anything below, it comes to stand at the height 0. A thing that stands partly in the ground goes up, and one that is
+wholly below everything goes up to the height 0.
+
+At the other end of the view two buttons say how it shows the scene. "Lit" shows it with its lights, "Unlit" in the own
+colours of everything, and "Wireframe" with the edges of every triangle, when the graphics card can draw those. "Show"
+has the grid, the marks of lights, cameras and empty things, and the sky. What you hide there stays hidden at the next
+start of the app, and the look begins with "Lit". Nothing of it changes the scene. A flat scene has only "Show". The
+View menu has all of it.
 
 The button "World" in the bar says whose axes the handles and these steps follow. With "Own" they are those of the
 thing that was selected last. The Edit menu has both choices too.
@@ -291,9 +379,11 @@ same.
 | `Control` while you drag a handle, `Command` on a Mac | Goes in steps, or freely while Snap is on |
 | `Shift` and drag a handle | Leaves the things where they are, and moves a copy |
 | `Alt` and drag | Turns the camera around what is under the pointer |
-| Middle button | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |
+| `Alt` and drag with the right button | Comes nearer to what was under the pointer, to the right or up, and goes away again to the left or down |
+| Middle button, also with `Alt` | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |
 | Wheel | Comes nearer to what is under the pointer. With `Shift` it slides |
-| Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and up and down can be turned around |
+| Click with the right button | Selects what is under the pointer, unless it is selected already, and opens the menu of the tree |
+| Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and the switch "Invert up and down in the 3D view" in the editor settings changes the direction |
 | `Escape` | Takes a box or the drag of a handle back |
 
 - Each selected thing has an orange line with a dark edge around it, also where something stands
@@ -302,6 +392,9 @@ same.
   A light, a camera, and a thing without a body have a mark of the same size at every distance. A
   click on the mark selects the thing. Each of the three kinds of marks can be turned off.
   A thing whose model or picture is still read has no mark, and gets one when the file fails.
+- The keys for flying are where an American keyboard has them: `W`, `A`, `S` and `D` on a German keyboard, and `Z`, `Q`, `S`
+  and `D` on a French or Belgian one. On Dvorak, Colemak and BÉPO they stay with their letters, because GPUI 0.3.0 does
+  not say where a key is.
 - A hidden thing cannot be selected in the view.
 - A drag goes on when the pointer leaves the view. The app sends the places outside too, also below
   zero, for as long as a button is down.
@@ -311,7 +404,19 @@ same.
   scene, and each move is one step to undo. A blue frame and a line over the bottom say so for the whole time. A locked
   camera can be looked through and stays where it is. In a low view the line has only the name and the button. Planned
   for 0.3.0.
-- Top, Front and the other straight sides show no depth. Turning the camera brings the depth back.
+- Top, Front and the other straight sides show no depth. Turning the camera brings the depth back. A click with the right
+  button keeps the side, and a flight leaves it.
+- `7`, `1`, `3` and `5` show the scene from the top, the front, the right and in perspective, as in Blender and Godot. They
+  follow the place of the key, so a French or Belgian keyboard needs no `Shift` for them. Windows and Linux send `End` for
+  the `1` of the number pad while Num Lock is off, and then it puts the selection on the ground.
+- The mark below the bar shows where X, Y and Z point. A click on a letter looks along that axis, and a click on the ball
+  without one from behind. The button "Perspective" has the same choices for the keyboard. A view without room for the
+  mark leaves it out.
+- Where the two bars do not fit beside each other, the second one becomes one button, "View". Its menu has the sides, the
+  surfaces, what shows, and the speed. Where the tools alone do not fit on one line, as in the smallest window with
+  large text, "World" and the two steps show only their icon. Their tip and a screen reader still say the value.
+- The button with the speed says how fast the camera flies. The wheel changes it during a flight. It stays until the app
+  closes, and then it is 4 m/s again. A second window that is open already keeps its own speed.
 - Several things turn and scale around their middle. What is inside another selected thing moves
   with that one. "Local" takes the axes of the thing that was selected last.
 
@@ -321,8 +426,8 @@ same.
   side have the full height, and the bottom is as wide as the middle. In the pictures the assets
   also lie under the tree. A side of its own can close, open and keep its size.
 - You drag a tab or the title of a panel to another place, or an edge to make a side larger. A right-click on the
-  title or the tab, or `Shift+F10`, has the same as commands: fill the window, move, and hide or close. They stand in the
-  menus too, and the palette has all of them with their [keys](menus.md#only-in-the-command-palette). Only the mouse
+  title or the tab, or `Shift+F10`, has the same as commands: fill the window, move, and hide or close. In the tree of a scene
+  and in a field the keys open the menu of those. The commands stand in the menus too, and the palette has all of them with their [keys](menus.md#only-in-the-command-palette). Only the mouse
   can split an area into a new one.
 - The parts of a split keep their shares in every window. A hidden part keeps its share too, and
   the others divide its room.
@@ -338,17 +443,14 @@ same.
   drop it appears at that edge, and the panel opens the side.
 - A hidden panel comes back where it was. A panel keeps its content when it moves, and when you
   choose another layout.
-- The layout button at the top, which goes into the cog in 0.3.0, has the layouts, every panel and the sides, under
-  headings. A mark stands before what you see now. What cannot do anything now, such as an empty side, is not there.
-  The picture of it has no sides.
-- A tab has a name and no icon, which differs from the pictures. The dock of GPUI Kit 1.2.0 draws
-  either the name or a view of ours, and a tab with our view has no name for a screen reader.
+- A tab has the icon and the name of its panel, and that of a scene has the mountain.
 - A command works on the panel with the focus, and also while its tab has the focus.
-- **When there is little room,** the middle keeps 480 by 300 pixels, or 55% of the width and 60%
+- **When there is little room,** the middle keeps 480 by 300 pixels, or 55% of the width and half
   of the height in a smaller window. The sides get smaller first. When both would become less
   than 220 pixels wide, one closes, and the one that you opened last stays, also after a restart. The bottom closes
   whole and leaves no strip, because its buttons stand in the bar at the left. These sizes grow with the text. With more
-  room everything comes back. The picture of the smallest window shows none of the sides and no bottom.
+  room everything comes back. The bottom opens by itself only when there is room for it beside 60% of the height for the
+  middle, and gets up to half. The tab in front stays in sight. The picture of the smallest window shows none of the sides and no bottom.
 
 **The command palette** lists every command of the menus with its keys and its menu, and also those
 that have no menu item. You can type words in any order. When nothing fits, one wrong letter in a
@@ -363,8 +465,9 @@ errors, warnings and the MCP button.
 
 ### The places
 
-Planned from 0.3.0 on ([ADR 0057](adr/0057-places-at-the-left.md)). The [roadmap](roadmap.md) says which release brings
-which place.
+The bars at both sides are in the app, with Scene as the first place, its dot, the panels and "Show names"
+([ADR 0057](adr/0057-places-at-the-left.md)). The rest of this part is planned from 0.3.0 on. The [roadmap](roadmap.md)
+says which release brings which place.
 
 | Place | What you do there | Its own panel at the bottom |
 | --- | --- | --- |
@@ -397,7 +500,7 @@ which place.
 - A dot in the colour of the text says that something in this place is not saved. Yellow stays for the agent. A screen
   reader says "Code, not saved yet".
 - To a screen reader the places are one group of which one is chosen. One press of Tab reaches the group, and the
-  arrow keys go through it. `F6` goes to the bar as to a panel.
+  arrow keys go through it. `F6` goes to each bar as to a panel.
 - A second click on an open panel hides it, and the view gets the room. An open panel has its name and a minus at its
   top, in a row of 32 pixels, as high as the tabs. A click on the chosen place changes nothing.
 - **A minus hides, and an x ends or closes.** The inspector, the agent and the panels at the bottom have a minus with the
@@ -466,15 +569,18 @@ which place.
 - The branch comes from the files of Git, and nothing of a project runs for it. Its menu is the Branches screen.
   Below Pull, Commit and Push stands in small words what each one does.
 
-**The cog** at the far top right opens a menu: Settings, Project settings, Shortcuts and AI tools, then Theme, Text size and
-Layout, which change at once, and Check for updates. Each entry also stands in one of the [menus](menus.md), so nothing
-is only there.
+**The cog** at the far top right opens a menu: Settings and Shortcuts, then Theme, Text size and Layout, which change at
+once, and Check for updates. Project settings and AI tools come with their pages. Each entry also stands in one of the
+[menus](menus.md), so nothing is only there.
 
 **In a small window** parts go in this order: the word of the project beside its badge, the branch, and then Save, Undo
-and Redo, which the menus and keys still have. Last the bars at both sides go. A button at the top then has the name of
-the place, and its menu has all places with their names and dots, and the line above Git. "…" has the panels, the branch and the rest.
+and Redo, which the menus and keys still have. Last the bars at both sides go: when the window is
+less than 480 pixels wide at 100%, or too low for the longer bar. A button at the top then has the name of the place, and
+the dot of unsaved work. Its menu has the places with a mark at the one where you are, and below a line the panels of
+all sides, with a mark at each open one. The button pushes Play aside, and the cog keeps its place. The board has "…"
+there, which is not needed, because the panels stand with the places.
 
-**In a low window** the last places go behind a button "…" below the others, and the panels below stay. Its menu has
+**In a low window** (planned with the second place) the last places go behind a button "…" below the others, and the panels below stay. Its menu has
 them with their names, dots and the line above Git. The button has a dot when one of them has one, and a field when
 one of them is chosen: blue while you work in that place, and grey while you work in a panel. All eight places and
 five panels need 541 pixels at 100%, or 671 with names. The smallest window has 426 on macOS, and about 398 where the
@@ -522,7 +628,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 
 | What | How |
 | --- | --- |
-| A panel | `panels::add(PanelKind::new(name, title, side, order, build), cx)` at the start of the app. The name stands in files, so it never changes. The View menu, the layout button and the palette get it by themselves |
+| A panel | `panels::add(PanelKind::new(name, title, side, order, build), cx)` at the start of the app. The name stands in files, so it never changes. The View menu, the bar at its side and the palette get it by themselves |
 | A tab for one kind of file | `documents::add(kind, build, cx)` at the start of the app. `documents::Open` opens a file. The layout of the project keeps the open ones, and a layout with a name leaves them out |
 | A part of a bar | `bars::add(Spot::Errors, build, cx)`, with the `Spot` that is meant for it. It redraws when its own view changes. Words at the bottom use `StatusWords`, which ends with dots when there is no room, and has all the words in its tooltip and its name |
 | A command | `item` or `item_with_keys` of `Menus`, in `add_items` of the feature. `command` and `command_with_keys` add one that stands only in the palette |
@@ -533,14 +639,25 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
 - **Terrain** is a tool of the 3D view, beside move, rotate and scale. Its brushes appear at
   the left when you choose it or select the ground.
 - **In this scene** is the tree at the left, with the things of the open scene. Only the files have the name
-  **Scenes**, and only the place is called **Scene**. Planned for 0.2.0.
+  **Scenes**, and only the place is called **Scene**.
 - **The eye in the tree** hides a thing only while you work. Its tip says "Hidden here. Players still see it".
-  The value Visibility in the inspector hides it in the game. Planned for 0.2.0.
-- **"You cannot see this, because Creatures is hidden."** Such a line stands at the bottom of the inspector when
-  a chosen thing cannot be seen and the app knows why, so no value moves when it comes or goes. Its button repairs
-  the reason, as one step to undo. Without a reason there is no line. Planned for 0.2.0.
+  The value "Shown" in the inspector hides it in the game, and its tip says so.
+- **"You cannot see this, because Creatures is hidden."** Such a line comes over the bottom of the inspector, where it moves no value, when
+  a chosen thing cannot be seen and the app knows why: it or something around it is hidden, its size is zero, a file
+  is missing or broken, it has no shape or no material, or it is outside of the view or too far away. Its button
+  repairs the reason, as one step to undo, or brings the camera there. For a file it opens the list of problems, and "Choose another file…" puts another
+  model of the project in place of one that is missing or broken.
+  While Move, Turn or Scale is chosen, the line also says when a thing cannot be moved, because it or something around it
+  has no Transform, and gives it one.
+  For a thing that the eye in the tree hides it says "This is hidden here. Players still see it.", and "Show it" turns
+  the eye on again.
+  Without a reason there is no line, and none comes while the camera moves.
 - **A line about the scene lies over the bottom of the picture,** such as "island.bsn is not on the disk any more" with
-  "Save it again". The picture never moves or changes its size for it. Planned for 0.2.0.
+  "Save it again". The picture never moves or changes its size for it. When two scenes are inside each
+  other, perhaps through others, a game shows nothing of them. An undo can bring that back, and a file written by hand can
+  have it. The line then names both, and the button names the scene in this one that leads there, such as "Take town.bsn
+  out". It is one step for undo, and the thing that had it stays with its name and place. When both scenes are further
+  inside, the line says that you can repair it there too. It goes away by itself when another program repaired it.
 - **The button Play** says in its tip which scene it starts, such as "Play from title_menu, the first scene".
   The arrow beside it has a menu: from the first scene, this scene, or in its own window. Play builds by
   itself, so "Build" and "Run the game" do not stand beside it once it works. It is off only when the scene
@@ -556,7 +673,9 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   however much there is to add. Typing turns it into one list of matches. The groups with pictures come in 0.3.0.
   The list is built, with a heading for each group: eight shapes, three lights, a camera, and the models and other
   scenes of the project. They are for a scene in 3D. A scene that would bring the open one into itself
-  is refused with the reason, also through other scenes, and the same counts when you paste. Enter puts the thing where the middle of the view meets the ground,
+  is refused with the reason, also through other scenes, and the same counts when you paste. Light from a picture of the sky
+  takes only a picture with six sides, because the game stops with another one, and an AI tool gets the same answer. Enter puts the thing where the middle of the view meets the ground,
+  on top of what stands there, also of a roof that you look down on,
   and selects it. The search also knows the names of other programs, such as sphere and torus. An empty scene has a
   button that opens the list.
 - **Panels at the bottom** are Assets, Terminal, Console and Problems in every place. A place can have one of its own,
@@ -590,8 +709,9 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   every window, with the name of the project in each line. So you can stop a build of another
   window, and its card then says that the build is stopped. When a window closes, its build ends
   and the list says so. A check of this computer, a new project and a scene that opens or is saved
-  only come into the list after 3 seconds, because they are often done at once. "Stop" closes the
-  tab of a scene that opens. A save has no "Stop", because a file is saved whole or not at all. The game that plays has its buttons at the top,
+  only come into the list after 3 seconds, because they are often done at once. So does
+  a thing or a colour that first needs a file in the game. "Stop" closes the tab of a scene that opens. A save has no
+  "Stop", because a file is saved whole or not at all. The game that plays has its buttons at the top,
   and does not stand in the list.
 - **A yellow dot** marks what the agent changed and you have not checked yet. Its
   tooltip and its label for screen readers say the same.
@@ -670,6 +790,19 @@ what Cargo starts has changed, or the answer was taken back. The app looks when 
 before a scene opens or a build starts, and every two seconds while a build or a game runs. The question
 agrees to nothing. "Look at the new folder" leads to the question about trust, and Escape leaves the
 window with nothing running. Its page then says why.
+
+When another folder is in the place, the question also names each scene of the old one that is not saved, with "Save a
+copy elsewhere…" below it. The focus starts there, and the question scrolls so far that the button is in sight, also with large text in a small window. A text that you still typed in a field is in the copy. What you do not
+save stays in the recovery data, and comes back when you open your own folder. It also does after the folder moved, on a disk that tells one folder from
+another for good. Where it does not, as on many USB sticks, the question asks for a copy instead. When that
+data could not be written, or nobody knows whether it was, no key and no other way out closes the question. Then only a
+copy or "Close without saving" does. While a copy is on its way to a disk that gives no answer, you can choose another
+place. Nothing of this reads or changes the new folder, unless you choose a
+place in it yourself.
+
+A folder that moved while it was open is the same project at its new place. When you open it there, the old window closes
+with its work kept, and the new one has that work. Only work that could not be kept holds the old window open, with the
+same rows.
 
 A folder that is away, for example because its disk is not connected, asks nothing. The bar at the bottom
 says it, a build and a game end, and nothing starts. When the folder is back, the app builds again and
@@ -790,16 +923,28 @@ from the type, so the components of a game work the same way. The design has
 
 These rules hold for every component:
 
-- **Colour of a shape:** a simple shape has a row "Colour" right below "Mesh". Each shape has its own. Planned
-  for 0.2.0.
+- **Colour of a shape:** a simple shape has a row "Colour" right below "Mesh". Each shape has its own.
 - **Changed values:** a value that differs from its start value has a brighter name and a button
   to set it back. Neither moves or resizes a field.
 - **What it does:** point at a name to read what it does, the start value and the name in Bevy.
   Bevy has its own text for most of the fields. Our plain names come first.
 - **Seldom needed:** the values you use most are open. The others stand behind "6 more".
+- **A busy view:** when the 3D view needs more than a second to say the values, the inspector shows what the file says.
+  A new component stands there by its name, and a line says that its values come. What was there before stays with
+  its values. For another thing it shows all names, until the view answers.
 - **Brought along:** a component can bring others with it. A camera brings 17 or more. Those
   with values for you stand in groups below it. Those that Bevy keeps for itself share one
   closed line at the end.
+- **The sky:** "Sky" in "Add something" is one step for the whole sky. It adds the sky as a thing of its own, a sun
+  when the scene has none, and what each 3D camera needs to show it. A camera that comes later gets that too. Two kinds
+  of cameras keep what they have: one that draws on top of another gets no sky, because that would hide the picture
+  below, and one with a light from pictures keeps that light. A scene has one sky: adding another one selects the
+  first, and gives the cameras what they miss. A sky in another scene that stands in this one counts too, and the app
+  says so. It also says when no camera shows the sky. The component "Sky of real air" does the same as "Sky", because
+  each thing that stands in the scene would put the middle of the planet there. The 3D view shows the sky as the game
+  does. "Sky" in its menu "Show" hides it there, and so does the eye of the sky in the tree.
+- **Large lengths** of a planet are in kilometres, and the file keeps metres. The ground of the sky is a colour that Bevy
+  keeps as three numbers from 0 to 1, so its fields are R, G and B, and a screen reader says the words.
 - **Whole scene:** values that belong to the whole scene, such as the background colour, show
   when you select the scene in the tree. Bevy calls them resources.
 - **Not listed by Bevy:** Bevy leaves 219 of its components out of its own list. The useful ones
@@ -808,13 +953,36 @@ These rules hold for every component:
   name with the line of code that would change that. In Bevy itself this holds for the sky of
   real air (`Atmosphere`) and typed text (`EditableText`). `Exposure` and a few others are
   readable as a whole, without their parts. We write fields for the ones people need.
-- **Needs more of Bevy:** some parts are in Bevy and not in a new game, such as the ready cameras, light with
-  rays (Solari) and the endless grid. The window "Add component" shows them like the others. Adding one shows
-  the line that `Cargo.toml` gets, and adds the part and the line as steps that you can undo. When the game
-  needs lines in its code too, the same question shows them, exactly as they have to stand in `main`.
+- **Needs more of Bevy:** some parts are in Bevy and not in a new game, such as the ready cameras, light with rays
+  (Solari) and the endless grid. The window "Add component" shows them like the others. The 3D view is built without
+  some of them, and then the window says that the part shows in the game alone. A part that needs a shape first cannot
+  be added there yet: the shape for light with rays, and the one with very many triangles. DLSS of NVIDIA cannot either,
+  because a game with it builds only with their SDK (#439). A group without a box comes with the menus of a game. Before
+  a part is added, a question shows the line that `Cargo.toml` gets, with the feature such as `bevy_solari`. When the
+  `wrensmith_loader` of the game is from an older Wrensmith, the question leads to the newer one first and writes
+  nothing itself. When its line is a fork, a branch or another choice of the person, the app shows what to do.
+  Undo takes back the component only, and the question says that the lines stay. One too many breaks nothing, and a
+  scene on the disk or the code of the game can need it. When the game needs lines in its code too,
+  the same question shows them with a button that copies them, exactly as they have to stand in `main`. Those are
+  for the person, because nobody else knows where they belong.
   Single values can need more of Bevy as well, such as the soft shadow of a lamp, and ask in the same way.
-- **Needs another computer:** a part such as light with rays says before you add it that this graphics card
-  cannot show it, and what it needs. You can add it all the same, for players with another computer. For some
+- **On a camera only:** a part such as Bloom does nothing on a lamp. When the selected thing is no camera, the
+  question asks which camera of the scene gets it, and leaves out those that have it. In a scene without one, a
+  button adds a camera there.
+- **Not now:** what the thing has already stays in the list with a mark. So does what neither the 3D view nor our list can write yet,
+  and what needs a value first that the app cannot give. Below the list stands why, and a screen reader says it
+  with the name. The window opens at once, also while the 3D view is busy: what the view can read stands in
+  `data/bevy/not-in-view.txt`, and a test of the engine keeps that list right.
+  Right behind a click in the 3D view, the window waits until the view says what was clicked on, as Delete does.
+- **Not yet, for a whole group:** the menus of a game, sound and the states of a game come later. Their groups
+  stand below the others, and one sentence above the list says what they wait for.
+- **More than one thing:** when several things are selected, all of them get the component in one step of undo, and
+  the title says how many they are. Those that have it already stay as they are. When only some can take it, such as
+  the cameras among them, the app says so before it comes.
+- **Used lately:** the last eight components that the person added, in any project, are the first group.
+- **What it does:** each component says it in our own words, from `says` in `data/bevy/parts.toml`.
+- **Needs another computer:** a part such as light with rays says before you add it that not every computer can
+  show it, and what it needs. You can add it all the same, for players with another computer. For some
   parts Bevy ends the whole game on a computer without it, and the text says so.
 - **Feathers is left out:** Bevy has buttons, colour pickers and lists of its own for editors
   (`bevy_feathers`), and says that they are not meant for the menus of a game. We offer the parts of

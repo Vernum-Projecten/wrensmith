@@ -86,6 +86,9 @@ jobs:
           else
             cargo run --release --locked -p wrensmith --example whole_app
           fi
+      # Q-10. It fails when the click in the middle takes longer than 100 ms, and the log has the numbers.
+      - name: Click while a build needs the whole computer
+        run: cargo run --release --locked -p wrensmith --example pictures -- --speed work
 
   random:
     name: random (${{ matrix.os }})

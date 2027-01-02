@@ -51,6 +51,19 @@ paths: ["**/*.rs", "**/tests/**"]
 - Our own parts call `.test_support()` before `.track_focus(..)`.
 - To prove that something is disabled, try to use it and see that nothing changed.
 - Wait with `wait_for` and a limit, outside the window update.
+- Wait for what the next step needs, such as the row that is clicked, and not for any row. Answers come later on a busy computer.
+  To show that a red test was too early, let that answer wait 50 to 400 ms and run it again.
+- Windows and Linux have their menus in the window, so a small window has a row less there. On a Mac,
+  `cx.set_global(Menus::new(OperatingSystem::Linux))` before the start shows that row too. Use it for the smallest window.
+- Set the size of the text with `size_text`, which writes it into the settings file. `set_look` does not stay, because
+  the app reads that file again.
+- The desk answers first and gives the 3D view its turn after that. Look at the desk once more before you check the view.
+- `settle` moves the clock of the test by two seconds. Do not call it while another thread works, because a time
+  limit of the app runs out then. The same goes for `advance_clock` while an answer is on its way.
+- `wait_so`, `wait_words` and `wait_id` move it too, faster than a busy disk works. When the app has a time limit for the
+  disk, hold the disk back with the file `silent`, and wait for its work with `wait_for_the_disk`, where the clock stands still.
+- Keep what a key or a click ends, such as an engine, before you press it. The next one can be there already.
+- A test that fails now and then: `cargo nextest run --locked -p <crate> --stress-count 200 -E 'test(<name>)'`.
 - What a screen reader says, typing with an input method, and the clipboard of the system
   need a check by a person on each system.
 

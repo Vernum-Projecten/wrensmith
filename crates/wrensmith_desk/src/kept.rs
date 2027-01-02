@@ -6,8 +6,10 @@ use std::path::Path;
 
 use tracing::warn;
 use wrensmith_link::message::PathInProject;
-use wrensmith_project::{ProjectPath, ProjectRoot, trust};
-use wrensmith_scene::file::{self, Belongs, Recovered, Recovery, SceneName};
+use wrensmith_project::{ProjectPath, ProjectRoot};
+use wrensmith_scene::file::{self, Belongs, Recovered, Recovery};
+
+use crate::disk;
 
 /// A scene with unsaved edits that an earlier desk kept.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -23,26 +25,18 @@ pub struct Kept {
 ///
 /// [`LoadScene`](wrensmith_link::message::LoadScene) opens one with these edits, also when its file is gone. So ask
 /// before the scenes are open, or leave out the open ones. Everything that tells a person about kept work asks this, so
-/// two places never say different things. Edits of another project that was in the same place before are left out, and
-/// stay where they are. It waits for the disk.
+/// two places never say different things. The edits of a project go along when its folder moves on its disk. Those of another
+/// project that was in the same place before are left out, and stay where they are. It waits for the disk.
 ///
 /// # Errors
 ///
 /// Returns what the system answered about the folder, unless there is none yet.
 pub fn kept_scenes(recovery: &Path, project: &ProjectRoot) -> io::Result<Vec<Kept>> {
-    let identity = trust::identity(project);
     let mut scenes = Vec::new();
     for file in Recovery::left_behind(recovery)? {
         match Recovery::read(&file) {
             Ok(found) => {
-                let name = SceneName::new(found.file.as_str(), identity.clone());
-                let belongs = name.belongs(&file);
-                let scene =
-                    belongs.and_then(|belongs| scene_of(&found, project).zip(Some(belongs)));
-                scenes.extend(scene.map(|(scene, belongs)| Kept {
-                    scene,
-                    is_perhaps_of_another_project: belongs == Belongs::Perhaps,
-                }));
+                scenes.extend(scene_of(&file, &found, project));
             }
             // Nobody knows whose it is. Whoever opens that scene hears of it.
             Err(error) => warn!(%error, "kept edits of a scene cannot be read"),
@@ -54,14 +48,23 @@ pub fn kept_scenes(recovery: &Path, project: &ProjectRoot) -> io::Result<Vec<Kep
     Ok(scenes)
 }
 
-/// Returns the scene when it belongs to this project and the file does not have all of it.
-fn scene_of(found: &Recovered, project: &ProjectRoot) -> Option<PathInProject> {
-    let inside = Path::new(&found.file).strip_prefix(project.folder()).ok()?;
+/// Returns the scene when it belongs to this project and the file does not have all of it. `data` is the file with the
+/// edits.
+fn scene_of(data: &Path, found: &Recovered, project: &ProjectRoot) -> Option<Kept> {
+    let file = Path::new(&found.file);
+    // Without an identity of its project it has the full path.
+    let inside = file.strip_prefix(project.folder()).unwrap_or(file);
     let place = project.resolve(inside).ok()?;
+    let name = disk::name_of(&place, project);
+    let belongs = name.belongs(data)?;
     // A link can lead to another place since.
-    let is_it = place.absolute().display().to_string() == found.file;
+    let is_it = name.is(&found.file);
     let is_unsaved = found.scene.has_unsaved_edits() && !is_in_the_file(found, &place);
-    (is_it && is_unsaved).then(|| PathInProject::new(&place).ok())?
+    let scene = (is_it && is_unsaved).then(|| PathInProject::new(&place).ok())??;
+    Some(Kept {
+        scene,
+        is_perhaps_of_another_project: belongs == Belongs::Perhaps,
+    })
 }
 
 /// Whether the crash came after a save.

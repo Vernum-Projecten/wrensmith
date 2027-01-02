@@ -42,7 +42,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Projects, the start screen | | FST-1 | 1, in the app |
 | Show the folder | | PRJ-2 | 1, in the app |
 | Stop trusting this project | | PRJ-4 | 1, in the app |
-| New scene | `Mod+N` | SCN-42 | 1 |
+| New scene… | `Mod+N` | SCN-42 | 1, in the app |
 | Open scene… | | SCN-42 | 1 |
 | Save, Save as…, Save all | `Mod+S` | SCN-2, SCN-42 | 1 |
 | Import files… | | AST-2 | 1 |
@@ -54,7 +54,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 | Close tab, for a scene that has the focus. Else Close window | `Mod+W` | SAV-2 | 1, in the app |
 | Close project | | SAV-2 | 1, in the app |
 
-The name of the project at the top left opens a menu of its own. It is planned for 0.3.0.
+The name of the project at the top left opens a menu of its own.
 
 | Part | Items |
 | --- | --- |
@@ -75,9 +75,10 @@ The name of the project at the top left opens a menu of its own. It is planned f
 | Select, Move, Turn, Scale: what the handles in the 3D view do | `Q`, `W`, `E`, `R` in the 3D view | SCN-7 | 1, in the app |
 | Use the axes of the world, Use the axes of the thing | | SCN-7 | 1, in the app |
 | Put this camera where I look, Put this light where I look. Only the one that fits the chosen thing works. A point light has neither, because it shines the same in every direction | | SCN-60 | 1 |
-| Group, Ungroup | `Mod+G` | SCN-43 | 1 |
+| Group, Ungroup | `Mod+G`, `Mod+Shift+G` in the 3D view and the tree | SCN-43 | 1, in the app |
 | Line up and spread out | | SCN-21 | 1 |
 | Snap, on or off, and the size of its steps. `Mod` during a drag does the opposite | | SCN-7 | 1, in the app |
+| Put on the ground | `End` in the 3D view. The menu bar of macOS has it without its key | SCN-7 | 1, in the app |
 | Find, Find in the project | `Mod+F`, `Mod+Shift+F` | COD-2 | 1 |
 | Go to definition, Rename name, Format | | COD-4, COD-6 | 1, later |
 
@@ -90,10 +91,11 @@ search field is built, and the groups with pictures come in 0.3.0.
 | Item | For | Phase |
 | --- | --- | --- |
 | Empty thing, Shape, Light, Camera | SCN-22 | 1 |
+| Sky | SCN-54 | 1, in the app |
 | Picture (2D scene) | SCN-46 | 1 |
 | Tiles, Moving picture (2D scene) | SCN-47, SCN-48 | 2 |
 | Asset from the project… | SCN-22, AST-6 | 1 |
-| Component to the selection… | SCN-8 | 1 |
+| Add component… (to the selection) | SCN-8 | 1, in the app |
 | Template, New template from the selection | SCN-11 | 2 |
 | Collision shape | SCN-24 | 2 |
 | Sky, fog and time of day | SCN-25 | 2 |
@@ -123,15 +125,17 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Find a command… | `Mod+Shift+P` | DSK-6 | 1, in the app |
 | Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, with the first panel. Mixer later |
 | Left side, Right side, Bottom | | DSK-7 | 1, with the first panel |
-| Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel | `Shift+Escape` for the first | DSK-7 | 1, with the title of a panel |
+| Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel | `Shift+Escape` for the first | DSK-7 | 1, in the app |
 | Places, with each place and its name, and a line above Git | | DSK-7 | 1 |
-| Show names, for the bars at the left and the right. Off at first | | DSK-7 | 1 |
+| Show names, for the bars at the left and the right. Off at first | | DSK-7 | 1, in the app |
 | Save the layout…, Reset the layout, Delete the layout… | | DSK-7 | 1, with the first panel |
 | Focus on the selection. Without one it shows the whole scene | `F` in the 3D view | SCN-13 | 1, in the app |
 | Look in 3D, Look in 2D | | SCN-45 | 1 |
-| Perspective, Top, Front, Side | | SCN-13 | 1 |
-| Lit, Unlit, Wireframe | | SCN-14 | 1 |
-| Grid, Lights, Cameras, Collision shapes | | SCN-14 | 1 |
+| Side of the view: in perspective, or from the top, bottom, front, back, right or left | `5`, `7`, `Mod+7`, `1`, `Mod+1`, `3`, `Mod+3` in the 3D view | SCN-13 | 1, in the app |
+| Lit, Unlit, Wireframe | | SCN-14 | 1, in the app |
+| Grid, Lights, Cameras, Empty things, Sky | | SCN-14, SCN-54 | 1, in the app |
+| Speed of the camera, from 0.5 to 32 m/s | | SCN-13 | 1, in the app |
+| Collision shapes | | SCN-14, SCN-24 | 2 |
 | What the camera sees: the small picture while a camera is chosen. On at first | | SCN-50 | 1 |
 | Look through this camera, Back to my view | | SCN-60 | 1 |
 | Hide the selection, Show only the selection | | SCN-12 | 1 |
@@ -141,9 +145,9 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | As the system, Light, Dark | | DSK-4 | 1, in the app |
 | Strong contrast, on or off | | Q-18 | 1, in the app |
 
-The cog at the top right repeats these entries: Settings…, Project settings…, Shortcuts, AI tools…, the look and the strong
-contrast under Theme, the three sizes under Text size, the layouts under Layout, and Check for updates…. Planned for
-0.3.0. An entry comes when its feature works.
+The cog at the top right repeats these entries: Settings…, Shortcuts, the look and the strong contrast under Theme, the
+three sizes under Text size, the layouts under Layout, and Check for updates…. Project settings… and AI tools… come when
+their pages work.
 
 ## Only in the command palette
 
@@ -164,6 +168,7 @@ shows them with their keys. They come with the first panel.
 | Move, turn or scale the selection by one step, for each axis | The arrows, `Page Up` and `Page Down` | SCN-7 |
 | Make the selection one step larger or smaller on all sides | `Shift+Page Up`, `Shift+Page Down` | SCN-7 |
 | Find in this scene | `Mod+F` in the 3D view and the tree | SCN-12 |
+| Hide or show, lock or unlock what is selected | `H` and `L` in the 3D view and the tree | SCN-12 |
 | Move the chosen things up, down, in or out in the tree of the scene | `Alt` with the arrows | SCN-4, SCN-7 |
 
 ### In the terminal
@@ -264,10 +269,11 @@ Commit… leads to the place Git, here and in that menu. Planned for 0.4.0.
 
 | Item | For | Phase |
 | --- | --- | --- |
-| Guide | Q-17 | 1 |
+| Guide | Q-17 | 1, in the app |
+| Your first scene, the page from a new project to a saved scene | Q-17 | 1, in the app |
 | Search the help… | FST-5 | Later |
 | Tour with the example | FST-4 | Later |
-| Shortcuts | DSK-8 | 1 |
+| Shortcuts, which opens that page of the settings | DSK-8 | 1, in the app |
 | Report a problem… (the list of known problems until DSK-16 works) | DSK-16 | 1 |
 | Website | | 1 |
 | Show the logs | Q-15 | 1 |
@@ -291,6 +297,26 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `e` | Shows the handles that turn |
 | `SceneView && !Input` | `r` | Shows the handles that scale |
 | `SceneView && !Input` | `f` | Brings the camera to the selection, or shows the whole scene |
+| `SceneView && !Input` | `5` | Shows the scene in perspective, with depth |
+| `SceneView && !Input` | `7` | Shows it from the top, without depth |
+| `SceneView && !Input` | `mod-7` | The same from the bottom |
+| `SceneView && !Input` | `1` | The same from the front |
+| `SceneView && !Input` | `mod-1` | The same from the back |
+| `SceneView && !Input` | `3` | The same from the right |
+| `SceneView && !Input` | `mod-3` | The same from the left |
+| `SceneView && !Input` | `alt-left` | Turns the camera to the left around what it looks at, by 15 degrees |
+| `SceneView && !Input` | `alt-right` | The same to the right |
+| `SceneView && !Input` | `alt-up` | The same up |
+| `SceneView && !Input` | `alt-down` | The same down |
+| `SceneView && !Input` | `shift-left` | Slides the camera to the left |
+| `SceneView && !Input` | `shift-right` | The same to the right |
+| `SceneView && !Input` | `shift-up` | The same up |
+| `SceneView && !Input` | `shift-down` | The same down |
+| `SceneView && !Input` | `+` | Zooms in |
+| `SceneView && !Input` | `=` | The same |
+| `SceneView && !Input` | `-` | Zooms out |
+| `SceneView && !Input` | `add` | `+` of the number pad on Linux |
+| `SceneView && !Input` | `subtract` | `-` of the number pad on Linux |
 | `SceneView && !Input` | `right` | One step on the X axis with the tool: moves, turns or scales the selection |
 | `SceneView && !Input` | `left` | The same step back on the X axis |
 | `SceneView && !Input` | `pageup` | The same step on the Y axis |
@@ -299,16 +325,27 @@ same. The name is that of the key context in the code.
 | `SceneView && !Input` | `up` | The same step back on the Z axis |
 | `SceneView && !Input` | `shift-pageup` | Makes the selection a tenth larger on all sides, with any tool |
 | `SceneView && !Input` | `shift-pagedown` | Makes it smaller again in the same way |
+| `SceneView && !Input` | `end` | Puts each selected thing on what is below it |
 | `SceneTree && !Input` | `mod-d` | Makes a copy behind each selected thing |
+| `SceneTree && !Input` | `mod-g` | Puts what is selected into a new group |
+| `SceneTree && !Input` | `mod-shift-g` | Takes the things out of the selected group, which goes |
 | `SceneTree && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
 | `SceneTree && !Input` | `f2` | Renames the thing that was selected last, in the tree |
+| `SceneTree && !Input` | `h` | Hides what is selected while you work, or shows it again |
+| `SceneTree && !Input` | `l` | Lets a click in the 3D view go past what is selected, or not any more |
 | `SceneTree && !Input` | `delete` | Deletes the selected things, with what is in them |
 | `SceneTree && !Input` | `backspace` | The same |
 | `SceneView && !Input` | `mod-d` | Makes a copy behind each selected thing |
+| `SceneView && !Input` | `mod-g` | Puts what is selected into a new group |
+| `SceneView && !Input` | `mod-shift-g` | Takes the things out of the selected group, which goes |
 | `SceneView && !Input` | `mod-f` | Goes to the field that finds a thing in the tree |
 | `SceneView && !Input` | `f2` | Renames the thing that was selected last, in the tree |
+| `SceneView && !Input` | `h` | Hides what is selected while you work, or shows it again |
+| `SceneView && !Input` | `l` | Lets a click in the 3D view go past what is selected, or not any more |
 | `SceneView && !Input` | `delete` | Deletes the selected things, with what is in them |
 | `SceneView && !Input` | `backspace` | The same |
+| `SceneList > Input` | `mod-d` | Makes a copy of the chosen scene beside it |
+| `SceneList > Input` | `f2` | Lets you type another name for the chosen scene, in its row |
 | `SceneTree && !Input` | `alt-up` | Moves the chosen things before the one above |
 | `SceneTree && !Input` | `alt-down` | Moves them behind the one below |
 | `SceneTree && !Input` | `alt-right` | Moves them into the one above |
@@ -323,7 +360,8 @@ exists nowhere else (SCN-23).
 
 macOS and Windows show their own menu, and on Linux GPUI Kit draws it. One list fills this menu and
 that of the button beside the thing, so the keyboard reaches the same choices. In the tree of a scene GPUI Kit draws the menu on every system, because its `Tree`
-opens it at the chosen row with `Shift+F10` too.
+opens it at the chosen row with `Shift+F10` too. In the 3D view `Shift+F10` opens it in the middle of the picture.
+In the bars at the sides `Shift+F10` opens the menu of the system at the top of the bar.
 
 | On | Items |
 | --- | --- |
@@ -332,8 +370,8 @@ opens it at the chosen row with `Shift+F10` too.
 | The bar with the places | Show names |
 | The title or the tab of a panel | Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel. Where it stands already is not in the list. Also with `Shift+F10` |
 | A tab of the terminal | New terminal, Rename, End |
-| A thing in the scene | Cut, Copy, Paste, Duplicate, Rename, Focus, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
-| The empty scene | Paste, Add, Play from here, Reset the view |
+| A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Hide or show, Lock or unlock, Rename, Delete. In the app. Add a component, Ask about this and Open its code are planned |
+| A place without a thing in the 3D view | Paste, Add something…. In the app. Play from here and Reset the view are planned |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |
 | A task | Show the proof, Accept, Go back, Stop |

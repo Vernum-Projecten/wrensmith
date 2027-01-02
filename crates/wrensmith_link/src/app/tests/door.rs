@@ -12,7 +12,7 @@ use super::{Door, LONG, NO_PULSE, Outcome, expected, introduction};
 use crate::app::{AskError, MeetError};
 use crate::channel::Stream;
 use crate::engine::{FromApp, JoinError, Link, knock_for_tests};
-use crate::handshake::{Greeting, PROTOCOL, Protocols, Token};
+use crate::handshake::{Greeting, PROTOCOL, Token};
 use crate::in_time::finish;
 use crate::message::{Asked, CloseProject, Done, End};
 use crate::wire::{Kind, LARGEST_GREETING, Writer};
@@ -29,12 +29,12 @@ fn greet(door: &Door, greeting: &Greeting) -> Result<Stream, Box<dyn std::error:
     Ok(stream)
 }
 
-fn messages(token: Token, protocols: Protocols, bevy: &str) -> Greeting {
+fn messages(token: Token, protocol: u32, bevy: &str) -> Greeting {
     let mut introduction = introduction();
     introduction.bevy = bevy.parse().expect("a version");
     Greeting::Messages {
         token,
-        protocols,
+        protocol,
         introduction,
     }
 }
@@ -45,10 +45,7 @@ fn strangers_do_not_come_in_and_the_engine_still_does() -> Outcome {
     let silent = Stream::connect(&door.invitation().address)?;
     let loud = Stream::connect(&door.invitation().address)?;
     (&loud).write_all(b"GET / HTTP/1.1\r\n\r\n")?;
-    let liar = greet(
-        &door,
-        &messages(Token::random()?, Protocols::OURS, "0.20.1"),
-    )?;
+    let liar = greet(&door, &messages(Token::random()?, PROTOCOL, "0.20.1"))?;
     let early = Greeting::Pictures {
         token: door.invitation().token.clone(),
     };
@@ -139,34 +136,20 @@ fn an_invitation_counts_once() -> Outcome {
 #[test]
 fn versions_that_do_not_fit_are_explained_to_both() -> Outcome {
     let cases = [
-        (
-            Protocols {
-                oldest: 1,
-                newest: 1,
-            },
-            "0.20.1",
-        ),
-        (
-            Protocols {
-                oldest: PROTOCOL + 1,
-                newest: PROTOCOL + 1,
-            },
-            "0.20.1",
-        ),
-        (Protocols::OURS, "0.21.0"),
-        (Protocols::OURS, "0.20.1-rc.1"),
+        (PROTOCOL - 1, "0.20.1"),
+        (PROTOCOL + 1, "0.20.1"),
+        (PROTOCOL, "0.21.0"),
+        (PROTOCOL, "0.20.1-rc.1"),
     ];
-    for (protocols, bevy) in cases {
+    for (protocol, bevy) in cases {
         let (_around, door) = open()?;
-        let greeting = messages(door.invitation().token.clone(), protocols, bevy);
+        let greeting = messages(door.invitation().token.clone(), protocol, bevy);
         let engine = greet(&door, &greeting)?;
         let app = door.wait(&expected(NO_PULSE), LONG).err();
         let told = crate::engine::hear_welcome_for_tests(&engine).err();
         match (app, told) {
-            (Some(MeetError::EngineTooOld { .. }), Some(JoinError::AppTooNew { .. }))
-                if protocols.newest == 1 => {}
-            (Some(MeetError::EngineTooNew { .. }), Some(JoinError::AppTooOld { .. }))
-                if protocols.oldest > PROTOCOL => {}
+            (Some(MeetError::OtherVersion { .. }), Some(JoinError::OtherVersion { .. }))
+                if protocol != PROTOCOL => {}
             (Some(MeetError::OtherBevy { expected, found }), Some(JoinError::OtherBevy)) => {
                 assert_eq!(
                     (expected.to_string(), found.to_string()),

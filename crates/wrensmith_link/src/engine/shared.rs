@@ -29,7 +29,6 @@ const MOST_OUTGOING: usize = 256;
 pub(super) struct Connection {
     pub(super) messages: Stream,
     pub(super) pictures: Stream,
-    pub(super) protocol: u32,
     pub(super) app: Version,
 }
 

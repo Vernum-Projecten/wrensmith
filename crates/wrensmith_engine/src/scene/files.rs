@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock, Weak};
 
 use bevy::asset::AssetPath;
 use bevy::asset::io::{AssetReader, AssetReaderError, PathStream, Reader, VecReader};
@@ -15,6 +15,7 @@ use bevy::tasks::futures_lite::stream;
 use wrensmith_link::engine::Handle;
 use wrensmith_project::{Kind, PathError, ProjectPath, ProjectRoot};
 
+use super::changed::Read;
 use super::limits::{Beyond, LARGEST_FILE, LARGEST_SCENE, read_at_most};
 use super::loading::{Content, Loading, Underway};
 use super::model::{Beside, check_model};
@@ -32,7 +33,7 @@ pub(super) const ASSETS: &str = "assets";
 pub(crate) struct Files(Arc<Shared>);
 
 #[derive(Default)]
-struct Shared {
+pub(super) struct Shared {
     project: RwLock<Option<ProjectRoot>>,
     /// How many projects were opened.
     turn: AtomicUsize,
@@ -40,6 +41,8 @@ struct Shared {
     main_loop: OnceLock<Handle>,
     longest_side: OnceLock<u32>,
     loading: Loading,
+    /// The scenes in scenes that were read.
+    pub(super) read: Read,
 }
 
 /// The files that a model names, which stand beside it.
@@ -88,12 +91,25 @@ impl Files {
         self.set(Some(project));
     }
 
+    pub(super) fn shared(&self) -> &Shared {
+        &self.0
+    }
+
+    pub(super) fn downgrade(&self) -> Weak<Shared> {
+        Arc::downgrade(&self.0)
+    }
+
+    pub(super) fn upgrade(files: &Weak<Shared>) -> Option<Self> {
+        files.upgrade().map(Self)
+    }
+
     pub(crate) fn close(&self) {
         self.set(None);
     }
 
     fn set(&self, project: Option<ProjectRoot>) {
         self.loading().forget_models();
+        self.0.read.forget();
         let place = &self.0.project;
         *place.write().unwrap_or_else(|broken| {
             place.clear_poison();
@@ -133,7 +149,7 @@ impl Files {
     /// Finds a file below `assets`, after every link in its path is followed.
     ///
     /// A path that leads out of the project is refused.
-    fn find(&self, path: &Path) -> Result<ProjectPath, AssetReaderError> {
+    pub(super) fn find(&self, path: &Path) -> Result<ProjectPath, AssetReaderError> {
         let missing = || AssetReaderError::NotFound(path.to_owned());
         let project = self.project().ok_or_else(missing)?;
         let place = project.resolve(Path::new(ASSETS).join(path));
@@ -162,7 +178,7 @@ impl Files {
     /// Reads a file as a whole, which every loader of Bevy does too.
     fn read_all(&self, path: &Path, moves: impl FnMut()) -> Result<Checked, AssetReaderError> {
         let (place, _) = self.measure(path)?;
-        let is_scene = path.extension().is_some_and(|kind| kind == "bsn");
+        let is_scene = is_scene(path);
         let largest = if is_scene {
             LARGEST_SCENE
         } else {
@@ -239,6 +255,10 @@ impl Files {
     }
 }
 
+fn is_scene(path: &Path) -> bool {
+    path.extension().is_some_and(|kind| kind == "bsn")
+}
+
 /// A file that no limit refuses.
 struct Checked {
     bytes: Vec<u8>,
@@ -294,6 +314,10 @@ fn meta_of(path: &Path) -> PathBuf {
 impl AssetReader for Files {
     async fn read<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
         let underway = self.loading().begins(name_of(path));
+        if is_scene(path) {
+            // Before the content, so that a change while it is read counts too.
+            self.watch(path, self.state_of(path));
+        }
         let read = self.read_with_room(path, &underway).await;
         self.have_news();
         read.map(|bytes| Content::new(bytes, underway))

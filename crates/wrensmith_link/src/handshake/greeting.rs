@@ -4,7 +4,7 @@
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-use super::{Introduction, Protocols, Token, WhyNot};
+use super::{Introduction, Token, WhyNot};
 
 /// The first message of each connection, from the engine.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -13,7 +13,7 @@ pub(crate) enum Greeting {
     /// This connection is for messages.
     Messages {
         token: Token,
-        protocols: Protocols,
+        protocol: u32,
         introduction: Introduction,
     },
     /// This connection is for pictures.
@@ -24,16 +24,14 @@ pub(crate) enum Greeting {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Welcome {
-    /// Both speak this version. The token is for the connection with pictures.
+    /// The two fit together. The token is for the connection with pictures.
     Messages {
-        protocol: u32,
         app: Version,
         pictures: Token,
     },
     Pictures {},
     Refused {
         why: WhyNot,
-        protocols: Protocols,
         app: Version,
     },
 }

@@ -27,7 +27,7 @@ fn place(x: f32, mode: WindowMode) -> WindowPlace {
     }
 }
 
-/// The format of version 1, as people have it on their computers. Never change this text.
+/// The form of version 1. Another form gets the next number.
 const FIRST_VERSION: &str = r#"version = 1
 
 [[window]]

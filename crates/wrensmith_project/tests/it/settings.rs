@@ -100,7 +100,7 @@ fn without_files_the_defaults_count() -> Outcome {
     Ok(())
 }
 
-/// The format of version 1, as people have it on their computers. Never change this text.
+/// The form of version 1. Another form gets the next number.
 #[test]
 fn the_first_version_of_the_file_can_be_read() -> Outcome {
     let setup = Setup::new()?;

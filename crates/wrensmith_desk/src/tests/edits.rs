@@ -6,13 +6,14 @@
 use std::sync::Arc;
 
 use wrensmith_link::message::{
-    CopyThings, EditScene, GoToStep, ListSteps, ListThings, PlaceThings, ReadThing, ReadTree,
-    Reason, ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, Text,
-    ThingHolder, ThingNumber, ThingPlace, Undo,
+    CopyThings, EditScene, GoToStep, GroupThings, HandleSpace, ListSteps, ListThings, MoveThings,
+    PlaceThings, Position, ReadThing, ReadTree, Reason, ReasonCode, Redo, Refusal, SceneAuthor,
+    SceneChanges, SceneCommand, SceneEdit, SceneEdited, Text, ThingHolder, ThingMove, ThingNumber,
+    ThingPlace, Undo, UngroupThings,
 };
 
 use super::engine::{FakeEngine, Manner};
-use super::{App, Outcome, Place, scene};
+use super::{App, Outcome, Place, command, scene};
 use crate::DeskError;
 use crate::read::parse;
 
@@ -166,6 +167,116 @@ fn an_agent_edits_as_one_step_and_everybody_hears_of_it() -> Outcome {
         step,
     })?;
     assert!(app.text().contains("#Tree"));
+    Ok(())
+}
+
+/// Every kind of edit that there is, with the things of [`TEXT`].
+fn all_edits(house: ThingNumber, door: ThingNumber, sun: ThingNumber) -> Vec<SceneEdit> {
+    let size = || "village::Size".into();
+    vec![
+        SceneEdit::Add {
+            place: ThingPlace::After(door),
+            things: "#Tree".into(),
+        },
+        SceneEdit::Paste {
+            place: ThingPlace::LastIn(ThingHolder::Top),
+            things: "#Gate village::Size(2)".into(),
+        },
+        SceneEdit::Remove {
+            things: vec![house],
+        },
+        SceneEdit::Duplicate {
+            things: vec![house, sun],
+        },
+        SceneEdit::Rename {
+            thing: door,
+            name: Some("Gate".into()),
+        },
+        SceneEdit::Move {
+            things: vec![sun],
+            place: ThingPlace::Before(house),
+        },
+        SceneEdit::SetValue {
+            things: vec![door],
+            part: size(),
+            field: "0".into(),
+            value: "7".into(),
+        },
+        SceneEdit::ResetValue {
+            things: vec![door],
+            part: size(),
+            field: "0".into(),
+        },
+        SceneEdit::AddPart {
+            things: vec![door, sun],
+            part: "village::Colour(3)".into(),
+        },
+        SceneEdit::RemovePart {
+            things: vec![door],
+            part: size(),
+        },
+        SceneEdit::ReplacePart {
+            things: vec![door],
+            part: size(),
+            new: "village::Width(4)".into(),
+        },
+    ]
+}
+
+/// Whoever did it, and whoever takes it back, every byte of the scene is as it was.
+#[test]
+fn every_edit_of_a_person_and_an_agent_can_be_undone_and_done_again() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let [house, door, sun] = [0, 1, 3].map(|at| all[at].info.thing);
+    let person = (app.project.clone(), SceneAuthor::Person);
+    let agent = SceneAuthor::Agent {
+        tool: Text::new("claude")?,
+        task: Text::new("a garden")?,
+    };
+    let agent = (app.project.for_agent(), agent);
+    let check = |what: &str, edited: Result<SceneEdited, DeskError>| -> Outcome {
+        let edited = edited.map_err(|error| format!("{what}: {error:?}"))?;
+        let after = app.text();
+        assert!(edited.step.is_some() && after != TEXT, "{what}");
+        for (project, _) in [&person, &agent] {
+            project.ask(Undo { scene: scene() }).wait()?;
+            assert_eq!(app.text(), TEXT, "{what}");
+            project.ask(Redo { scene: scene() }).wait()?;
+            assert_eq!(app.text(), after, "{what}");
+        }
+        app.ask(Undo { scene: scene() })?;
+        assert_eq!(app.text(), TEXT, "{what}");
+        Ok(())
+    };
+    for (project, author) in [&person, &agent] {
+        for edit in all_edits(house, door, sun) {
+            let what = format!("{edit:?} by {author:?}");
+            let mut question = command(scene(), vec![edit]);
+            question.command.author = author.clone();
+            check(&what, project.ask(question).wait())?;
+        }
+        let moves = MoveThings {
+            scene: scene(),
+            things: vec![sun],
+            by: ThingMove::Move(Position::new(1.0, 0.0, 0.0).ok_or("a way")?),
+            space: HandleSpace::World,
+            author: author.clone(),
+            gesture: None,
+        };
+        check("a move in the view", project.ask(moves).wait())?;
+        let places = PlaceThings {
+            scene: scene(),
+            things: vec![sun],
+            place: ThingPlace::LastIn(children(house)),
+            author: author.clone(),
+        };
+        check("a move in the tree", project.ask(places).wait())?;
+    }
     Ok(())
 }
 
@@ -347,5 +458,196 @@ fn things_go_to_another_place_of_the_tree_as_one_step() -> Outcome {
     let (_, code, _) = refused(app.ask(goes(&[sun], ThingPlace::LastIn(children(window)))));
     assert_eq!(code, ReasonCode::NoPlaceInside);
     assert_eq!(tree(&app)?, before);
+    Ok(())
+}
+
+#[test]
+fn things_go_into_a_group_and_out_again() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let [door, sun] = [1, 3].map(|at| all[at].info.thing);
+    let author = SceneAuthor::Person;
+    let edited = app.ask(GroupThings {
+        scene: scene(),
+        things: vec![sun, door],
+        author: author.clone(),
+    })?;
+    // It comes where the first one was, and the next choice is the group.
+    assert_eq!(
+        tree(&app)?,
+        ["House", ".Group", "..Door", "..Sun", ".Window"]
+    );
+    let [group] = edited.things[..] else {
+        return Err("one group".into());
+    };
+    assert!(
+        app.text().contains("x: 1.0, y: 2.0, z: 3.0"),
+        "{}",
+        app.text()
+    );
+    let ungroup = |group| UngroupThings {
+        scene: scene(),
+        group,
+        author: author.clone(),
+    };
+    // A door has a size, and the sun holds nothing.
+    for thing in [door, sun] {
+        let (_, code, _) = refused(app.ask(ungroup(thing)));
+        assert_eq!(code, ReasonCode::NotAGroup);
+    }
+    let edited = app.ask(ungroup(group))?;
+    assert_eq!(edited.things, [door, sun]);
+    assert_eq!(tree(&app)?, ["House", ".Door", ".Sun", ".Window"]);
+    for _ in 0..2 {
+        app.ask(Undo { scene: scene() })?;
+    }
+    assert_eq!(app.text(), TEXT);
+    Ok(())
+}
+
+const GROUPS: &str = "\
+#Group
+bevy_ecs::hierarchy::Children [
+    #Door
+    --
+    #Window
+]
+--
+#Sign Link(#Needed)
+--
+#Needed
+bevy_ecs::hierarchy::Children [
+    #Board
+]
+";
+
+/// A person who closes hears that both were not done.
+#[test]
+fn a_group_that_the_busy_view_holds_up_counts_as_refused() -> Outcome {
+    let place = Place::with(GROUPS)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Hangs)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let [group, door] = [0, 1].map(|at| all[at].info.thing);
+    let author = SceneAuthor::Person;
+    let (_, code, _) = refused(app.ask(GroupThings {
+        scene: scene(),
+        things: vec![door],
+        author: author.clone(),
+    }));
+    assert_eq!(code, ReasonCode::ViewTooBusy);
+    assert_eq!(app.project.refused_edits(), 1);
+    let (_, code, _) = refused(app.ask(UngroupThings {
+        scene: scene(),
+        group,
+        author,
+    }));
+    assert_eq!(code, ReasonCode::ViewTooBusy);
+    assert_eq!(app.project.refused_edits(), 2);
+    assert_eq!(app.text(), GROUPS);
+    Ok(())
+}
+
+#[test]
+fn a_group_that_a_value_points_to_stays() -> Outcome {
+    let place = Place::with(GROUPS)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let ungroup = |at: usize| UngroupThings {
+        scene: scene(),
+        group: all[at].info.thing,
+        author: SceneAuthor::Person,
+    };
+    let (_, code, _) = refused(app.ask(ungroup(4)));
+    assert_eq!(code, ReasonCode::NameIsNeeded);
+    assert_eq!(app.text(), GROUPS);
+    app.ask(ungroup(0))?;
+    app.ask(Undo { scene: scene() })?;
+    assert_eq!(app.text(), GROUPS);
+    Ok(())
+}
+
+/// The next key works on what is selected, so nobody may take a part of them for all.
+#[test]
+fn an_answer_says_when_it_does_not_name_everything() -> Outcome {
+    let text = vec!["#Tree"; 1_001].join("\n--\n");
+    let place = Place::with(&text)?;
+    let app = place.start()?;
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let things: Vec<_> = all.iter().map(|row| row.info.thing).collect();
+    let part = "village::Tree".into();
+    app.edit(SceneEdit::AddPart {
+        things: things.clone(),
+        part,
+    })?;
+    let edited = app.ask(Undo { scene: scene() })?;
+    assert!(edited.has_others);
+    app.edit(SceneEdit::Remove { things })?;
+    let edited = app.ask(Undo { scene: scene() })?;
+    assert_eq!((edited.things.len(), edited.has_others), (1_001, false));
+    Ok(())
+}
+
+/// An agent does not see that a component does nothing, so the answer to its edit says it.
+#[test]
+fn an_edit_says_when_a_component_does_nothing_there() -> Outcome {
+    const LINES: &str = "bevy_pbr::wireframe::Wireframe";
+    const MESH: &str = "bevy_mesh::components::Mesh3d";
+    let place = Place::with(
+        "#Post\n--\n#Gate village::Gate\n--\n#Home :\"house.bsn\" bevy_ecs::hierarchy::Children [\n    #Door\n]\n",
+    )?;
+    let app = place.start()?;
+    let top = list(&app, ThingHolder::Top)?;
+    let [(post, _), (gate, _), (home, _)] = top[..] else {
+        return Err(format!("{top:?}").into());
+    };
+    let all = app.ask(ReadTree { scene: scene() })?;
+    let door = all.last().ok_or("no door")?.info.thing;
+    let change = |edit| {
+        let edits = vec![edit];
+        app.ask(EditScene {
+            scene: scene(),
+            command: SceneCommand {
+                name: None,
+                author: SceneAuthor::Agent {
+                    tool: Text::shortened("a tool"),
+                    task: Text::shortened("the village"),
+                },
+                edits,
+                gesture: None,
+            },
+        })
+    };
+    let add = |thing, part: &str| {
+        change(SceneEdit::AddPart {
+            things: vec![thing],
+            part: part.into(),
+        })
+    };
+    let note = add(post, LINES)?.note.ok_or("no note")?;
+    assert_eq!(note.code, ReasonCode::Misplaced);
+    let values: Vec<_> = note.values.iter().map(Text::as_str).collect();
+    assert_eq!(values, [LINES, "a shape", MESH]);
+    assert_eq!(add(post, MESH)?.note, None);
+    let without = change(SceneEdit::RemovePart {
+        things: vec![post],
+        part: MESH.into(),
+    })?;
+    let note = without.note.ok_or("no note")?;
+    assert_eq!(note.code, ReasonCode::Misplaced);
+    assert_eq!(
+        add(gate, LINES)?.note,
+        None,
+        "the game knows what it brings"
+    );
+    for thing in [home, door] {
+        assert_eq!(add(thing, LINES)?.note, None, "the house can have a shape");
+    }
     Ok(())
 }

@@ -15,7 +15,7 @@ use wrensmith_project::ProjectRoot;
 
 use super::{App, Outcome, Place, command, folder_of, scene};
 use crate::desk::{Look, Message};
-use crate::{Desk, DeskError, Unsaved, UnsavedScene};
+use crate::{Desk, DeskError, SceneCopy, Unsaved, UnsavedScene};
 
 const TEXT: &str = "#Door\n";
 const SAVE: fn() -> SaveScene = || SaveScene { scene: scene() };
@@ -128,6 +128,35 @@ fn only_the_edits_that_the_person_saw_are_thrown_away() -> Outcome {
     let all = asked(app.project.close(Unsaved::Keep).wait());
     app.project.close(throw(&all)).wait()?;
     assert_eq!(place.read()?, TEXT);
+    Ok(())
+}
+
+/// The folder of the project can refuse a scene that fits elsewhere.
+#[test]
+fn a_copy_has_the_edits_and_leaves_the_scene_unsaved() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    assert!(app.project.copy(scene()).wait()?.is_none());
+    add(&app)?;
+    let copy = app.project.copy(scene()).wait()?.ok_or("no copy")?;
+    let elsewhere = tempdir()?;
+    let file = elsewhere.path().join("a.bsn");
+    fs::write(&file, "old")?;
+    copy.save(&file)?;
+    assert_eq!(fs::read_to_string(&file)?, app.text());
+    assert_eq!(place.read()?, TEXT);
+    assert_eq!(app.project.unsaved().wait()?, [copy.of().clone()]);
+    // A file stands where a folder has to be.
+    let refused = copy.save(&file.join("a.bsn"));
+    assert!(
+        matches!(refused, Err(Refusal::NotSaved { .. })),
+        "{refused:?}"
+    );
+    add(&app)?;
+    let throw = |copy: &SceneCopy| Unsaved::ThrowAway(vec![copy.of().clone()]);
+    asked(app.project.close_scene(scene(), throw(&copy)).wait());
+    let copy = app.project.copy(scene()).wait()?.ok_or("no copy")?;
+    app.project.close_scene(scene(), throw(&copy)).wait()?;
     Ok(())
 }
 
@@ -251,7 +280,12 @@ fn closing_names_the_edits_that_are_not_written() -> Outcome {
         };
         app.ask(LoadScene { scene: scene() })?;
         add(&app)?;
-        let missing = app.desk.close().wait()?;
+        let edited = app.text();
+        let closing = app.desk.close();
+        let copies = closing.copies.recv_blocking()?;
+        let texts: Vec<_> = copies.iter().map(|copy| copy.text.as_str()).collect();
+        assert_eq!(texts, [edited], "the last way out");
+        let missing = closing.wait()?;
         assert_eq!(missing.len(), 1);
         assert_eq!(missing[0].scene, scene());
         let reason = &missing[0].reason;

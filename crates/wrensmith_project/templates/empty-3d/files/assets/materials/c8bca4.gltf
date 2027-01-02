@@ -1,0 +1,12 @@
+{
+  "asset": { "version": "2.0" },
+  "materials": [
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [0.577580, 0.502886, 0.371238, 1],
+        "metallicFactor": 0,
+        "roughnessFactor": 0.5
+      }
+    }
+  ]
+}

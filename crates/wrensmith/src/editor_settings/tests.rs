@@ -14,13 +14,14 @@ use std::path::Path;
 use gpui_kit::component::{ActiveTheme, Theme};
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, MouseButton, Pixels, Point, TestAppContext,
+    AnyWindowHandle, App, AppContext, MouseButton, Pixels, Point, Role, TestAppContext,
     VisualTestContext, Window, px,
 };
 use wrensmith_desktop::look::{ChosenColours, Contrast as SystemContrast, SystemLook};
 
-use super::EditorSettings;
+use super::{EditorSettings, KeyboardShortcuts};
 use crate::about::About;
+use crate::language::Text;
 use crate::messages::Topic;
 use crate::messages::tests::{click, file_shown, has, nodes, open_topics, watch_file_manager};
 use crate::preferences::{self, Edit, Name};
@@ -90,6 +91,35 @@ pub(super) fn click_name(name: &str, window: AnyWindowHandle, cx: &mut TestAppCo
         let place = window.find_by_label(name).bounds().center();
         click_at(place, window, cx);
     });
+}
+
+/// The cog and the Help menu go to the shortcuts, also when the window is open on another page.
+#[gpui_kit::test]
+fn the_shortcuts_open_at_their_page(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    let page = gpui_kit::SharedString::from(Text::new("editor_settings.find_by_keys"));
+    cx.update(|cx| cx.dispatch_action(&KeyboardShortcuts));
+    cx.run_until_parked();
+    let window = cx.windows()[1];
+    assert!(says(&page, window, cx), "it opens there");
+    // A search that leaves the page out goes too.
+    for search in ["", "contrast"] {
+        click_name("General", window, cx);
+        if !search.is_empty() {
+            see(window, cx, |window, cx| {
+                let fields = window.find_all_by_role(Role::TextInput);
+                // The search stands over the list of pages.
+                click_at(fields[0].bounds().center(), window, cx);
+                window.input(search, cx);
+            });
+        }
+        assert!(!says(&page, window, cx));
+        cx.update(|cx| cx.dispatch_action(&KeyboardShortcuts));
+        cx.run_until_parked();
+        assert!(says(&page, window, cx), "it goes there from \"{search}\"");
+    }
+    assert_eq!(cx.windows().len(), 2);
 }
 
 #[gpui_kit::test]
@@ -181,6 +211,18 @@ fn a_theme_counts_at_once_says_who_chose_it_and_goes_back(cx: &mut TestAppContex
     click_name("Put back: Theme", settings, cx);
     assert!(!read(around.path()).contains("theme"));
     assert!(!has("source", settings, cx));
+}
+
+#[gpui_kit::test]
+fn a_switch_turns_up_and_down_around(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    let settings = open(cx);
+    click("turns-around", settings, cx);
+    assert!(read(around.path()).contains("up_is_down = true"));
+    let name = "Put back: Invert up and down in the 3D view";
+    click_name(name, settings, cx);
+    assert!(!read(around.path()).contains("up_is_down"));
 }
 
 /// The contrast leaves light and dark as they are.

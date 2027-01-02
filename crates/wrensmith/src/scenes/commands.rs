@@ -18,10 +18,12 @@ use gpui_kit::{
     Action, App, Context, Entity, FutureExt as _, InteractiveElement, IntoElement, KeyContext,
     ParentElement, Render, Subscription, Window, actions, div, rems,
 };
-use wrensmith_link::message::PathInProject;
+use wrensmith_link::message::{self, PathInProject};
 
 use super::open::{OpenScenes, Opened, has_work, send_typed};
+use super::things::{self, Then};
 use crate::bars::{self, Spot};
+use crate::engine::{Engine, Needs, in_order, in_order_with};
 use crate::inspector;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, WINDOW_CONTEXT};
@@ -78,12 +80,24 @@ impl Can {
                 save: has_work(state) || scenes.has_typed(scene),
                 // Undo takes a drag back too, and the first one of a scene is no step yet.
                 undo: state.undo.is_some()
+                    || engine.has_lost_a_selection(scene, cx)
                     || scenes.dragged(scene).is_some()
                     || scenes.has_typed(scene),
-                redo: state.redo.is_some(),
+                redo: state.redo.is_some() || scenes.can_redo_typing(),
             }),
             _ => None,
         }
+    }
+
+    /// What the keys and the menus can do. What waits for a click can become a step, and only then the keys behind it
+    /// count too. The buttons do not light up for that moment.
+    fn heard(project: &Entity<Project>, cx: &App) -> Option<Self> {
+        let is_waiting = project.read(cx).engine().read(cx).is_waiting();
+        Self::of(project, cx).map(|can| Self {
+            save: is_waiting || can.save,
+            undo: is_waiting || can.undo,
+            redo: is_waiting || can.redo,
+        })
     }
 }
 
@@ -95,7 +109,7 @@ pub(super) fn has_scene(project: &Entity<Project>, cx: &App) -> bool {
 /// Whether any open scene of the project has unsaved work.
 fn can_save_all(project: &Entity<Project>, cx: &App) -> bool {
     let engine = project.read(cx).engine().read(cx);
-    engine.scenes().read(cx).unsaved_now().next().is_some()
+    engine.is_waiting() || engine.scenes().read(cx).unsaved_now().next().is_some()
 }
 
 /// Says why a command can do nothing now.
@@ -104,7 +118,7 @@ pub(crate) fn why_not(action: &dyn Action, project: &Entity<Project>, cx: &App) 
         return (!can_save_all(project, cx)).then(|| Text::new("scene.all_saved"));
     }
     if !action.partial_eq(&Save) {
-        return None;
+        return super::tools::why_not_now(action, project.read(cx).engine().read(cx));
     }
     match Can::of(project, cx) {
         None => Some(Text::new("scene.no_scene")),
@@ -120,7 +134,7 @@ pub(crate) fn follow<V: 'static>(
     let engine = project.read(cx).engine().clone();
     let scenes = engine.read(cx).scenes().clone();
     let look = || {
-        let can = |project: &_, cx: &App| (Can::of(project, cx), can_save_all(project, cx));
+        let can = |project: &_, cx: &App| (Can::heard(project, cx), can_save_all(project, cx));
         let last = Cell::new(can(project, cx));
         let project = project.clone();
         move |cx: &mut Context<V>| {
@@ -137,19 +151,36 @@ pub(crate) fn follow<V: 'static>(
     ]
 }
 
-/// Does something with the scene in the view.
-fn act(
-    project: &Entity<Project>,
-    what: fn(&mut OpenScenes, &PathInProject, &mut Context<OpenScenes>),
-) -> impl Fn(&mut App) + 'static {
+/// A way through the steps of undo.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Way {
+    Back,
+    On,
+}
+
+/// Goes a step back or on in a scene, and selects what that step was about.
+pub(crate) fn travel(engine: &Entity<Engine>, scene: PathInProject, way: Way, cx: &mut App) {
+    let (own, about) = (engine.clone(), scene.clone());
+    let needs = Needs::TheOneBefore(scene.clone());
+    in_order(engine, needs, cx, move |cx| match way {
+        // A drag that goes on is newer than any click.
+        Way::Back
+            if own.read(cx).scenes().read(cx).dragged(&scene).is_none()
+                && own.update(cx, |engine, cx| engine.select_the_lost(&scene, cx)) => {}
+        Way::Back => things::ask(own, message::Undo { scene }, about, Then::Nothing, cx),
+        Way::On => things::ask(own, message::Redo { scene }, about, Then::Nothing, cx),
+    });
+}
+
+/// Does the same in the scene in the view.
+fn act(project: &Entity<Project>, way: Way) -> impl Fn(&mut App) + 'static {
     let project = project.clone();
     move |cx| {
-        let engine = project.read(cx).engine().read(cx);
-        let Some(scene) = engine.scene_in_view().cloned() else {
-            return;
-        };
-        let scenes = engine.scenes().clone();
-        scenes.update(cx, |scenes, cx| what(scenes, &scene, cx));
+        let engine = project.read(cx).engine().clone();
+        let scene = engine.read(cx).scene_in_view().cloned();
+        if let Some(scene) = scene {
+            travel(&engine, scene, way, cx);
+        }
     }
 }
 
@@ -203,12 +234,14 @@ fn save_all(scenes: &Entity<OpenScenes>, window: &mut Window, cx: &mut App) {
 fn save_in_view(project: &Entity<Project>) -> impl Fn(&mut Window, &mut App) + 'static {
     let project = project.clone();
     move |window, cx| {
-        let engine = project.read(cx).engine().read(cx);
-        let Some(scene) = engine.scene_in_view().cloned() else {
+        let engine = project.read(cx).engine().clone();
+        let Some(scene) = engine.read(cx).scene_in_view().cloned() else {
             return;
         };
-        let scenes = engine.scenes().clone();
-        save(&scenes, &scene, window, cx);
+        let scenes = engine.read(cx).scenes().clone();
+        in_order_with(&engine, Needs::Nothing, window, cx, move |window, cx| {
+            save(&scenes, &scene, window, cx);
+        });
     }
 }
 
@@ -236,18 +269,21 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
     project: &Entity<Project>,
     cx: &App,
 ) -> E {
-    let scenes = project.read(cx).engine().read(cx).scenes().clone();
+    let engine = project.read(cx).engine().clone();
     let element = element.when(can_save_all(project, cx), |it| {
         it.on_action(move |_: &SaveAll, window, cx| {
-            save_all(&scenes, window, cx);
+            let scenes = engine.read(cx).scenes().clone();
+            in_order_with(&engine, Needs::Nothing, window, cx, move |window, cx| {
+                save_all(&scenes, window, cx);
+            });
         })
     });
-    let Some(can) = Can::of(project, cx) else {
+    let Some(can) = Can::heard(project, cx) else {
         return element;
     };
     let save = save_in_view(project);
-    let undo = act(project, OpenScenes::undo);
-    let redo = act(project, OpenScenes::redo);
+    let undo = act(project, Way::Back);
+    let redo = act(project, Way::On);
     element
         .when(can.save, |it| {
             it.on_action(move |_: &Save, window, cx| save(window, cx))
@@ -310,8 +346,8 @@ impl Render for EditBar {
             }
         };
         let save = save_in_view(project);
-        let undo = act(project, OpenScenes::undo);
-        let redo = act(project, OpenScenes::redo);
+        let undo = act(project, Way::Back);
+        let redo = act(project, Way::On);
         let off = |can: bool, why| (!can).then_some(why);
         h_flex()
             .flex_row_dir(cx)

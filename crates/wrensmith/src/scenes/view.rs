@@ -3,16 +3,19 @@
 
 //! The 3D view of one scene.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::base::TestSupportExt;
+use gpui_kit::component::menu::ShowContextMenu;
 use gpui_kit::component::{ActiveTheme, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable, HitboxBehavior,
-    InteractiveElement, IntoElement, ParentElement, Pixels, Render, RenderImage, Role,
+    InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, RenderImage, Role,
     ScaledPixels, ScrollHandle, Size, StatefulInteractiveElement, Styled, Subscription, Window,
-    canvas, div, point,
+    canvas, div, point, relative, rems,
 };
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
@@ -23,7 +26,9 @@ use super::{name, things, tools};
 use crate::engine::{Engine, Status};
 use crate::language::Text;
 use crate::panels::documents::{Document, Then};
+use crate::pieces::LINE_ROOM;
 use crate::project::Project;
+use crate::window::reading;
 
 /// Where the keys of the view count. A text field over it keeps its own.
 pub(super) const KEY_CONTEXT: &str = "SceneView && !Input";
@@ -41,6 +46,12 @@ pub(super) struct SceneView {
     pub(super) held: Held,
     /// Where the words about the file are, when they need more room than there is.
     pub(super) words: ScrollHandle,
+    /// The same for the words about what is hidden.
+    pub(super) about_hidden: ScrollHandle,
+    /// Where the line itself is, when it scrolls with its buttons.
+    line_place: ScrollHandle,
+    /// Where the keyboard opens the menu.
+    pub(super) middle: Rc<Cell<Point<Pixels>>>,
     _changes: Vec<Subscription>,
 }
 
@@ -53,6 +64,7 @@ impl SceneView {
     ) -> Self {
         let engine = project.read(cx).engine().clone();
         let screen = engine.read(cx).screen().clone();
+        let camera = engine.read(cx).camera().clone();
         let scenes = engine.read(cx).scenes().clone();
         let focus = cx.focus_handle();
         let closes = (engine.clone(), scene.clone());
@@ -69,6 +81,8 @@ impl SceneView {
                     this.take_picture(window, cx);
                 }),
                 cx.observe(&scenes, |_, _, cx| cx.notify()),
+                // The mark of the axes turns with it.
+                cx.observe(&camera, |_, _, cx| cx.notify()),
                 // The project can be trusted while this tab is open.
                 cx.observe(&project, |_, _, cx| cx.notify()),
                 cx.observe_window_visibility(window, |this, _, window, cx| {
@@ -107,6 +121,9 @@ impl SceneView {
             picture: None,
             held: Held::default(),
             words: ScrollHandle::default(),
+            about_hidden: ScrollHandle::default(),
+            line_place: ScrollHandle::default(),
+            middle: Rc::default(),
         }
     }
 
@@ -194,8 +211,10 @@ impl Render for SceneView {
         let picture = self.picture.clone();
         let own = cx.entity();
         let (engine, scene) = (self.engine.clone(), self.scene.clone());
+        let middle = Rc::clone(&self.middle);
         let measured = canvas(
             move |bounds, window, cx| {
+                middle.set(bounds.center());
                 if let Some(size) = view_size(bounds, window.scale_factor())
                     && engine.read(cx).needs_size(&scene, size)
                 {
@@ -211,14 +230,38 @@ impl Render for SceneView {
             },
         );
         let engine = self.engine.read(cx);
-        let has_handles = is_live && engine.tool(&self.scene).is_some();
-        let tools = has_handles.then(|| engine.tools());
-        let card = self.card(window, cx);
-        let file = self.about_the_file(cx);
+        let looks = engine
+            .looks()
+            .filter(|_| is_live && engine.has_in_view(&self.scene));
+        let over = looks.map(|looks| tools::Over {
+            tools: engine.tools(),
+            looks,
+            sight: engine.sight(),
+            eye: *engine.camera().read(cx),
+        });
+        // Two of them would cover a small view.
+        let line = self
+            .about_the_file(window, cx)
+            .or_else(|| self.about_the_circle(window, cx))
+            .or_else(|| self.about_the_hidden(window, cx));
+        let card = self.card(line.is_some(), window, cx);
+        let has_card = card.is_some();
+        // The card keeps the other half of a small view, and that can be too little for two buttons.
+        let line = line.map(|line| {
+            if has_card {
+                let whole = reading::whole("line-place", line, &self.line_place);
+                whole.max_h(rems(LINE_ROOM)).into_any_element()
+            } else {
+                line
+            }
+        });
         let view = things::handle_clipboard(div(), &self.project, cx)
             .key_context("SceneView")
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
+            .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| {
+                this.open_menu_with_a_key(window, cx);
+            }))
+            .on_key_down(cx.listener(Self::key_down))
             .on_key_up(cx.listener(|this, event, _, cx| this.key_up(event, cx)))
             .on_modifiers_changed(cx.listener(|this, event, _, cx| this.modifiers(event, cx)))
             .size_full()
@@ -244,12 +287,21 @@ impl Render for SceneView {
             .min_h_0()
             .relative()
             .child(view)
-            .children(tools.map(|now| tools::bar(now, &self.focus, cx)));
+            .children(over.map(|over| tools::over(over, &cx.entity(), &self.focus)))
+            .child(
+                // It lies over the picture, so nothing moves when a line comes or goes.
+                v_flex()
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .w_full()
+                    .max_h(relative(if has_card { 0.5 } else { 1. }))
+                    .children(line),
+            );
         v_flex()
             .relative()
             .size_full()
             .child(self.save_news(cx))
-            .children(file)
             .child(view)
     }
 }

@@ -12,7 +12,7 @@ use bevy::ecs::change_detection::{DetectChangesMut as _, Res, ResMut};
 use bevy::ecs::query::With;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
-use bevy::ecs::schedule::common_conditions::resource_equals;
+use bevy::ecs::schedule::common_conditions::{not, resource_equals};
 use bevy::ecs::system::{Local, Query};
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
@@ -30,7 +30,13 @@ pub(crate) const SPEEDS: (f32, f32) = (0.01, 100_000.0);
 
 /// Whether the camera flies now.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Resource)]
-pub(crate) struct Flight(pub(crate) bool);
+pub(crate) enum Flight {
+    #[default]
+    Rests,
+    /// The button is down, and nothing moves yet. Bevy only looks around when it was there as the button went down.
+    Waits,
+    Flies,
+}
 
 /// How fast the camera flies, in units of the scene in a second.
 #[derive(Clone, Copy, Debug, PartialEq, Resource)]
@@ -63,7 +69,7 @@ pub(super) fn add_to(app: &mut App) {
             )
                 .chain()
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
-                .run_if(resource_equals(Flight(true))),
+                .run_if(not(resource_equals(Flight::Rests))),
         );
 }
 
@@ -91,7 +97,7 @@ type Wings = (
 /// Bevy moves it by the time since the last round. That is long when nothing moved before, so the
 /// first round with a key goes nowhere.
 fn take_off(
-    speed: Res<Speed>,
+    (speed, now): (Res<Speed>, Res<Flight>),
     keys: Res<ButtonInput<KeyCode>>,
     mut cameras: Query<Wings, With<ViewCamera>>,
     mut flew: Local<bool>,
@@ -106,9 +112,13 @@ fn take_off(
             camera.key_up,
             camera.key_down,
         ]);
-        let now = if *flew { speed.0 } else { 0.0 };
-        camera.walk_speed = now;
-        camera.run_speed = now * FASTER;
+        let fast = if *flew { speed.0 } else { 0.0 };
+        camera.walk_speed = fast;
+        camera.run_speed = fast * FASTER;
+        camera.sensitivity = match *now {
+            Flight::Flies => FreeCamera::default().sensitivity,
+            _ => 0.0,
+        };
         flight.speed_multiplier = 1.0;
         if !*flew {
             flight.velocity = Vec3::ZERO;

@@ -9,13 +9,21 @@ use wrensmith_process::{Ended, StartError, Word};
 
 use crate::support::{Answer, App, HELPER, LONG, is_freed, is_gone, is_held};
 
+/// How long a program has to end by itself. One without a window does not hear the question on Windows, so the system
+/// ends it after this time, and the test waits for all of it.
+const ASKED: Duration = if cfg!(windows) {
+    Duration::from_secs(1)
+} else {
+    LONG
+};
+
 #[test]
 fn a_program_ends_with_its_child() -> Answer {
     let app = App::new()?;
     let programs = app.open()?;
     let mut running = app.family(&programs, "family")?;
     assert!(is_held(&app.path("mine"))? && is_held(&app.path("child"))?);
-    running.end(LONG)?;
+    running.end(ASKED)?;
     assert!(is_gone(&app.path("mine"))? && is_gone(&app.path("child"))?);
     Ok(())
 }
@@ -65,7 +73,7 @@ fn closing_the_app_ends_every_program_and_no_other() -> Answer {
     let _stranger = stranger.family(&other, "family")?;
     let programs = app.open()?;
     let running = app.family(&programs, "family")?;
-    programs.end_all(LONG)?;
+    programs.end_all(ASKED)?;
     assert!(running.ended().is_some());
     assert!(is_gone(&app.path("mine"))? && is_gone(&app.path("child"))?);
     assert!(is_held(&stranger.path("mine"))? && is_held(&stranger.path("child"))?);

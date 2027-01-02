@@ -12,7 +12,7 @@ use crate::bars;
 use crate::layouts::fit::{Fitted, Room, Sides, fit};
 use crate::layouts::shape::pixels;
 use crate::panels::Side;
-use crate::theme::{scaled, tab_bar_height};
+use crate::theme::scaled;
 
 /// GPUI Kit counts a closed side at its size when another one is dragged, so it gets the
 /// smallest one.
@@ -100,17 +100,12 @@ impl Workspace {
         window: &Window,
         cx: &Context<Self>,
     ) -> Option<Size<Pixels>> {
-        let room = room(window, cx);
-        extent(
-            side,
-            fit(&self.open_sides(cx), room),
-            room.size,
-            self.strip.get(),
-        )
+        let (room, _) = self.room(window, cx);
+        extent(side, fit(&self.open_sides(cx), room), room.size)
     }
 
     pub(super) fn extent_with(&self, side: Side, applied: Option<Fitted>) -> Option<Size<Pixels>> {
-        extent(side, applied?, self.room?.size, self.strip.get())
+        extent(side, applied?, self.room?.size)
     }
 
     /// Returns the sides that the person wants, without those that have nothing to show.
@@ -126,16 +121,41 @@ impl Workspace {
         sides
     }
 
-    /// Shows what there is room for.
-    pub(super) fn arrange(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let room = room(window, cx);
-        let fitted = fit(&self.open_sides(cx), room);
-        // The tabs of a closed bottom stay, and a click on one opens it.
-        self.strip.set(if self.has_panels(Side::Bottom, cx) {
-            tab_bar_height(cx)
+    /// Returns what the panels share, and whether that is beside the bars at the sides.
+    fn room(&self, window: &Window, cx: &Context<Self>) -> (Room, bool) {
+        let size = inside(window.viewport_size(), window_paddings(window));
+        let height = (size.height - bars::height(cx)).max(Pixels::ZERO);
+        let size = Size { height, ..size };
+        let count = |side| self.panels_at(side, cx).len();
+        // The place stands over the panels of the bottom.
+        let count = (count(Side::Bottom) + 1).max(count(Side::Right));
+        let has_bars = bars::sides::fit(size, count, cx);
+        let bars = if has_bars {
+            bars::sides::width(cx) * 2.
         } else {
             Pixels::ZERO
-        });
+        };
+        let room = Room {
+            size: Size {
+                width: (size.width - bars).max(Pixels::ZERO),
+                height,
+            },
+            scale: scale(cx),
+        };
+        (room, has_bars)
+    }
+
+    /// Shows what there is room for.
+    pub(super) fn arrange(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (room, has_bars) = self.room(window, cx);
+        if self.has_bars != has_bars {
+            self.has_bars = has_bars;
+            // The button at the top takes over from the icon that had the focus, and the other way round.
+            if self.icons.values().any(|icon| icon.is_focused(window)) {
+                self.bar.focus(window, cx);
+            }
+        }
+        let fitted = fit(&self.open_sides(cx), room);
         self.area.update(cx, |area, cx| {
             area.set_center_min_size(room.middle(), cx);
             for side in Side::ALL {
@@ -173,14 +193,19 @@ impl Workspace {
         if had.is_none_or(|slot| self.is_on_screen(&slot.read(cx).name(), cx)) {
             return;
         }
-        let next = self.groups(cx).into_iter().next();
-        let next = next.map(|group| group.front.focus_handle(cx));
+        let mut fronts: Vec<_> = self.groups(cx).into_iter().map(|it| it.front).collect();
+        // The middle is where a person works most.
+        fronts.sort_by_key(|slot| {
+            let side = self.side_of(&slot.read(cx).name(), cx);
+            side != Some(Side::Middle)
+        });
+        let next = fronts.first().map(|slot| slot.focus_handle(cx));
         next.unwrap_or_else(|| self.start.focus.clone())
             .focus(window, cx);
     }
 }
 
-fn extent(side: Side, applied: Fitted, room: Size<Pixels>, strip: Pixels) -> Option<Size<Pixels>> {
+fn extent(side: Side, applied: Fitted, room: Size<Pixels>) -> Option<Size<Pixels>> {
     let beside = applied.left.unwrap_or_default() + applied.right.unwrap_or_default();
     let middle = room.width - beside;
     Some(match side {
@@ -194,7 +219,7 @@ fn extent(side: Side, applied: Fitted, room: Size<Pixels>, strip: Pixels) -> Opt
         },
         Side::Middle => Size {
             width: middle,
-            height: room.height - applied.bottom.unwrap_or(strip),
+            height: room.height - applied.bottom.unwrap_or_default(),
         },
     })
 }
@@ -221,17 +246,6 @@ fn apply(
         area.toggle_dock(placement, window, cx);
     }
     area.set_dock_size(placement, fitted.unwrap_or(pixels(CLOSED)), window, cx);
-}
-
-fn room(window: &Window, cx: &Context<Workspace>) -> Room {
-    let size = inside(window.viewport_size(), window_paddings(window));
-    Room {
-        size: Size {
-            width: size.width,
-            height: (size.height - bars::height(cx)).max(Pixels::ZERO),
-        },
-        scale: scale(cx),
-    }
 }
 
 /// Returns the part of a window that a person sees. On Linux its shadow counts as window too.

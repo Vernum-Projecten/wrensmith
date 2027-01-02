@@ -12,11 +12,11 @@ mod weight;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use wrensmith_bsn::{Limits, Mistake, NotYet, NotYetFound, PartKind, not_yet};
+use wrensmith_bsn::{Limits, Mistake, NotYet, NotYetFound, PartKind, not_yet, quote};
 
 pub use change::{Broken, Changes, PartsChanged};
 pub use tree::ThingId;
-pub use view::{ListView, PartView, ThingView};
+pub use view::{ListView, PartView, ThingView, is_other_scene};
 
 pub(crate) use change::{Change, Held, Seen, Touched};
 pub(crate) use known::{Numbers, pointers, pointers_in};
@@ -24,6 +24,7 @@ pub(crate) use tree::{Frame, Kind, List, ListId, Listed, Part, Thing, Tree, key_
 pub(crate) use view::{is_name_part, name_in};
 pub(crate) use weight::Weight;
 
+use crate::command::Edit;
 use crate::text::reindent;
 
 /// A scene that can be shown and written, and that only commands change.
@@ -97,6 +98,30 @@ impl Document {
             })
         });
         files.collect()
+    }
+
+    /// Returns the edits that let things start from a scene with another name. `new` gives the new name of a file, or
+    /// nothing for one that keeps its name.
+    #[must_use]
+    pub fn with_new_names(&self, new: impl Fn(&str) -> Option<String>) -> Vec<Edit> {
+        let things = self.all_things();
+        let things = things.into_iter().filter_map(|thing| self.thing(thing));
+        let edits = things.flat_map(|thing| {
+            let of = thing.id();
+            let edits = thing.parts().filter_map(|part| match part.read()?.kind {
+                PartKind::Scene { cached, file } => {
+                    let sign = if cached { ':' } else { '@' };
+                    Some(Edit::ReplacePart {
+                        things: vec![of],
+                        part: part.key().raw().clone(),
+                        new: format!("{sign}{}", quote(&new(&file)?)),
+                    })
+                }
+                _ => None,
+            });
+            edits.collect::<Vec<_>>()
+        });
+        edits.collect()
     }
 
     /// Finds what the reader of Bevy 0.21 refuses in this scene, with the lines.

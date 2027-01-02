@@ -32,6 +32,7 @@ use bevy::ecs::bundle::Bundle;
 use bevy::ecs::query::With;
 use bevy::ecs::schedule::{IntoScheduleConfigs as _, SystemSet};
 use bevy::ecs::system::Query;
+use bevy::ecs::world::World;
 use bevy::input::InputSystems;
 use bevy::math::Vec3;
 use wrensmith_link::message::ViewSide;
@@ -40,7 +41,7 @@ use crate::view::ViewCamera;
 pub(crate) use fly::{Flight, SPEEDS, Speed, UpIsDown};
 pub(crate) use kept::{Kept, bring_back, keep};
 pub(crate) use look::{Eye, EyeItem, Gaze, Look, turn_of};
-pub(crate) use travel::{Journey, go, go_at_once, now};
+pub(crate) use travel::{Journey, go, go_at_once, go_on, now};
 
 /// How far away a camera looks at first, when nobody knows what it shows.
 const FIRST_DISTANCE: f64 = 10.0;
@@ -94,6 +95,14 @@ impl Plugin for GazePlugin {
 fn is_dragged(cameras: Query<&PanOrbitCamera>) -> bool {
     let mut cameras = cameras.iter();
     cameras.any(|camera| camera.current_motion.is_moving())
+}
+
+/// Whether the camera moves now.
+pub(crate) fn moves(world: &mut World) -> bool {
+    let is_dragged = world.run_system_cached(is_dragged).unwrap_or_default();
+    is_dragged
+        || *world.resource::<Flight>() != Flight::Rests
+        || world.resource::<Journey>().is_on_its_way()
 }
 
 fn keep_near_things(mut cameras: Query<Eye, With<ViewCamera>>) {

@@ -76,7 +76,7 @@ impl Record {
 
     /// Replaces the file of this app, or takes it away when nothing runs.
     ///
-    /// The file only matters until the computer stops, so it does not wait for the disk.
+    /// The file only matters until the computer stops, so it does not wait for the disk. The folder has to be there.
     pub(crate) fn save(&self, folder: &Path) -> io::Result<()> {
         let file = self.file(folder);
         if self.programs.is_empty() {
@@ -85,7 +85,6 @@ impl Record {
                 Ok(()) | Err(_) => Ok(()),
             };
         }
-        fs::create_dir_all(folder)?;
         let new = file.with_extension("new");
         fs::write(&new, serde_json::to_vec(self)?)?;
         fs::rename(new, file)

@@ -17,7 +17,7 @@ use wrensmith_project::{Access, ProjectPath, SaveError, Saving, save_in_project}
 
 use crate::document::Document;
 use crate::history::{OpenScene, StepId};
-pub use recovery::{Belongs, RecoverError, Recovered, Recovery, SceneName};
+pub use recovery::{Belongs, InProject, RecoverError, Recovered, Recovery, SceneName};
 
 /// What tells one content of a file from another.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -230,21 +230,22 @@ pub enum SaveSceneError {
 #[derive(Clone, Debug)]
 pub struct ToSave {
     text: String,
-    /// The last step in it.
-    moment: StepId,
     /// What the file has, as far as the scene knows.
     replaces: Known,
-    /// Which save of the scene it is.
-    number: u64,
-    fingerprint: Fingerprint,
+    /// What the scene hears when it worked.
+    pub(crate) saved: Saved,
 }
 
 /// A save that worked, for [`OpenScene::was_saved`].
 #[derive(Clone, Copy, Debug)]
 pub struct Saved {
-    moment: StepId,
-    number: u64,
-    fingerprint: Fingerprint,
+    /// The last step in the text.
+    pub(crate) moment: StepId,
+    /// The newest step with work of another program in the text.
+    pub(crate) others: Option<StepId>,
+    /// Which save of the scene it is.
+    pub(crate) number: u64,
+    pub(crate) fingerprint: Fingerprint,
 }
 
 impl ToSave {
@@ -272,16 +273,8 @@ impl ToSave {
         Document::read(&self.text)?;
         let text = self.text.as_bytes();
         match save_in_project(place, text, Access::LikeOtherFiles, is_known)? {
-            Saving::Saved => Ok(self.saved()),
+            Saving::Saved => Ok(self.saved),
             Saving::Stopped => Err(SaveSceneError::ChangedOutside),
-        }
-    }
-
-    fn saved(&self) -> Saved {
-        Saved {
-            moment: self.moment,
-            number: self.number,
-            fingerprint: self.fingerprint,
         }
     }
 }
@@ -290,7 +283,13 @@ impl OpenScene {
     /// Returns what the file may hold, for [`look`]. A save counts from the moment it was taken.
     #[must_use]
     pub fn known(&self) -> Known {
-        let saving = self.saving.iter().map(|(_, saving)| Some(*saving));
+        // The person has to choose before anything writes over the work of another program. A save on its way can have
+        // that work too.
+        if self.lacks_work_of_others() {
+            return Known(Vec::new());
+        }
+        let saving = self.saving.iter().filter(|save| !self.lacks(save.others));
+        let saving = saving.map(|save| Some(save.fingerprint));
         Known(std::iter::once(self.disk).chain(saving).collect())
     }
 
@@ -306,27 +305,37 @@ impl OpenScene {
         let number = self.next_save;
         self.next_save = number.saturating_add(1);
         // The same text twice is one content of the file.
-        self.saving.retain(|(_, saving)| *saving != fingerprint);
-        self.saving.push((number, fingerprint));
-        ToSave {
-            text,
+        self.saving.retain(|save| save.fingerprint != fingerprint);
+        let saved = Saved {
             moment: self.moment(),
-            replaces,
+            others: self.newest_of_others(),
             number,
             fingerprint,
+        };
+        // One that may replace nothing is refused, so the file never has it from us.
+        if !replaces.0.is_empty() {
+            self.saving.push(saved);
+        }
+        ToSave {
+            text,
+            replaces,
+            saved,
         }
     }
 
     /// Notes that a save worked. Edits that came in the meantime stay unsaved.
     ///
     /// A save that was taken before one that worked already says nothing about the file any more.
-    pub fn was_saved(&mut self, saved: Saved) {
+    pub fn was_saved(&mut self, mut saved: Saved) {
         if saved.number < self.first_save {
             return;
         }
+        // The list can have dropped the oldest steps in the meantime.
+        let waiting = self.saving.iter().find(|save| save.number == saved.number);
+        saved.others = waiting.map_or(saved.others, |save| save.others);
         self.first_save = saved.number.saturating_add(1);
-        self.saving.retain(|(number, _)| *number > saved.number);
-        self.is_saved_at(saved.moment, saved.fingerprint);
+        self.saving.retain(|save| save.number > saved.number);
+        self.is_saved_at(saved);
     }
 
     /// Notes that the file is gone. The scene then counts as unsaved. When the file comes back
@@ -344,6 +353,9 @@ impl OpenScene {
         (self.disk, self.went_at) = (Some(now), None);
     }
 }
+
+#[cfg(test)]
+mod with_others;
 
 #[cfg(test)]
 mod tests {
@@ -370,7 +382,7 @@ mod tests {
         let mut scene = OpenScene::from_file(old)?;
         let mut to_save = scene.to_save();
         to_save.text = "#A\nvillage::Door { 0: 1 }\n".to_owned();
-        to_save.fingerprint = Fingerprint::of(to_save.text.as_bytes());
+        to_save.saved.fingerprint = Fingerprint::of(to_save.text.as_bytes());
         match to_save.save(&place) {
             Err(SaveSceneError::NotReadable(mistake)) => assert_eq!(mistake.line, 2),
             other => panic!("{other:?}"),

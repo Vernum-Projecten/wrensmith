@@ -74,8 +74,11 @@ fn undo_in_a_text_leaves_the_scene_alone(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_file_that_changed_outside_asks_and_nothing_gets_lost(cx: &mut TestAppContext) {
     let (_desk, file, window) = with_work(cx);
+    let place = |cx: &mut TestAppContext| look(window, cx, |window| window.find("view").bounds());
+    let before = place(cx).unwrap();
     fs::write(&file, TREE).unwrap();
     wait_words("Another program changed the file of herd.bsn", cx);
+    assert_eq!(place(cx).unwrap(), before, "the line moves nothing");
     press(window, keys("cmd-s", "ctrl-s"), cx);
     assert_eq!(fs::read_to_string(&file).unwrap(), TREE);
     click("take-file", cx);
@@ -83,7 +86,18 @@ fn a_file_that_changed_outside_asks_and_nothing_gets_lost(cx: &mut TestAppContex
     wait_without(NOT_SAVED, cx);
     press(window, keys("cmd-z", "ctrl-z"), cx);
     wait_words(NOT_SAVED, cx);
+    // The file still has what the other program made, so the question comes again before a save.
+    wait_words("Another program changed the file of herd.bsn", cx);
     press(window, keys("cmd-s", "ctrl-s"), cx);
+    act(window, "scene::SaveAll", cx);
+    wait_words("Another program changed the file of herd.bsn", cx);
+    // The button rests while the refused saves are on their way.
+    wait_for("the end of the saves", cx, |window| {
+        let save = window.find_all("save-again");
+        save.iter().any(|it| it.disabled() != Some(true))
+    });
+    assert_eq!(fs::read_to_string(&file).unwrap(), TREE);
+    click("save-again", cx);
     wait_without(NOT_SAVED, cx);
     assert_eq!(huts(&file), 2);
 

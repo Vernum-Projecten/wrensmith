@@ -9,8 +9,8 @@ use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
-    Window, div, rems,
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Rems, SharedString,
+    Styled, Window, div, relative, rems,
 };
 use wrensmith_project::trust::TrustEnded;
 
@@ -19,7 +19,7 @@ use super::view::SceneView;
 use super::{reasons, words};
 use crate::engine::Status;
 use crate::language::Text;
-use crate::pieces::{at_start, button, card, text};
+use crate::pieces::{LINE_ROOM, at_start, button, card, text};
 use crate::window::reading;
 
 /// What a person can do about it.
@@ -154,7 +154,14 @@ impl Says {
 
 impl SceneView {
     /// Says why there is no picture, or only an old one, and what a person can do.
-    pub(super) fn card(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    ///
+    /// It stays clear of a line at the bottom, and only moves for it when there is no room for both.
+    pub(super) fn card(
+        &self,
+        has_line: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let status = self.engine.read(cx).status(&self.scene, cx);
         let gone = self.project.read(cx).gone();
         let says = Says::of(status, gone, self.is_live(cx))?;
@@ -195,16 +202,31 @@ impl SceneView {
             .id("scene-card")
             .test_support()
             .max_w(rems(32.))
-            .m_auto()
+            .mx_auto()
+            .flex_shrink_0()
             .child(says)
             .children(below);
-        let page = v_flex().id("scene-page").p_4().child(card);
+        let line = rems(if has_line { LINE_ROOM } else { 0. });
+        let room = |basis: Rems| div().flex_grow_1().flex_shrink_1().flex_basis(basis);
+        let page = v_flex()
+            .id("scene-page")
+            .p_4()
+            .child(room(line))
+            .child(card)
+            .child(room(rems(0.)));
         Some(
-            div()
+            v_flex()
                 .absolute()
                 .inset_0()
                 // Large text can be higher than the panel.
-                .child(reading::page(page, window, cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .child(reading::page(page, window, cx)),
+                )
+                // The line is here, and never on more than half of a small view.
+                .child(div().flex_shrink_0().h(line).max_h(relative(0.5)))
                 .into_any_element(),
         )
     }

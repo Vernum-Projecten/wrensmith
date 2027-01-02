@@ -257,6 +257,8 @@ pub fn add_items(menus: &mut Menus) {
     project::add_items(menus);
     scenes::commands::add_items(menus);
     scenes::add::add_items(menus);
+    scenes::parts::add_items(menus);
+    scenes::manage::add_items(menus);
     computer::add_items(menus);
     updates::add_items(menus);
     work::add_items(menus);

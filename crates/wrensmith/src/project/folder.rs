@@ -9,12 +9,14 @@
 //! is only away asks nothing. A build and a game end then too, because another one can come in its
 //! place, and the engine waits.
 
-use gpui_kit::{Context, Entity, Subscription, Task, Window};
+use gpui_kit::{AsyncApp, Context, Entity, Subscription, Task, WeakEntity, Window};
 use wrensmith_project::trust::TrustEnded;
 
-use super::build::{AtWork, Why};
+use super::build::{AtWork, Why as NotStarted};
+use super::ended::Why;
 use super::{Project, Stage, ended, library};
 use crate::engine::Engine;
+use crate::scenes::open::{LeftWork, send_typed};
 use crate::tasks::{EVERY, Look};
 use crate::{projects, tools};
 
@@ -48,9 +50,39 @@ pub(crate) fn look_again_with<V: 'static>(
             look.at_once();
         }
         project.update(cx, Project::look_at_the_library);
+        let scenes = project.read(cx).engine().read(cx).scenes();
+        scenes.read(cx).other_scenes_changed();
         library::renew_menus(cx);
     })
 }
+
+/// Whether the answer of the person still counts, and the folder can come back by itself.
+const fn can_pass(why: TrustEnded) -> bool {
+    matches!(
+        why,
+        TrustEnded::Away | TrustEnded::Closed | TrustEnded::TookTooLong
+    )
+}
+
+/// Takes what a look found. It fails when the project is closed.
+fn hear(
+    this: &WeakEntity<Project>,
+    found: Result<(), TrustEnded>,
+    cx: &mut AsyncApp,
+) -> Result<(), ProjectIsGone> {
+    let gone = |_| ProjectIsGone;
+    if found.is_err_and(|why| !can_pass(why)) {
+        // What a person only typed so far belongs to their work.
+        let scenes = this.read_with(cx, |this, cx| this.engine.read(cx).scenes().clone());
+        let scenes = scenes.map_err(gone)?;
+        cx.update(|cx| drop(send_typed(&scenes, None, cx)));
+    }
+    this.update(cx, |this, cx| this.saw(found, cx))
+        .map_err(gone)
+}
+
+/// The window of the project closed in the meantime.
+struct ProjectIsGone;
 
 impl Project {
     /// Returns why nothing of the folder can start now, when it can come back by itself.
@@ -80,7 +112,7 @@ impl Project {
         };
         let mut was_missing = was_missing;
         let disk = tools::disk(cx);
-        let find = move |_: Option<&_>| {
+        let find = move |_: Option<&_>, _: &dyn Fn() -> bool| {
             disk.begins();
             if std::mem::take(&mut was_missing) {
                 project.note_that_it_was_away();
@@ -92,7 +124,7 @@ impl Project {
         let (look, found) = Look::begin("folder", find, is_cut_off, cx);
         let listens = cx.spawn(async move |this, cx| {
             while let Ok(found) = found.recv().await {
-                if this.update(cx, |this, cx| this.saw(found, cx)).is_err() {
+                if hear(&this, found, cx).is_err() {
                     return;
                 }
             }
@@ -131,13 +163,13 @@ impl Project {
             }
             // It is still the folder that the person trusted, so what runs already goes on.
             Err(TrustEnded::TookTooLong) if self.is_busy() || self.is_playing() => {}
-            Err(why @ (TrustEnded::Away | TrustEnded::Closed | TrustEnded::TookTooLong)) => {
+            Err(why) if can_pass(why) => {
                 self.follows.gone = Some(why);
                 if self.is_busy() || self.is_playing() || self.misses_the_folder() {
                     let stage = match self.stage {
                         Stage::Building(_) => Stage::CutOff(AtWork::Build, why),
                         Stage::Playing(_) => Stage::CutOff(AtWork::Game, why),
-                        _ => Stage::NotStarted(Why::Gone(why)),
+                        _ => Stage::NotStarted(NotStarted::Gone(why)),
                     };
                     self.let_go_of_the_build();
                     self.stage = stage;
@@ -161,8 +193,8 @@ impl Project {
     fn waits_for_the_folder(&self) -> bool {
         matches!(
             self.stage,
-            Stage::NotStarted(Why::Gone(_))
-                | Stage::GameNotStarted(Why::Gone(_))
+            Stage::NotStarted(NotStarted::Gone(_))
+                | Stage::GameNotStarted(NotStarted::Gone(_))
                 | Stage::CutOff(..)
         )
     }
@@ -171,7 +203,8 @@ impl Project {
     fn misses_the_folder(&self) -> bool {
         matches!(
             self.stage,
-            Stage::NotStarted(Why::FolderGone) | Stage::GameNotStarted(Why::FolderGone)
+            Stage::NotStarted(NotStarted::FolderGone)
+                | Stage::GameNotStarted(NotStarted::FolderGone)
         )
     }
 
@@ -182,13 +215,15 @@ impl Project {
         }
         tracing::warn!(?why, "the answer about a project does not hold any more");
         let ran = self.follows.ran;
-        self.forbid(Some(why), cx);
+        let left = self.forbid(Some(why), cx);
+        // In every other case it is still their own folder, and the work comes back with it.
+        let left = left.filter(|_| why == TrustEnded::AnotherFolder);
         let project = cx.entity();
         cx.defer(move |cx| {
             let window = projects::the(cx).read(cx).window_of(&project);
             let asked = window.is_some_and(|window| {
                 let asked = window.update(cx, |_, window, cx| {
-                    ended::ask(&project, why, ran, window, cx);
+                    ended::ask(&project, Why::Ended { why, ran }, left, window, cx);
                 });
                 asked.is_ok()
             });
@@ -200,31 +235,41 @@ impl Project {
         });
     }
 
-    /// Ends everything that needs the trust of the person.
-    pub(super) fn forbid(&mut self, why: Option<TrustEnded>, cx: &mut Context<Self>) {
+    /// Ends everything that needs the trust of the person. Returns the unsaved work of the scenes.
+    pub(super) fn forbid(
+        &mut self,
+        why: Option<TrustEnded>,
+        cx: &mut Context<Self>,
+    ) -> Option<LeftWork> {
         self.let_go_of_the_build();
-        self.engine.update(cx, Engine::forbid);
+        let left = self.engine.update(cx, Engine::forbid);
         self.agreed = None;
         self.stage = Stage::NotTrusted(why);
         self.follow_the_folder(cx);
         self.library = library::Known::default();
         library::renew_menus(cx);
         cx.notify();
+        left
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{AppContext, TestAppContext};
+    use std::cell::Cell;
+    use std::rc::Rc;
     use std::time::Duration;
+
+    use futures_lite::future::block_on;
+    use gpui_kit::{AppContext, TestAppContext};
 
     use wrensmith_project::look::{Found as Finds, Game, look_at, look_while};
     use wrensmith_project::trust::{OwnFolders, TrustEnded, TrustFile, TrustQuestion};
     use wrensmith_project::{Build, Folders};
 
+    use super::hear;
     use crate::project::{Agreed, Found, Git, Project, Stage};
-    use crate::scenes::open::Opened;
     use crate::scenes::open::tests::{game, load, path};
+    use crate::scenes::open::{Opened, Sent};
 
     /// A busy computer stops no build and takes back no answer.
     #[gpui_kit::test]
@@ -325,5 +370,23 @@ mod tests {
         };
         project.update(cx, |project, cx| project.take_answer_about_git(found, cx));
         stays(cx, 240);
+
+        // A field gives what stands in it to its scene while that is still open.
+        let (took, sends) = (Rc::new(Cell::new(false)), scenes.downgrade());
+        let tells = Rc::clone(&took);
+        scenes.update(cx, |scenes, _| {
+            scenes.fields_are_sent_by("test", move |_, cx| {
+                let is_open = sends.read_with(cx, |scenes, _| scenes.deciding().is_some());
+                tells.set(is_open.unwrap_or_default());
+                Sent::default()
+            });
+        });
+        let heard = cx.spawn({
+            let project = project.downgrade();
+            async move |mut cx| hear(&project, Err(TrustEnded::AnotherFolder), &mut cx).is_ok()
+        });
+        cx.run_until_parked();
+        assert!(block_on(heard) && took.get());
+        assert!(scenes.read_with(cx, |scenes, _| scenes.deciding().is_none()));
     }
 }

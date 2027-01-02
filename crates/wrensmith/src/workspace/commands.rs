@@ -15,13 +15,15 @@ use super::arrange::scale;
 use super::slot::Slot;
 use super::slots::id;
 use super::tree::focused;
+use crate::bars::sides::{ShowNames, turn_names};
 use crate::language::Text;
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{self, Off, State};
-use crate::panels::documents::{self, Close, Open};
+use crate::panels::documents::{self, Close, Open, Replace};
 use crate::panels::{
-    FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide,
+    FillWindow, FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide,
+    ToggleRightSide,
 };
 use crate::theme::scaled;
 
@@ -30,7 +32,7 @@ const STEP: f32 = 32.;
 
 impl Workspace {
     /// Shows a panel and goes to it, or hides it when the person sees it.
-    fn toggle(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn toggle(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_on_screen(name, cx) {
             self.hide(name, window, cx);
         } else {
@@ -88,8 +90,49 @@ impl Workspace {
         }
     }
 
-    /// Hides a panel, which keeps its place.
+    /// Hides a panel, which keeps its place. At the bottom and the right its side closes with it, so that the view gets
+    /// the room and no other panel comes in its place. A side with a file stays open.
     pub(super) fn hide(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_filling(cx) {
+            self.area
+                .update(cx, |area, cx| area.set_zoomed_out(window, cx));
+            self.changed(window, cx);
+        }
+        let side = self.side_of(name, cx);
+        if let Some(side @ (Side::Bottom | Side::Right)) = side
+            && self.is_on_screen(name, cx)
+            && !self.has_document(side, cx)
+        {
+            let groups = self.groups(cx).into_iter();
+            let here = groups.filter(|group| {
+                let front = group.front.read(cx).name();
+                self.side_of(&front, cx) == Some(side)
+            });
+            // A person can have put several beside each other, and then the others stay.
+            if here.count() == 1 {
+                let Some(slot) = self.slots.get(name) else {
+                    return;
+                };
+                let had_focus = slot.read(cx).has_focus(window, cx);
+                self.toggle_side(side, window, cx);
+                let next = self.middle_focus(cx);
+                Self::hand_over(&slot, next, had_focus, window, cx);
+                return;
+            }
+        }
+        // The file comes forward. Without one there are no tabs, and nobody expects another panel in this place.
+        let group = self.group_of(name, cx);
+        let panels = group.map_or_else(Vec::new, |group| group.panels);
+        if let Some(file) = panels.iter().find(|slot| slot.read(cx).is_document()) {
+            self.area
+                .update(cx, |area, cx| area.select_panel(id(file), window, cx));
+        } else if matches!(side, Some(Side::Bottom | Side::Right)) {
+            for slot in panels {
+                if slot.read(cx).name() != name {
+                    slot.update(cx, |slot, cx| slot.show(false, window, cx));
+                }
+            }
+        }
         self.leave(name, window, cx, |_, slot, window, cx| {
             slot.update(cx, |slot, cx| slot.show(false, window, cx));
         });
@@ -109,6 +152,16 @@ impl Workspace {
         };
         // The question looks at the windows, and this one is busy until then.
         window.defer(cx, move |window, cx| ask(Box::new(then), window, cx));
+    }
+
+    fn replace_tab(&mut self, replace: &Replace, window: &mut Window, cx: &mut Context<Self>) {
+        if self.slots.get(&replace.tab).is_none() {
+            return;
+        }
+        if let Some(by) = &replace.by {
+            self.open_tab(by, window, cx);
+        }
+        self.close_now(&replace.tab, window, cx);
     }
 
     fn close_now(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -144,9 +197,25 @@ impl Workspace {
                 .update(cx, |area, cx| area.set_zoomed_out(window, cx));
         }
         self.changed(window, cx);
+        // The person sees the one in front now.
+        let beside = beside.map(|slot| {
+            let group = self.group_of(&slot.read(cx).name(), cx);
+            group.map_or(slot, |group| group.front)
+        });
         let first = || self.groups(cx).into_iter().next().map(|group| group.front);
         let next = beside.or_else(first).map(|next| next.focus_handle(cx));
         let next = next.unwrap_or_else(|| self.start.focus.clone());
+        Self::hand_over(&slot, next, had_focus, window, cx);
+    }
+
+    /// Gives the focus of a panel that is gone to another one.
+    fn hand_over(
+        slot: &Entity<Slot>,
+        next: FocusHandle,
+        had_focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if had_focus {
             next.focus(window, cx);
         }
@@ -253,9 +322,46 @@ impl Workspace {
             };
             stops.insert(at.min(stops.len()), start);
         }
+        // The bar at the left stands before all of them, and the one at the right after them.
+        stops.insert(0, self.bar.clone());
+        now = now.map(|now| now + 1);
+        let here = |panel: &str| self.side_of(panel, cx) == Some(Side::Right);
+        let mut icons = self.icons.iter();
+        let icon = icons.find(|(_, focus)| focus.is_focused(window));
+        if self.bar.is_focused(window) || icon.is_some_and(|(panel, _)| !here(panel)) {
+            now = Some(0);
+        } else if icon.is_some() {
+            now = Some(stops.len());
+        }
+        let mut kinds = self.slots.kinds().iter();
+        let first = kinds.find(|kind| self.has_bars && here(kind.name()));
+        stops.extend(first.and_then(|kind| self.icons.get(kind.name()).cloned()));
         if let Some(next) = step(now, stops.len(), forward).and_then(|at| stops.get(at)) {
             next.focus(window, cx);
         }
+    }
+
+    /// Goes to the middle, which is where a person works in the place. It changes nothing when they work there
+    /// already.
+    pub(crate) fn work_in_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.works_in(window, cx).is_none() {
+            return;
+        }
+        self.area
+            .update(cx, |area, cx| area.set_zoomed_out(window, cx));
+        self.changed(window, cx);
+        go_to(&self.middle_focus(cx), window, cx);
+    }
+
+    /// Returns the focus of what the middle shows.
+    fn middle_focus(&self, cx: &App) -> FocusHandle {
+        let mut groups = self.groups(cx).into_iter();
+        let middle = groups.find(|group| {
+            let name = group.front.read(cx).name();
+            self.side_of(&name, cx) == Some(Side::Middle)
+        });
+        let focus = middle.map(|group| group.front.focus_handle(cx));
+        focus.unwrap_or_else(|| self.start.focus.clone())
     }
 
     /// Moves the edge of a panel by one step.
@@ -418,6 +524,11 @@ impl Workspace {
             off: self.name.is_none().then_some(Off::LeftOut),
         };
         marks.push((Box::new(Delete), without_name));
+        let fills = State {
+            checked: self.is_filled,
+            off: None,
+        };
+        marks.push((Box::new(FillWindow), fills));
         menus::mark(marks, cx);
     }
 }
@@ -464,6 +575,12 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
                 workspace.update(cx, |it, cx| it.close(&close.tab, window, cx));
             }
         })
+        .on_action({
+            let workspace = workspace.clone();
+            move |replace: &Replace, window, cx| {
+                workspace.update(cx, |it, cx| it.replace_tab(replace, window, cx));
+            }
+        })
         .when(has(Side::Left), |this| {
             this.on_action(move |_: &ToggleLeftSide, window, cx| left(window, cx))
         })
@@ -476,6 +593,7 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
         .on_action(move |_: &FocusNext, window, cx| next(window, cx))
         .on_action(move |_: &FocusPrevious, window, cx| previous(window, cx))
         .on_action(move |_: &Reset, window, cx| reset(window, cx))
+        .on_action(|_: &ShowNames, _, cx| turn_names(cx))
         .on_action({
             let workspace = workspace.clone();
             move |wanted: &Use, window, cx| {

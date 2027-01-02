@@ -7,12 +7,12 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::scene::{
-    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, FindPlaces, FindPlacesIn,
-    FollowDrag, ForgetScene, FoundPlaces, ShowScene,
+    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, FindGround, FindPlaces,
+    FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaces, ShowScene,
 };
 use super::values::{DescribeTypes, DescribedTypes, ReadValues, ThingValues};
 use super::viewing::{
-    ChangeView, MoveCamera, ReadSelection, ReadView, Select, Selection, ViewState,
+    ChangeView, HideAndLock, MoveCamera, ReadSelection, ReadView, Select, Selection, ViewState,
 };
 use super::{PathInProject, ProjectFolder, Refusal};
 use crate::engine::{Reply, ReplySlip};
@@ -103,11 +103,13 @@ questions! {
     EndDrag => Done, "end_drag";
     FindPlaces => FoundPlaces, "find_places";
     FindPlacesIn => FoundPlaces, "find_places_in";
+    FindGround => FoundGround, "find_ground";
     MoveCamera => ViewState, "move_camera";
     ReadView => ViewState, "read_view";
     ChangeView => ViewState, "change_view";
     Select => Selection, "select";
     ReadSelection => Selection, "read_selection";
+    HideAndLock => Done, "hide_and_lock";
 }
 
 /// It worked, and there is nothing more to say.
@@ -128,7 +130,6 @@ impl Done {
 #[non_exhaustive]
 pub struct Loaded {
     /// Nothing stands in the scene, so its picture shows nothing.
-    #[serde(default)]
     pub is_empty: bool,
 }
 

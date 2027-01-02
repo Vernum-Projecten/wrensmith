@@ -18,6 +18,7 @@ use crate::menus;
 #[cfg(debug_assertions)]
 pub(crate) use test_language::TestLanguage;
 pub use text::Text;
+pub(crate) use text::all_of;
 
 /// The language of the app, and of every text that another language lacks.
 pub(crate) const ENGLISH: &str = "en";

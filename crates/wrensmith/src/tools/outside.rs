@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{env, fmt, io};
 
@@ -32,6 +32,37 @@ pub struct Outside {
     pub writing: Option<Writing>,
     /// The disk with the projects.
     pub disk: Disk,
+    /// Where a file goes that a person deletes.
+    pub trash: Trash,
+}
+
+/// Takes a file away. The usual one is the trash of the system, and a check of the app can give another one.
+#[derive(Clone)]
+pub struct Trash(Arc<Takes>);
+
+type Takes = dyn Fn(&Path) -> io::Result<()> + Send + Sync;
+
+impl Trash {
+    /// Makes a trash that does this, on a thread that may wait.
+    pub fn that(takes: impl Fn(&Path) -> io::Result<()> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(takes))
+    }
+
+    pub(crate) fn take(&self, file: &Path) -> io::Result<()> {
+        (self.0)(file)
+    }
+}
+
+impl Default for Trash {
+    fn default() -> Self {
+        Self::that(wrensmith_desktop::move_to_trash)
+    }
+}
+
+impl fmt::Debug for Trash {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Trash").finish_non_exhaustive()
+    }
 }
 
 /// What a look at the folder of a project meets.
@@ -81,6 +112,7 @@ impl Outside {
             updater: NewUpdater::of_wrensmith(folders),
             writing: None,
             disk: Disk::default(),
+            trash: Trash::default(),
         })
     }
 
@@ -107,7 +139,7 @@ mod tests {
     use wrensmith_process::{Environment, Setup};
     use wrensmith_project::{Build, Folders};
 
-    use super::{Disk, Outside, user};
+    use super::{Disk, Outside, Trash, user};
 
     /// Git works for the user behind an administrator too, so the look at a repository has to know
     /// who that is.
@@ -128,6 +160,7 @@ mod tests {
                 updater: None,
                 writing: None,
                 disk: Disk::default(),
+                trash: Trash::default(),
             };
             format!("{:?}", outside.own_folders(&folders))
         };

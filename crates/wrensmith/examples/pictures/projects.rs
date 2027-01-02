@@ -72,6 +72,7 @@ impl Scene {
         cx.update(wrensmith::start);
         let (folders, outside) = (desk.folders()?, desk.outside());
         cx.update(|cx| {
+            desk.is_used_by(cx);
             cx.set_reduce_motion(true);
             wrensmith::open_with(&folders, Ok(outside), cx);
         });
@@ -129,9 +130,11 @@ impl Scene {
     pub(crate) fn click(&mut self, id: &'static str) -> Made {
         self.wait_for(id)?;
         let window = self.window().ok_or("no window")?;
-        // A question takes no click before a person can have read it.
-        self.cx
-            .update_window(window, |_, window, cx| window.render_frame(cx))?;
+        // A question takes no click before a person can have read it, and none while its window is behind another one.
+        self.cx.update_window(window, |_, window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+        })?;
         self.cx.run_until_parked();
         self.cx.advance_clock(Duration::from_secs(1));
         self.cx.update_window(window, |_, window, cx| {
@@ -201,6 +204,26 @@ impl Scene {
         )
     }
 
+    /// Makes the window as small as it gets.
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    pub(crate) fn make_smallest(&mut self) -> Made {
+        let window = self.window().ok_or("no window")?;
+        resize(&mut self.cx, window, size(px(800.), px(500.)))?;
+        self.settle()
+    }
+
+    /// Makes the window as small as it gets, with the largest text.
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    pub(crate) fn make_smallest_at_200(&mut self) -> Made {
+        let look = Look {
+            brightness: Brightness::Light,
+            contrast: Contrast::Normal,
+            size: InterfaceSize::new(200),
+        };
+        self.take_look(look, size(px(800.), px(500.)))?;
+        self.settle()
+    }
+
     /// Makes one picture of the window as it is. Another size would take the pointer away.
     pub(crate) fn draw_now(&mut self, name: &str, to: &Path) -> Made {
         let window = self.window().ok_or("no window")?;
@@ -251,6 +274,47 @@ impl Scene {
         )
     }
 
+    /// Makes the picture of the smallest window with text at 200%, with something open that only this size has.
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    pub(crate) fn draw_smallest(
+        &mut self,
+        name: &str,
+        to: &Path,
+        opens: impl FnOnce(&mut Self) -> Made,
+    ) -> Made {
+        let look = Look {
+            brightness: Brightness::Dark,
+            size: InterfaceSize::new(200),
+            ..Look::default()
+        };
+        self.take_look(look, size(px(800.), px(500.)))?;
+        opens(self)?;
+        self.settle()?;
+        self.draw_now(name, to)?;
+        let window = self.window().ok_or("no window")?;
+        self.cx
+            .update_window(window, |_, window, cx| window.press("escape", cx))?;
+        self.take_look(Look::default(), size(px(1440.), px(900.)))
+    }
+
+    fn take_look(&mut self, look_of: Look, of: Size<Pixels>) -> Made {
+        let window = self.window().ok_or("no window")?;
+        // The settings of the app count again after each look at their file. A person chooses
+        // through them, and this does not.
+        for _ in 0..50 {
+            self.cx.update(|cx| set_look(look_of, cx));
+            resize(&mut self.cx, window, of)?;
+            self.settle()?;
+            if self.cx.update(|cx| theme::look(cx)) == look_of {
+                break;
+            }
+        }
+        if self.cx.update(|cx| theme::look(cx)) != look_of {
+            return Err("the look does not stay".into());
+        }
+        Ok(())
+    }
+
     #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
     fn draw_each(
         &mut self,
@@ -266,19 +330,7 @@ impl Scene {
                 contrast,
                 size: InterfaceSize::new(percent),
             };
-            // The settings of the app count again after each look at their file. A person chooses
-            // through them, and this does not.
-            for _ in 0..50 {
-                self.cx.update(|cx| set_look(look_of, cx));
-                resize(&mut self.cx, window, of)?;
-                self.settle()?;
-                if self.cx.update(|cx| theme::look(cx)) == look_of {
-                    break;
-                }
-            }
-            if self.cx.update(|cx| theme::look(cx)) != look_of {
-                return Err("the look does not stay".into());
-            }
+            self.take_look(look_of, of)?;
             picture(
                 &mut self.cx,
                 window,

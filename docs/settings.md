@@ -57,11 +57,14 @@ a project that you download could then run anything.
 | `interface.contrast` | `"system"`, `"normal"`, `"strong"` | `"system"` | Editor settings |
 | `interface.text_size` | A whole number of percent from 75 to 200 | `100` | Editor settings |
 | `interface.language` | `"system"`, or a language tag such as `"en"` or `"pt-BR"` | `"system"` | Editor settings |
+| `interface.bar_names` | `true`, `false` | `false` | Editor settings |
 | `updates.check` | `true`, `false` | `true` | Editor settings |
 | `updates.test_versions` | `true`, `false` | `false` | Editor settings |
 | `programs.git` | `"system"`, or the full path of a file | `"system"` | Editor settings |
 | `programs.cargo` | `"system"`, or the full path of a file | `"system"` | Editor settings |
 | `view.snap` | A table: `on` is `true` or `false`, and `centimetres`, `degrees` and `percent` are whole numbers from 1 | `{ on = false, centimetres = 50, degrees = 15, percent = 10 }` | Editor settings |
+| `view.show` | A table: `grid`, `lights`, `cameras`, `empty` and `sky` are `true` or `false` | `{ grid = true, lights = true, cameras = true, empty = true, sky = true }` | Editor settings |
+| `view.up_is_down` | `true`, `false` | `false` | Editor settings |
 | `shortcuts` | A table, see below | The keys of the app | Editor settings |
 
 Your editor settings look like this:
@@ -148,7 +151,7 @@ These files stand in the folder for window places and other things. You can dele
 | --- | --- | --- |
 | `windows.toml` | Where your windows were | They open where they like |
 | `recent.toml` | The last 100 projects that you opened, and for each the version of our library that you did not want | The list starts empty |
-| `scenes.toml` | The scenes that stay closed because they ended the 3D view | They open again with their project |
+| `scenes.toml` | The scenes that stay closed because they ended the 3D view, and what you hid or locked in each scene | The scenes open again with their project, with everything to see |
 | `trust.toml` | The projects that you trust | The app asks again for each one |
 
 `trust.toml` has the folder and the id of each project, the number that the disk gave to the folder,
@@ -190,10 +193,10 @@ The app never changes a broken `wrensmith.toml`, because Git may be in the middl
 
 **The file is from a newer Wrensmith.** The app says so, does not use it and never writes it.
 
-**The file is from an older Wrensmith.** It is copied to a name such as
-`settings.version-1-1.toml` before it is written in the new form.
+**The file is from an older Wrensmith and has another form.** Until 1.0.0 the app does not read it, and treats it
+as a broken file: it uses the defaults, and your old file stays ([ADR 0058](adr/0058-no-old-versions-before-stable.md)).
 
-A file without `version` counts as version 1. The version in `wrensmith.toml` belongs to the
+A file without `version` counts as one of the Wrensmith that reads it. The version in `wrensmith.toml` belongs to the
 whole file, and not only to the settings in it.
 
 ## Window places

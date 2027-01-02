@@ -13,9 +13,9 @@ use wrensmith_link::Invitation;
 use wrensmith_link::app::{Door, Engine, Expected, Pulse};
 use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link, Reply};
 use wrensmith_link::message::{
-    Asked, ChangeShown, CompletedValues, Done, Dragged, FindPlaces, FollowDrag, FoundPlaces,
-    InputNumber, Loaded, PathInProject, Refusal, SelectWhat, Selection, ShowScene, ThingAt,
-    ThingMove, ThingNumber,
+    Asked, ChangeShown, CompletedValues, Done, Dragged, FindPlaces, FindPlacesIn, FollowDrag,
+    FoundPlaces, InputNumber, Loaded, PathInProject, Refusal, SelectWhat, Selection, ShowScene,
+    ThingAt, ThingMove, ThingNumber,
 };
 use wrensmith_project::{Build, Folders};
 use wrensmith_scene::{Document, Handover, ThingId};
@@ -132,7 +132,7 @@ fn select(what: SelectWhat, copy: &Copy) -> Option<Selection> {
 }
 
 fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
-    let (mut kept, mut held) = (Vec::new(), Vec::new());
+    let (mut kept, mut held, mut held_in) = (Vec::new(), Vec::new(), Vec::new());
     let (mut ends_held, mut follows) = (Vec::new(), None);
     // Its test can also be over without a word.
     while matches!(ends.try_recv(), Err(TryRecvError::Empty)) {
@@ -203,23 +203,8 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
                 Some(selected) => reply.give(selected),
                 None => reply.refuse(Refusal::NoSuchThing),
             },
-            Asked::FindPlacesIn(question, reply) => {
-                let places = question.things.iter().map(|thing| ThingAt {
-                    thing: *thing,
-                    translation: Some([5.0, 0.0, 0.0]),
-                    rotation: None,
-                    scale: None,
-                });
-                let mut found = FoundPlaces::default();
-                found.places = places.collect();
-                // Something gets another shape in the third thing, and has no place in the fourth one.
-                match question.inside {
-                    Some(ThingNumber(3)) => found.slanted = question.things,
-                    Some(ThingNumber(4)) => found.lost = question.things,
-                    _ => {}
-                }
-                reply.give(found);
-            }
+            Asked::FindPlacesIn(_, reply) if manner == Manner::Hangs => held_in.push(reply),
+            Asked::FindPlacesIn(question, reply) => reply.give(places_in(question)),
             Asked::CompleteValues(_, reply) if manner == Manner::Hangs => kept.push(reply),
             Asked::CompleteValues(question, reply) => {
                 let mut completed = CompletedValues::default();
@@ -234,6 +219,26 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
             _ => {}
         }
     }
+}
+
+/// Puts everything to one place in something else.
+fn places_in(question: FindPlacesIn) -> FoundPlaces {
+    let places = question.things.iter().map(|thing| ThingAt {
+        thing: *thing,
+        translation: Some([5.0, 0.0, 0.0]),
+        rotation: None,
+        scale: None,
+    });
+    let mut found = FoundPlaces::default();
+    found.places = places.collect();
+    found.middle = question.in_a_new_one.then_some([1.0, 2.0, 3.0]);
+    // Something gets another shape in the third thing, and has no place in the fourth one.
+    match question.inside {
+        Some(ThingNumber(3)) => found.slanted = question.things,
+        Some(ThingNumber(4)) => found.lost = question.things,
+        _ => {}
+    }
+    found
 }
 
 /// Moves everything as if it stood in the middle of the world.

@@ -4,6 +4,7 @@
 //! A change as a person reads it before it is written.
 
 use super::TextChange;
+use crate::pairs::pairs;
 
 /// So many lines stand around a change, so that a person sees where it is.
 const AROUND: usize = 2;
@@ -31,26 +32,57 @@ pub enum LineKind {
 }
 
 impl TextChange {
-    /// Returns the lines that go and the new ones in one piece, with a few lines around them.
+    /// Returns the lines that go and the new ones, with a few lines around each and the heading of its table.
     #[must_use]
     pub fn lines(&self) -> Vec<ChangedLine<'_>> {
         let old: Vec<&str> = self.before.lines().collect();
         let new: Vec<&str> = self.after.lines().collect();
-        let first = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
-        let from_the_end = old.iter().rev().zip(new.iter().rev());
-        let last = from_the_end.take_while(|(a, b)| a == b).count();
-        // A line that is the same from both sides counts once.
-        let last = last.min(old.len().min(new.len()).saturating_sub(first));
-        let old_end = old.len().saturating_sub(last);
-        let new_end = new.len().saturating_sub(last);
-        let behind = new_end.saturating_add(AROUND);
-        [
-            part(&new, first.saturating_sub(AROUND), first, LineKind::Stays),
-            part(&old, first, old_end, LineKind::Goes),
-            part(&new, first, new_end, LineKind::New),
-            part(&new, new_end, behind, LineKind::Stays),
-        ]
-        .concat()
+        let mut all = Vec::new();
+        let (mut from, mut new_from) = (0, 0);
+        let ends = [(old.len(), new.len())];
+        for (at, new_at) in pairs(&old, &new).into_iter().chain(ends) {
+            all.extend(part(&old, from, at, LineKind::Goes));
+            all.extend(part(&new, new_from, new_at, LineKind::New));
+            all.extend(part(
+                &new,
+                new_at,
+                new_at.saturating_add(1),
+                LineKind::Stays,
+            ));
+            (from, new_from) = (at.saturating_add(1), new_at.saturating_add(1));
+        }
+        let changes: Vec<usize> = all
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.kind != LineKind::Stays)
+            .map(|(place, _)| place)
+            .collect();
+        // A line alone does not say which table it is in.
+        let headings: Vec<usize> = changes
+            .iter()
+            .filter_map(|place| {
+                let before = all.get(..*place)?;
+                before
+                    .iter()
+                    .rposition(|line| line.text.trim_start().starts_with('['))
+            })
+            .collect();
+        let is_near = |place: usize| {
+            changes
+                .iter()
+                .any(|change| change.abs_diff(place) <= AROUND)
+        };
+        let lines = all.into_iter().enumerate();
+        let lines = lines.filter(|(place, _)| is_near(*place) || headings.contains(place));
+        lines.map(|(_, line)| line).collect()
+    }
+
+    /// Returns the lines that are new, without the space around them.
+    #[must_use]
+    pub fn new_lines(&self) -> Vec<&str> {
+        let lines = self.lines().into_iter();
+        let new = lines.filter(|line| line.kind == LineKind::New);
+        new.map(|line| line.text.trim()).collect()
     }
 }
 

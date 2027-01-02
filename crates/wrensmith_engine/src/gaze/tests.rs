@@ -7,12 +7,13 @@ use std::time::Duration;
 use bevy::camera::{Camera2d, Projection};
 use bevy::ecs::query::With;
 use bevy::math::{Vec2, Vec3};
+use bevy::time::TimeUpdateStrategy;
 use wrensmith_link::message::{
     Amount, Button, CameraMove, CameraPlace, CameraStand, Input, Key, PathInProject, Point,
     Position, Scroll, ViewChange, ViewSide,
 };
 
-use super::{Eye, now};
+use super::{Eye, Look, now};
 use crate::questions::{change_view, move_camera};
 use crate::scene;
 use crate::tools::table::{SIZE, Table, alt, button, camera, key, shift, thing, to};
@@ -151,6 +152,25 @@ fn a_drag_turns_around_what_is_under_the_pointer() {
 }
 
 #[test]
+fn the_right_button_with_alt_comes_nearer() {
+    let mut table = table();
+    let corner = Vec3::new(0.0, 0.0, 0.5);
+    let start = table.in_view(corner);
+    let before = table.eye();
+    table.hear(&[alt(true)]);
+    for (way, is_nearer) in [(80.0, true), (-80.0, false)] {
+        table.drag(Button::Right, &[start, start + Vec2::new(way, 0.0)]);
+        let now = table.eye().translation.distance(corner);
+        let was = before.translation.distance(corner);
+        assert_eq!(now < was * 0.9, is_nearer, "{now} {was}");
+    }
+    let after = table.eye();
+    let way = after.translation.distance(before.translation);
+    assert!(way < 1e-2, "back again: {way}");
+    assert!(after.rotation.angle_between(before.rotation) < 1e-3);
+}
+
+#[test]
 fn a_turn_leaves_a_straight_side() {
     let mut table = table();
     go(&mut table, &CameraMove::Side(ViewSide::Top));
@@ -166,18 +186,47 @@ fn a_turn_leaves_a_straight_side() {
 }
 
 #[test]
+fn a_right_click_keeps_a_straight_side_and_a_flight_leaves_it() {
+    let middle = SIZE / 2.0;
+    let ways = [
+        (to(middle + Vec2::new(60.0, 0.0)), true),
+        (letter('w', true), true),
+        (to(middle), false),
+    ];
+    for (input, flies) in ways {
+        let mut table = table();
+        go(&mut table, &CameraMove::Side(ViewSide::Top));
+        let before = table.look();
+        table.hear(&[to(middle), button(Button::Right, true)]);
+        table.rounds(2);
+        assert_eq!(table.look(), before, "the button alone moves nothing");
+        table.hear(std::slice::from_ref(&input));
+        table.rounds(1);
+        assert_eq!(has_depth(&mut table), flies, "{input:?}");
+        table.hear(&[letter('w', false), button(Button::Right, false)]);
+        table.rest();
+        assert_eq!(has_depth(&mut table), flies, "{input:?}");
+    }
+}
+
+#[test]
 fn the_middle_button_holds_the_scene_under_the_pointer() {
-    let mut table = table();
-    let corner = Vec3::new(0.0, 0.0, 0.5);
-    let start = table.in_view(corner);
-    let end = start + Vec2::new(150.0, -70.0);
-    table.hear(&[to(start), button(Button::Middle, true)]);
-    table.hear(&[to(end)]);
-    table.rounds(1);
-    let there = table.in_view(corner);
-    assert!(there.distance(end) < 0.5, "{there} is not at {end}");
-    table.hear(&[button(Button::Middle, false)]);
-    table.rest();
+    // Alt with it is a habit from Unreal, and does the same.
+    for with_alt in [false, true] {
+        let mut table = table();
+        let corner = Vec3::new(0.0, 0.0, 0.5);
+        let start = table.in_view(corner);
+        let end = start + Vec2::new(150.0, -70.0);
+        let before = table.eye().rotation;
+        table.hear(&[alt(with_alt), to(start), button(Button::Middle, true)]);
+        table.hear(&[to(end)]);
+        table.rounds(1);
+        let there = table.in_view(corner);
+        assert!(there.distance(end) < 0.5, "{there} is not at {end}");
+        assert_eq!(table.eye().rotation, before, "it slides and does not turn");
+        table.hear(&[button(Button::Middle, false), alt(false)]);
+        table.rest();
+    }
 }
 
 /// The hand goes 200 points in 200 ms and lets go while it moves. The engine sees it in so many rounds.
@@ -510,4 +559,85 @@ fn the_app_brings_a_view_back() {
         );
         assert_eq!(state.side, same.side);
     }
+}
+
+#[test]
+fn the_speed_of_a_flight_comes_from_a_choice_and_from_the_wheel() {
+    let mut table = table();
+    let eight = Amount::new(8.0).expect("a number");
+    let state = change_view(table.app.world_mut(), &[ViewChange::Speed(eight)]).expect("a speed");
+    assert_eq!(state.speed, eight);
+    let by = Point::new(0.0, -1.0).expect("a way");
+    table.hear(&[to(SIZE / 2.0), button(Button::Right, true)]);
+    table.hear(&[Input::Wheel {
+        by: Scroll::Lines { by },
+    }]);
+    table.rounds(1);
+    table.hear(&[button(Button::Right, false)]);
+    table.rest();
+    let state = change_view(table.app.world_mut(), &[]).expect("it stands");
+    assert!(state.speed > eight, "{state:?}");
+}
+
+/// The app sends a small part of a step again and again while a key stays down.
+#[test]
+fn many_small_moves_in_a_row_go_evenly_and_stop_soon() {
+    let number = |number| Amount::new(number).expect("a number");
+    let none = number(0.0);
+    let moves = [
+        CameraMove::Orbit {
+            right: number(2.0),
+            up: none,
+        },
+        CameraMove::Pan {
+            right: number(10.0),
+            up: none,
+        },
+        CameraMove::Zoom {
+            factor: number(1.03),
+        },
+    ];
+    for to in moves {
+        let mut table = table();
+        // A busy computer would make one step longer, and the camera then goes further in it.
+        let step = TimeUpdateStrategy::ManualDuration(Duration::from_millis(16));
+        table.app.insert_resource(step);
+        let start = table.look();
+        let mut ways = vec![0.0];
+        // As far as it got, whatever moves.
+        let way = |look: Look| {
+            look.turn.angle_between(start.turn)
+                + look.target.distance(start.target)
+                + (start.height / look.height).ln().abs()
+        };
+        for _ in 0..30 {
+            move_camera(table.app.world_mut(), &to).expect("it moves");
+            table.rounds(2);
+            ways.push(way(table.look()));
+        }
+        let held = *ways.last().expect("a way");
+        table.rest();
+        let whole = way(table.look());
+        assert!(held > whole * 0.7, "{to:?}: {held} of {whole}");
+        let steps = ways.windows(2).skip(10).map(|two| two[1] - two[0]);
+        let most = steps.fold(0.0_f32, f32::max);
+        assert!(most < whole / 30.0 * 3.0, "{to:?} jumps: {most} of {whole}");
+    }
+}
+
+#[test]
+fn a_camera_turns_to_the_side_that_was_asked_for() {
+    let number = |number| Amount::new(number).expect("a number");
+    let mut table = table();
+    let (before, target) = (table.eye(), table.look().target);
+    let (right, up) = (number(30.0), number(20.0));
+    go(&mut table, &CameraMove::Orbit { right, up });
+    let after = table.eye();
+    let seen = before
+        .to_matrix()
+        .inverse()
+        .transform_point3(after.translation);
+    assert!(seen.x > 0.1 && seen.y > 0.1, "{seen} is not right and up");
+    let gone = before.translation.distance(target) - after.translation.distance(target);
+    assert!(gone.abs() < 1e-2, "it keeps its distance: {gone}");
 }

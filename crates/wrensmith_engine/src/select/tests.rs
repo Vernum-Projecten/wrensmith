@@ -6,13 +6,16 @@ use std::time::{Duration, Instant};
 
 use bevy::asset::{Asset, AssetServer, Assets, Handle};
 use bevy::camera::Projection;
-use bevy::camera::visibility::{DynamicSkinnedMeshBounds, RenderLayers, Visibility};
+use bevy::camera::visibility::{
+    DynamicSkinnedMeshBounds, InheritedVisibility, RenderLayers, Visibility,
+};
 use bevy::color::{Color, Luminance as _};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::query::With;
 use bevy::ecs::system::In;
 use bevy::ecs::world::{EntityWorldMut, World};
+use bevy::gizmos::transform_gizmo::TransformGizmoFocus;
 use bevy::image::Image;
 use bevy::math::{Vec2, Vec3};
 use bevy::mesh::skinning::SkinnedMesh;
@@ -22,12 +25,12 @@ use bevy::prelude::Cuboid;
 use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldAsset, WorldAssetRoot};
 use wrensmith_link::message::{
-    Button, CameraMove, HelperKind, NamedKey, Point, Refusal, Select, SelectHow, SelectWhat,
-    ViewChange, ViewSide,
+    Button, CameraMove, HandleTool, HelperKind, HideAndLock, NamedKey, NamedThing, Point, Refusal,
+    Select, SelectHow, SelectWhat, ThingNumber, ViewChange, ViewSide, WhyUnseen,
 };
 use wrensmith_scene::Edit;
 
-use super::{Bodies, COLOUR, EDGE, Marks, Twin};
+use super::{Bodies, COLOUR, EDGE, HiddenOrLocked, Marks, Twin, select_at, unseen};
 use crate::pace::tests::round;
 use crate::questions::{change_view, move_camera, select_things};
 use crate::scene;
@@ -70,6 +73,32 @@ fn a_click_selects_and_the_next_one_finds_what_is_behind() {
     assert!(table.selected().is_empty(), "there is nothing");
     assert_eq!(table.text(), before, "a selection is no edit");
     table.rest();
+}
+
+#[test]
+fn a_click_for_a_menu_leaves_what_is_selected_there() {
+    let mut table = table();
+    let at = |table: &mut Table, place| {
+        select_at(table.app.world_mut(), place, SelectHow::OnlyIfNew);
+        table.selected()
+    };
+    table.select(&["Front", "Side"]);
+    assert_eq!(at(&mut table, SIZE / 2.0), ["Front", "Side"]);
+    // What stands behind the nearest thing is not what the person points at.
+    table.select(&["Back"]);
+    assert_eq!(at(&mut table, SIZE / 2.0), ["Front"]);
+    // Two clicks at a place choose it there.
+    for chosen in ["Front", "Back"] {
+        click(&mut table, SIZE / 2.0);
+        assert_eq!(table.selected(), [chosen]);
+    }
+    assert_eq!(at(&mut table, SIZE / 2.0), ["Back"]);
+    let lamp = table.in_view(Vec3::new(-3.0, 2.0, 0.0));
+    assert_eq!(at(&mut table, lamp), ["Lamp"]);
+    for _ in 0..2 {
+        assert_eq!(at(&mut table, SIZE / 2.0), ["Front"]);
+    }
+    assert_eq!(at(&mut table, Vec2::splat(5.0)), [""; 0]);
 }
 
 #[test]
@@ -284,6 +313,76 @@ fn a_hidden_thing_is_not_found() {
     assert_eq!(table.selected(), ["Back"]);
     table.drag(Button::Left, &[Vec2::splat(2.0), SIZE - 2.0]);
     assert_eq!(table.selected(), ["Back"]);
+}
+
+/// Hides and locks things by their names.
+fn hide_and_lock(table: &mut Table, hidden: &[&str], locked: &[&str]) {
+    let numbers = |names: &[&str]| {
+        let things = names.iter().map(|name| table.thing(name).number());
+        things.map(ThingNumber).collect()
+    };
+    let question = HideAndLock {
+        scene: table.path.clone(),
+        hidden: numbers(hidden),
+        locked: numbers(locked),
+    };
+    let world = table.app.world_mut();
+    world.resource_mut::<HiddenOrLocked>().set(question);
+    table.rounds(2);
+}
+
+#[test]
+fn what_a_person_hides_or_locks_is_not_found_until_they_take_it_back() {
+    let sees = "bevy_camera::visibility::Visibility::Visible";
+    let inside = format!("{} {sees}", thing("Inside", [0.0, 0.0, 0.2], ""));
+    let things = [
+        camera(),
+        thing("Front", [0.0; 3], &inside),
+        thing("Back", [0.0, 0.0, -3.0], ""),
+        format!("{} {LAMP}", thing("Lamp", [-3.0, 2.0, 0.0], "")),
+        thing("Empty", [3.0, 2.0, 0.0], ""),
+    ];
+    let mut table = Table::with(&things, &["Front", "Inside", "Back"]);
+    let before = table.text();
+    let middle = SIZE / 2.0;
+    let everything = [Vec2::splat(2.0), SIZE - 2.0];
+    let all = ["Back", "Empty", "Front", "Inside", "Lamp"];
+    let found = |table: &mut Table| {
+        table.drag(Button::Left, &everything);
+        let mut found = table.selected();
+        found.sort();
+        found
+    };
+    assert_eq!(found(&mut table), all);
+    hide_and_lock(&mut table, &["Front", "Lamp", "Empty"], &[]);
+    click(&mut table, middle);
+    assert_eq!(table.selected(), ["Back"], "what is inside is hidden too");
+    assert_eq!(found(&mut table), ["Back"]);
+    hide_and_lock(&mut table, &["Lamp"], &["Front", "Empty"]);
+    click(&mut table, middle);
+    assert_eq!(table.selected(), ["Back"]);
+    assert_eq!(found(&mut table), ["Back"]);
+    for name in ["Front", "Inside"] {
+        let entity = table.entity(table.thing(name));
+        let visible = table.app.world().get::<InheritedVisibility>(entity);
+        assert!(visible.is_some_and(|visible| visible.get()), "{name} shows");
+    }
+    // The tree of the scene can choose what is locked, and the mouse gets no handles for it.
+    let world = table.app.world_mut();
+    change_view(world, &[ViewChange::Tool(HandleTool::Move)]).expect("a tool");
+    let handles = |table: &mut Table| {
+        table.select(&["Inside"]);
+        table.rounds(2);
+        let world = table.app.world_mut();
+        let mut handles = world.query_filtered::<(), With<TransformGizmoFocus>>();
+        handles.iter(world).count()
+    };
+    assert_eq!(handles(&mut table), 0);
+    hide_and_lock(&mut table, &[], &[]);
+    assert_eq!(handles(&mut table), 1);
+    assert_eq!(found(&mut table), all);
+    assert_eq!(table.text(), before, "the scene knows nothing of it");
+    table.rest();
 }
 
 /// Begins to read a file, which comes when the test sends it and fails when the test lets go.
@@ -536,5 +635,92 @@ fn a_line_shows_on_every_colour() {
             let shows = contrast(line, edge);
             assert!(shows >= 3.0, "{line} on {below}: {shows}");
         }
+    }
+}
+
+/// Returns why nobody can see a thing, as the app would hear it.
+fn why(table: &mut Table, name: &str) -> Option<WhyUnseen> {
+    let (path, thing) = (table.path.clone(), table.thing(name));
+    unseen::why(table.app.world_mut(), &path, thing)
+}
+
+#[test]
+fn a_thing_that_nobody_can_see_says_why() {
+    const MATERIAL: &str =
+        "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>";
+    let hidden = "bevy_camera::visibility::Visibility::Hidden";
+    let inside = thing("Inside", [0.0; 3], "");
+    let flat = "bevy_transform::components::transform::Transform { scale: glam::Vec3 { x: 0.0, y: 0.0, z: 1.0 } }";
+    let things = [
+        camera(),
+        thing("Good", [0.0; 3], ""),
+        format!("{} {hidden}", thing("Group", [0.0; 3], &inside)),
+        format!("#Flat {flat}"),
+        thing("Away", [500.0, 0.0, 0.0], ""),
+        thing("Far", [0.0, 0.0, -9_000.0], ""),
+        thing("Lost", [0.0; 3], ""),
+        format!("{} {MATERIAL}", thing("Bare", [0.0; 3], "")),
+        format!(
+            "{} bevy_mesh::components::Mesh3d",
+            thing("Grey", [0.0; 3], "")
+        ),
+        format!("{} {LAMP}", thing("Lamp", [0.0; 3], "")),
+        format!(
+            "{} bevy_camera::components::Camera3d",
+            thing("Eye", [0.0; 3], "")
+        ),
+        thing("Place", [0.0; 3], ""),
+        "#Sky bevy_light::atmosphere::Atmosphere".to_owned(),
+        format!(
+            "#Rules bevy_ecs::hierarchy::Children [ {} ]",
+            thing("Rule", [0.0; 3], "")
+        ),
+    ];
+    let cubes = ["Good", "Inside", "Flat", "Away", "Far"];
+    let mut table = Table::with(&things, &cubes);
+    for name in cubes {
+        let cube = table.entity(table.thing(name));
+        let material = MeshMaterial3d::<StandardMaterial>::default();
+        table.app.world_mut().entity_mut(cube).insert(material);
+    }
+    table.rest();
+    let (mesh, file) = read::<Mesh>(&table);
+    let lost = table.entity(table.thing("Lost"));
+    table.app.world_mut().entity_mut(lost).insert(Mesh3d(mesh));
+    assert_eq!(why(&mut table, "Lost"), None, "it can still come");
+    drop(file);
+    let start = Instant::now();
+    while why(&mut table, "Lost") != Some(WhyUnseen::File { file: None }) {
+        assert!(start.elapsed() < Duration::from_secs(60), "it never fails");
+        table.rounds(1);
+    }
+    let by = |table: &Table, name: &str| NamedThing {
+        thing: ThingNumber(table.thing(name).number()),
+        name: Some(wrensmith_link::message::Text::shortened(name)),
+    };
+    let (group, flat) = (by(&table, "Group"), by(&table, "Flat"));
+    let rules = by(&table, "Rules");
+    for (name, wanted) in [
+        ("Good", None),
+        ("Lamp", None),
+        ("Sky", None),
+        ("Group", Some(WhyUnseen::Hidden { by: group.clone() })),
+        ("Inside", Some(WhyUnseen::Hidden { by: group })),
+        ("Flat", Some(WhyUnseen::NoSize { by: flat })),
+        ("Away", Some(WhyUnseen::OutOfView {})),
+        ("Far", Some(WhyUnseen::TooFar {})),
+        ("Bare", Some(WhyUnseen::NoMesh {})),
+        ("Grey", Some(WhyUnseen::NoMaterial {})),
+        ("Rules", Some(WhyUnseen::NoPlace { by: rules.clone() })),
+        ("Rule", Some(WhyUnseen::NoPlace { by: rules })),
+    ] {
+        assert_eq!(why(&mut table, name), wanted, "{name}");
+    }
+    // Without its mark, something without a body is not far away for that.
+    let kinds = [HelperKind::Lights, HelperKind::Cameras, HelperKind::Empty];
+    let changes = kinds.map(|kind| ViewChange::Helper { kind, shown: false });
+    change_view(table.app.world_mut(), &changes).expect("it changes");
+    for name in ["Lamp", "Eye", "Place"] {
+        assert_eq!(why(&mut table, name), None, "{name}");
     }
 }

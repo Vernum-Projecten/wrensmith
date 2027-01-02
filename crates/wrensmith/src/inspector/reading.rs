@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{AsyncWindowContext, Context, WeakEntity, Window};
+use gpui_kit::{AsyncWindowContext, Context, Task, WeakEntity, Window};
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     DescribeTypes, PathInProject, ReadThing, ReadValues, Refusal, ThingContent, ThingNumber,
@@ -19,6 +19,9 @@ use crate::scenes::open::Opened;
 /// The engine can get an edit a moment after the desk made it.
 const SOON: Duration = Duration::from_millis(50);
 
+/// A view that takes longer than this is busy. Then the panel shows what the file says until it answers.
+const BUSY: Duration = Duration::from_secs(1);
+
 /// After these tries the panel shows what the file says. The next edit asks again.
 const TRIES: u32 = 40;
 
@@ -29,6 +32,8 @@ pub(super) struct Asked {
     thing: ThingNumber,
     selected: usize,
     revision: u64,
+    /// A scene in the scene can change without the scene itself.
+    other_scenes_read: u64,
     has_engine: bool,
 }
 
@@ -56,6 +61,7 @@ impl Inspector {
             return self.show_nothing(Shows::NoScene, cx);
         };
         let has_engine = engine.has_in_view(&scene);
+        let other_scenes_read = engine.other_scenes_read();
         let selected = engine.selected(&scene);
         let Some(&thing) = selected.last() else {
             return self.show_nothing(Shows::NothingSelected, cx);
@@ -66,6 +72,7 @@ impl Inspector {
             thing,
             selected,
             revision: state.revision,
+            other_scenes_read,
             has_engine,
         };
         if self.asked.as_ref() == Some(&asks) {
@@ -98,6 +105,8 @@ impl Inspector {
         self.reading = None;
         self.refused = None;
         self.editors.clear();
+        self.live = None;
+        self.typed_in = None;
         self.shows = shows;
         cx.notify();
     }
@@ -105,10 +114,7 @@ impl Inspector {
     fn take(&mut self, asked: Asked, answer: Answer, window: &mut Window, cx: &mut Context<Self>) {
         self.types.extend(answer.types);
         let content = content::content(&answer.content, answer.values.as_ref(), &self.types);
-        let is_another = match &self.shows {
-            Shows::Thing(shown) => (&shown.scene, shown.thing) != (&asked.scene, asked.thing),
-            _ => true,
-        };
+        let is_another = self.shown(&asked).is_none();
         if is_another {
             // What a person typed belongs to the thing before.
             drop(self.send_all(cx));
@@ -119,9 +125,45 @@ impl Inspector {
             thing: asked.thing,
             selected: asked.selected,
             has_engine: answer.values.is_some(),
+            is_coming: false,
             content,
         });
         self.fill(is_another, window, cx);
+        self.look_at_the_colour(cx);
+        cx.notify();
+    }
+
+    /// Returns what is here of this thing.
+    fn shown(&mut self, asked: &Asked) -> Option<&mut Shown> {
+        match &mut self.shows {
+            Shows::Thing(it) if (&it.scene, it.thing) == (&asked.scene, asked.thing) => Some(it),
+            _ => None,
+        }
+    }
+
+    /// Shows what the file says while the view is busy. The values of the same thing stay, with what a person types.
+    fn show_coming(
+        &mut self,
+        asked: Asked,
+        thing: &ThingContent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(shown) = self.shown(&asked) {
+            shown.content.parts = content::coming(thing, Some(&shown.content)).parts;
+            return cx.notify();
+        }
+        drop(self.send_all(cx));
+        self.refused = None;
+        self.shows = Shows::Thing(Shown {
+            scene: asked.scene,
+            thing: asked.thing,
+            selected: asked.selected,
+            has_engine: true,
+            is_coming: true,
+            content: content::coming(thing, None),
+        });
+        self.fill(true, window, cx);
         self.look_at_the_colour(cx);
         cx.notify();
     }
@@ -134,6 +176,8 @@ async fn read(
     cx: &mut AsyncWindowContext,
 ) -> Option<Answer> {
     let (scene, thing) = (&asks.scene, asks.thing);
+    // Dropping it ends it.
+    let mut _coming = None;
     for tries in 1..=TRIES {
         let question = ReadThing {
             scene: scene.clone(),
@@ -154,6 +198,9 @@ async fn read(
         let Some(version) = content.version.filter(|_| asks.has_engine) else {
             return in_file(content);
         };
+        if tries == 1 {
+            _coming = Some(show_when_busy(this, asks, &content, cx));
+        }
         let question = ReadValues {
             scene: scene.clone(),
             version,
@@ -187,6 +234,23 @@ async fn read(
         }
     }
     None
+}
+
+/// Shows what the file says when nobody dropped this before.
+fn show_when_busy(
+    this: &WeakEntity<Inspector>,
+    asks: &Asked,
+    content: &ThingContent,
+    cx: &AsyncWindowContext,
+) -> Task<()> {
+    let (this, asks, content) = (this.clone(), asks.clone(), content.clone());
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(BUSY).await;
+        // Fails when the panel closed in the meantime.
+        drop(this.update_in(cx, |this, window, cx| {
+            this.show_coming(asks, &content, window, cx);
+        }));
+    })
 }
 
 /// Asks what the types are that nobody asked about before.

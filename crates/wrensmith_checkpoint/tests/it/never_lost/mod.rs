@@ -27,7 +27,7 @@ use guard::{Disk, Guard, contents, give, in_open_folder, lock, name_of, names, o
 
 use crate::repair::damage;
 use crate::stopped::{lies_on_a_disk, restore_and_end};
-use crate::support::{Answer, World, asked, has_time, later, quiet, without_hash};
+use crate::support::{Answer, World, asked, content, has_time, later, quiet, seal};
 
 const NAMES: [&str; 13] = [
     "a",
@@ -509,10 +509,10 @@ fn crash_with_held(
 /// Leaves the note without the mark of its disk, as with FAT.
 pub(crate) fn forget_mark(world: &World) -> Answer {
     let note = world.store()?.join("restoring.json");
-    let mut text: serde_json::Value = without_hash(&note)?;
+    let mut text: serde_json::Value = content(&note)?;
     let mark = text.pointer_mut("/tries/0/folders/0/disk/mark");
     *mark.ok_or("no disk")? = serde_json::Value::Null;
-    Ok(fs::write(note, serde_json::to_vec(&text)?)?)
+    seal(&note, &text)
 }
 
 /// Finishes while a disk is away. It comes back in the meantime or afterwards, and the app looks there.

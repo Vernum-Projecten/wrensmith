@@ -6,9 +6,10 @@
 use std::fmt;
 
 use gpui_kit::assets::IconName;
-use wrensmith_link::message::{CameraStand, SceneText};
+use wrensmith_link::message::{CameraStand, Position, SceneText};
 use wrensmith_project::shapes;
 
+use crate::bevy_names::{MATERIAL, MESH};
 use crate::language::Text;
 
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
@@ -45,6 +46,7 @@ pub(super) enum Thing {
     Ring,
     Floor,
     Stairs,
+    Sky,
     Sun,
     Lamp,
     Spotlight,
@@ -52,7 +54,7 @@ pub(super) enum Thing {
 }
 
 impl Thing {
-    pub(super) const ALL: [Self; 12] = [
+    pub(super) const ALL: [Self; 13] = [
         Self::Cube,
         Self::Ball,
         Self::Capsule,
@@ -61,6 +63,7 @@ impl Thing {
         Self::Ring,
         Self::Floor,
         Self::Stairs,
+        Self::Sky,
         Self::Sun,
         Self::Lamp,
         Self::Spotlight,
@@ -77,6 +80,7 @@ impl Thing {
             Self::Ring => Text::new("add.ring"),
             Self::Floor => Text::new("add.floor"),
             Self::Stairs => Text::new("add.stairs"),
+            Self::Sky => Text::new("add.sky"),
             Self::Sun => Text::new("add.sun"),
             Self::Lamp => Text::new("add.lamp"),
             Self::Spotlight => Text::new("add.spotlight"),
@@ -86,7 +90,7 @@ impl Thing {
 
     pub(super) const fn group(self) -> Group {
         match self {
-            Self::Sun | Self::Lamp | Self::Spotlight => Group::Lights,
+            Self::Sky | Self::Sun | Self::Lamp | Self::Spotlight => Group::Lights,
             Self::Camera => Group::Cameras,
             _ => Group::Shapes,
         }
@@ -95,16 +99,19 @@ impl Thing {
     /// Returns what Bevy and other programs call it. These words are English in every language.
     pub(super) const fn other_names(self) -> &'static [&'static str] {
         match self {
-            Self::Cube => &["box", "cuboid"],
-            Self::Ball => &["sphere"],
-            Self::Capsule => &["pill"],
-            Self::Ring => &["torus", "donut"],
-            Self::Floor => &["plane", "ground"],
+            Self::Cube => &["Cuboid", "box"],
+            Self::Ball => &["Sphere"],
+            Self::Capsule => &["Capsule3d", "pill"],
+            Self::Cylinder => &["Cylinder"],
+            Self::Cone => &["Cone"],
+            Self::Ring => &["Torus", "donut"],
+            Self::Floor => &["Plane3d", "ground"],
             Self::Stairs => &["steps"],
-            Self::Sun => &["directional light"],
-            Self::Lamp => &["point light", "bulb"],
-            Self::Spotlight => &["spot light"],
-            Self::Cylinder | Self::Cone | Self::Camera => &[],
+            Self::Sky => &["Atmosphere", "air"],
+            Self::Sun => &["DirectionalLight", "directional light"],
+            Self::Lamp => &["PointLight", "point light", "bulb"],
+            Self::Spotlight => &["SpotLight", "spot light"],
+            Self::Camera => &["Camera3d"],
         }
     }
 
@@ -118,6 +125,7 @@ impl Thing {
             Self::Ring => IconName::Torus,
             Self::Floor => IconName::Square,
             Self::Stairs => IconName::ChartNoAxesColumnIncreasing,
+            Self::Sky => IconName::CloudSun,
             Self::Sun => IconName::Sun,
             Self::Lamp => IconName::Lightbulb,
             Self::Spotlight => IconName::Spotlight,
@@ -128,6 +136,11 @@ impl Thing {
     /// Whether it needs the file with the shapes.
     pub(super) const fn needs_shapes(self) -> bool {
         matches!(self.group(), Group::Shapes)
+    }
+
+    /// Whether it stands on what is there already. A floor goes below that, and a light hangs over it.
+    pub(super) const fn stands(self) -> bool {
+        self.needs_shapes() && !matches!(self, Self::Floor)
     }
 
     /// Returns how high its middle stands above the ground, so that nothing sinks into it.
@@ -146,6 +159,8 @@ impl Thing {
     /// draws with one.
     pub(super) fn written(self, on: Ground, has_camera: bool) -> SceneText {
         let what = match self {
+            // It is the middle of the planet, so it stands nowhere in the scene.
+            Self::Sky => return "#Sky bevy_light::atmosphere::Atmosphere".into(),
             Self::Sun => {
                 "bevy_light::directional_light::DirectionalLight { shadow_maps_enabled: true }"
                     .to_owned()
@@ -157,14 +172,9 @@ impl Thing {
             }
             Self::Camera => CAMERA.to_owned(),
             shape => {
-                let file = shapes::FILE_IN_ASSETS;
                 // The file has them in the order of the list.
                 let number = Self::ALL.iter().take_while(|it| **it != shape).count();
-                format!(
-                    "bevy_mesh::components::Mesh3d(\"{file}#Mesh{number}/Primitive0\") \
-                     bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>\
-                     (\"{file}#Material0/std\")"
-                )
+                format!("{} {}", mesh(number), material())
             }
         };
         // Without one, a light shines along the ground.
@@ -182,6 +192,22 @@ impl Thing {
         let place = on.written(self.height(), turn);
         format!("#{self:?} {what} {place}").into()
     }
+}
+
+fn mesh(number: usize) -> String {
+    let file = shapes::FILE_IN_ASSETS;
+    format!("{MESH}(\"{file}#Mesh{number}/Primitive0\")")
+}
+
+/// Writes the shape of a cube, which is the first one in the file.
+pub(in crate::scenes) fn cube() -> String {
+    mesh(0)
+}
+
+/// Writes the material that all our shapes have at first.
+pub(in crate::scenes) fn material() -> String {
+    let file = shapes::FILE_IN_ASSETS;
+    format!("{MATERIAL}(\"{file}#Material0/std\")")
 }
 
 /// Whether a thing of a scene with these parts is a camera.
@@ -228,21 +254,31 @@ impl Ground {
     /// Returns where the middle of the view meets the ground. When that is far behind what the camera looks at,
     /// or nowhere, it is the place that the camera looks at.
     pub(super) fn in_view(camera: CameraStand) -> Self {
+        let [x, y, z] = camera.target.get();
+        Self::where_it_meets(camera).unwrap_or(Self { x, y, z })
+    }
+
+    /// Returns where the middle of the view meets the ground, when that is not far behind what the camera looks at.
+    pub(super) fn where_it_meets(camera: CameraStand) -> Option<Self> {
         let ([ax, ay, az], [tx, ty, tz]) = (camera.at.get(), camera.target.get());
         let way = ay / (ay - ty);
-        if way.is_finite() && way > 0. && way <= FAR {
-            Self {
-                x: (tx - ax).mul_add(way, ax),
-                y: 0.,
-                z: (tz - az).mul_add(way, az),
-            }
-        } else {
-            Self {
-                x: tx,
-                y: ty,
-                z: tz,
-            }
-        }
+        (way.is_finite() && way > 0. && way <= FAR).then(|| Self {
+            x: (tx - ax).mul_add(way, ax),
+            y: 0.,
+            z: (tz - az).mul_add(way, az),
+        })
+    }
+}
+
+impl Ground {
+    pub(super) const fn at_height(self, y: f32) -> Self {
+        Self { y, ..self }
+    }
+}
+
+impl From<Ground> for Option<Position> {
+    fn from(Ground { x, y, z }: Ground) -> Self {
+        Position::new(x, y, z)
     }
 }
 

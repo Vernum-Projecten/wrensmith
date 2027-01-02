@@ -30,6 +30,8 @@ pub(crate) struct Flat {
     /// The files that were put together here, which is one for each use of a scene.
     files: usize,
     pub(crate) left_out: Notes,
+    /// Its own file and every scene in it, also one that cannot be read.
+    pub(crate) needs: Vec<AssetPath<'static>>,
     /// The scenes in it that are not there.
     pub(crate) missing: Vec<AssetPath<'static>>,
     /// Nothing at all stands in its own file.
@@ -104,6 +106,7 @@ impl Flat {
             files: 0,
             loads: files,
             left_out: Notes::default(),
+            needs: sources.keys().cloned().collect(),
             missing: Vec::new(),
             is_blank: sources.get(path).is_some_and(|source| source.is_blank),
             size: Size::default(),

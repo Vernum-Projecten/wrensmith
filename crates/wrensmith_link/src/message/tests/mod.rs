@@ -18,7 +18,7 @@ use wrensmith_project::trust::FolderMark;
 use super::{
     AnyQuestion, Event, ForgetScene, Input, Key, MOST_PIXELS, NamedKey, PathInProject,
     PathInProjectError, PixelSize, Point, ProjectFolder, Question as _, Reason, ReasonCode,
-    Refusal, SceneFile, SceneState, Text, UnixMillis, ViewSize,
+    Refusal, Text, ViewSize,
 };
 use crate::handshake::{Greeting, Welcome};
 use crate::wire::{read_body, write_body};
@@ -270,53 +270,6 @@ proptest! {
         }
         (sample.try_read)(&bytes);
     }
-}
-
-/// An app from before the reasons still reads the text.
-#[test]
-fn an_older_app_reads_a_problem_with_a_reason() -> Outcome {
-    #[derive(serde::Deserialize)]
-    #[serde(rename_all = "snake_case")]
-    enum OldEvent {
-        Problem {
-            file: Option<PathInProject>,
-            text: Text,
-        },
-    }
-    let event = Event::Problem {
-        file: None,
-        scene: Some(PathInProject::try_from("assets/a.bsn".to_owned())?),
-        text: Text::new("too large")?,
-        reason: Some(Reason::new(ReasonCode::FileTooLarge).with("16")),
-    };
-    let OldEvent::Problem { file, text } = read_as(&event).ok_or("not readable")?;
-    assert_eq!((file, text.as_str()), (None, "too large"));
-    Ok(())
-}
-
-/// Before `saved_at` nobody told when a scene was saved.
-#[test]
-fn a_scene_from_before_its_time_was_told_still_reads() -> Outcome {
-    #[derive(serde::Deserialize, serde::Serialize)]
-    struct OldState {
-        revision: u64,
-        is_unsaved: bool,
-        file: SceneFile,
-    }
-    let old = OldState {
-        revision: 4,
-        is_unsaved: true,
-        file: SceneFile::Known,
-    };
-    let state: SceneState = read_as(&old).ok_or("not readable")?;
-    assert_eq!((state.revision, state.saved_at), (4, None));
-    let new = SceneState {
-        saved_at: Some(UnixMillis(5)),
-        ..state
-    };
-    let old: OldState = read_as(&new).ok_or("not readable by an older side")?;
-    assert!(old.revision == 4 && old.is_unsaved && old.file == SceneFile::Known);
-    Ok(())
 }
 
 #[test]

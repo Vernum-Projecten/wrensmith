@@ -179,7 +179,12 @@ fn tell(path: &AssetPath<'_>, left_out: &Notes) {
     let notes = notes.into_iter();
     let (of_bevy, others): (Vec<_>, Vec<_>) = notes.partition(|it| it.is_part_of_bevy());
     for left_out in others {
-        error!("{left_out}");
+        // The server of a game can go without the part, and the game itself cannot.
+        if let Why::Feature(_) = left_out.why {
+            warn!("{left_out}");
+        } else {
+            error!("{left_out}");
+        }
     }
     if left_out.more > 0 {
         error!(

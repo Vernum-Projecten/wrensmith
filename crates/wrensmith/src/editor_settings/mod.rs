@@ -19,10 +19,10 @@ mod updates;
 use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::group_box::GroupBoxVariant;
 use gpui_kit::component::input::InputState;
-use gpui_kit::component::setting::{Settings, SettingsState};
+use gpui_kit::component::setting::{SelectIndex, Settings, SettingsState};
 use gpui_kit::component::{ActiveTheme, StyledExt, v_flex};
 use gpui_kit::{
-    App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Global, InteractiveElement,
     IntoElement, ParentElement, Render, StyleRefinement, Styled, Subscription, Window,
     WindowBounds, WindowOptions, actions, div, prelude::FluentBuilder, px, size,
 };
@@ -43,6 +43,8 @@ actions!(
     [
         /// Shows the window with the editor settings.
         EditorSettings,
+        /// Shows the page with the shortcuts in that window.
+        KeyboardShortcuts,
     ]
 );
 
@@ -55,6 +57,10 @@ const TITLE: Text = Text::new("editor_settings.title");
 pub(crate) fn connect(cx: &mut App) {
     // A menu acts while the window in front is busy, and that can be this one.
     cx.on_action(|_: &EditorSettings, cx| cx.defer(open));
+    cx.on_action(|_: &KeyboardShortcuts, cx| {
+        cx.set_global(Wanted(Some(SHORTCUTS)));
+        cx.defer(open);
+    });
 }
 
 pub(crate) fn add_items(menus: &mut Menus) {
@@ -65,6 +71,11 @@ pub(crate) fn add_items(menus: &mut Menus) {
     };
     let name = Text::new("menu.app.settings");
     menus.item_with_keys(place, name, EditorSettings, "mod-,");
+    menus.item(
+        Place(MenuName::Help, 10, 12),
+        Text::new("editor_settings.shortcuts"),
+        KeyboardShortcuts,
+    );
     menus.shortcut("escape", Box::new(CloseWindow), CONTEXT);
 }
 
@@ -97,7 +108,7 @@ struct SettingsWindow {
     programs: Entity<Programs>,
     focus: FocusHandle,
     _place: Option<Entity<Remembered>>,
-    _subscriptions: [Subscription; 11],
+    _subscriptions: [Subscription; 12],
 }
 
 impl SettingsWindow {
@@ -113,7 +124,7 @@ impl SettingsWindow {
         let seen = cx.weak_entity();
         // The window is still being made.
         cx.defer(move |cx| drop(seen.update(cx, |this, cx| this.are_seen(cx))));
-        Self {
+        let mut this = Self {
             _subscriptions: [
                 theme::follow_system(window, cx),
                 preferences::look_again_with(window, cx),
@@ -129,6 +140,7 @@ impl SettingsWindow {
                     this.are_seen(cx);
                     cx.notify();
                 }),
+                cx.observe_global_in::<Wanted>(window, Self::go_to_wanted),
                 cx.observe(&find, |_, _, cx| cx.notify()),
                 cx.observe(&names, |_, _, cx| cx.notify()),
                 cx.observe(&programs, |_, _, cx| cx.notify()),
@@ -140,7 +152,27 @@ impl SettingsWindow {
             names,
             programs,
             focus,
-        }
+        };
+        this.go_to_wanted(window, cx);
+        this
+    }
+
+    /// Shows the page that a command asks for.
+    fn go_to_wanted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(page_ix) = cx.try_global::<Wanted>().and_then(|wanted| wanted.0) else {
+            return;
+        };
+        // Each change of it calls this again, so nothing may change when there is nothing to do.
+        cx.set_global(Wanted(None));
+        self.state.update(cx, |state, cx| {
+            // A search can hide the page.
+            state.set_query("", window, cx);
+            let page = SelectIndex {
+                page_ix,
+                group_ix: None,
+            };
+            state.set_selected_index(page, cx);
+        });
     }
 
     /// Takes away the message about problems that the page in front shows itself.
@@ -151,6 +183,14 @@ impl SettingsWindow {
         }
     }
 }
+
+/// The page that a command asks for, until the window shows it.
+struct Wanted(Option<usize>);
+
+impl Global for Wanted {}
+
+/// Where the page with the shortcuts is in [`PAGES`].
+const SHORTCUTS: usize = 1;
 
 /// The settings of each page, in the order of the pages.
 const PAGES: [&[Name]; 4] = [

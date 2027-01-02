@@ -26,9 +26,8 @@ const WAITING: &str = "waiting.json";
 /// The note about a restore that is going on. It stands in the store, so it survives a crash.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct Journal {
-    /// The folder of the project in which it began. An older note does not say it.
-    #[serde(default)]
-    project: Option<Written>,
+    /// The folder of the project in which it began.
+    project: Written,
     /// The project as it was before the first try.
     pub(super) before: CheckpointId,
     /// Where it goes.
@@ -39,7 +38,6 @@ pub(crate) struct Journal {
     pub(super) changes: bool,
     /// What got a place in the project again. The last try tells it all, because an earlier one can have
     /// stopped before anybody heard of it.
-    #[serde(default)]
     given: Vec<Given>,
 }
 
@@ -49,7 +47,6 @@ struct Given {
     file: Vec<Written>,
     now: Vec<Written>,
     /// Its content, to find it again when a folder above it gets another name.
-    #[serde(default)]
     hash: Option<Hash>,
     /// The first checkpoint that has it under that name.
     checkpoint: Option<CheckpointId>,
@@ -90,7 +87,6 @@ struct OurFolder {
     is_known: bool,
     /// Whether everything in it has a place again, and only its end is missing. The note says so before it
     /// goes, so that nobody waits for it after a crash.
-    #[serde(default)]
     is_done: bool,
 }
 
@@ -179,7 +175,7 @@ pub(super) struct Found {
 impl Journal {
     pub(super) fn new(root: &Path, before: CheckpointId, to: CheckpointId) -> Self {
         Self {
-            project: Some(root.as_os_str().into()),
+            project: root.as_os_str().into(),
             before,
             to,
             tries: Vec::new(),
@@ -190,7 +186,7 @@ impl Journal {
 
     /// Returns the folder in which it began, when that is not the one of the project now.
     pub(super) fn began_in(&self, root: &Path) -> Option<PathBuf> {
-        let folder = self.project.as_ref()?.name().map(PathBuf::from)?;
+        let folder = self.project.name().map(PathBuf::from)?;
         (folder != root).then_some(folder)
     }
 

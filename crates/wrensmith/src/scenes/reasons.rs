@@ -11,13 +11,18 @@ use wrensmith_desk::DeskError;
 use wrensmith_link::message::{self, Reason, ReasonCode, Refusal};
 use wrensmith_project::Foreign;
 
+use super::circle;
 use crate::engine::Problem;
 use crate::language::Text;
 use crate::messages::{self, Message, Topic};
 
 /// Says a problem in plain words.
 pub(crate) fn told(problem: &Problem) -> SharedString {
-    words(problem.reason.as_ref(), &problem.text).into()
+    let reason = problem.reason.as_ref();
+    if let Some(reason) = reason.filter(|it| it.code == ReasonCode::ScenesInCircle) {
+        return circle::words(reason, problem.file.as_ref());
+    }
+    words(reason, &problem.text).into()
 }
 
 /// Returns the path of a file that has no place in the project, as the scene has it.
@@ -49,12 +54,47 @@ pub(super) fn tell_not_changed(error: &DeskError, cx: &mut App) {
     if matches!(error, DeskError::OtherProject | DeskError::Closed) {
         return;
     }
-    let why = not_changed(error);
+    say_not_changed(not_changed(error), cx);
+}
+
+/// Nobody knows what the person clicked on.
+pub(crate) const CLICK_UNCLEAR: Text = Text::new("scene.not_changed.click_unclear");
+
+/// What came before a key took too long.
+pub(crate) const TOO_SLOW: Text = Text::new("scene.not_changed.try_again");
+
+/// Returns why something did not change, for the question before something closes. What the corner advises only works after
+/// Cancel.
+pub(crate) fn in_the_question(why: &SharedString) -> SharedString {
+    if *why == SharedString::from(TOO_SLOW) {
+        Text::new("unsaved.change_not_taken").into()
+    } else {
+        Text::new("unsaved.did_not_work").with(&[("reason", why)])
+    }
+}
+
+/// Says in the corner why nothing was changed.
+pub(crate) fn say_not_changed(why: SharedString, cx: &mut App) {
     let message = Message {
         topic: Topic::NotChanged,
         kind: NotificationType::Error,
         title: messages::words(Text::new("scene.not_changed.title")),
         lines: vec![Rc::new(move || why.clone())],
+        offers: Vec::new(),
+        on_close: None,
+    };
+    messages::show(message, cx);
+}
+
+/// Says in the corner what came out of a change in another way than a person expects.
+pub(super) fn say_changed(reason: &Reason, cx: &mut App) {
+    let what = note(reason);
+    let message = Message {
+        // The next change takes it away.
+        topic: Topic::NotChanged,
+        kind: NotificationType::Info,
+        title: Rc::new(move || what.clone()),
+        lines: Vec::new(),
         offers: Vec::new(),
         on_close: None,
     };
@@ -69,7 +109,7 @@ pub(crate) fn note(reason: &Reason) -> SharedString {
 /// Says a reason in plain words. A newer engine can have one that this app does not know, and then
 /// its own words stand here.
 pub(crate) fn words(reason: Option<&Reason>, english: &message::Text) -> String {
-    let known = reason.and_then(|reason| Some((reason, sentence(reason.code)?)));
+    let known = reason.and_then(|reason| Some((reason, sentence_of(reason)?)));
     let Some((reason, sentence)) = known else {
         return shown(english);
     };
@@ -96,6 +136,16 @@ pub(crate) fn words(reason: Option<&Reason>, english: &message::Text) -> String 
 
 fn shown(text: &message::Text) -> String {
     Foreign::from(text.as_str().to_owned()).to_string()
+}
+
+fn sentence_of(reason: &Reason) -> Option<Text> {
+    let needs = reason.values.get(1).map(message::Text::as_str);
+    match (reason.code, needs) {
+        (ReasonCode::PictureOfWrongShape, Some("cube")) => {
+            Some(Text::new("reason.picture_without_six_sides"))
+        }
+        (code, _) => sentence(code),
+    }
 }
 
 fn sentence(code: ReasonCode) -> Option<Text> {
@@ -163,6 +213,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::ViewHasToRun => Text::new("reason.view_has_to_run"),
         ReasonCode::ViewTooBusy => Text::new("reason.view_too_busy"),
         ReasonCode::ShapeChanged => Text::new("reason.shape_changed"),
+        ReasonCode::NotAGroup => Text::new("reason.not_a_group"),
         ReasonCode::NoPlaceInside => Text::new("reason.no_place_inside"),
         ReasonCode::IntoItself => Text::new("reason.into_itself"),
         ReasonCode::SceneInItself => Text::new("reason.scene_in_itself"),
@@ -178,6 +229,14 @@ mod tests {
 
     use super::{path_outside, words};
     use crate::engine::Problem;
+
+    #[test]
+    fn a_picture_that_does_not_fit_says_which_one_does() {
+        let reason = Reason::new(ReasonCode::PictureOfWrongShape).with("EnvironmentMapLight");
+        let needs = |shape: &str| words(Some(&reason.clone().with(shape)), &Text::shortened(""));
+        assert!(needs("cube").contains("the six sides of a cube"));
+        assert!(!needs("flat").contains("six sides"));
+    }
 
     #[test]
     fn a_file_without_a_place_in_the_project_has_its_path() {

@@ -114,9 +114,9 @@ pub(super) fn divided(row: Div, cx: &App) -> Div {
 fn usual(setting: Name) -> Option<SharedString> {
     let text = match setting {
         Name::Theme | Name::Language => Text::new("editor_settings.follow_system"),
-        Name::Git | Name::Cargo | Name::Snap | Name::Shortcuts => return None,
+        Name::Git | Name::Cargo | Name::Snap | Name::Show | Name::Shortcuts => return None,
         Name::Contrast => Text::new("editor_settings.as_the_system"),
-        Name::TestVersions => Text::new("editor_settings.off"),
+        Name::TestVersions | Name::UpIsDown | Name::BarNames => Text::new("editor_settings.off"),
         Name::Updates => Text::new("editor_settings.on"),
         Name::Size => Text::new("editor_settings.normal"),
     };

@@ -57,6 +57,12 @@ impl Problem {
         )
     }
 
+    /// Whether a scene is inside itself, perhaps through others.
+    pub(super) fn is_circle(&self) -> bool {
+        let code = self.reason.as_ref().map(|reason| reason.code);
+        code == Some(ReasonCode::ScenesInCircle)
+    }
+
     /// Whether the driver refused a shader, which can be one that only one scene needs.
     pub(super) fn is_a_refused_shader(&self) -> bool {
         let code = self.reason.as_ref().map(|reason| reason.code);
@@ -139,6 +145,16 @@ impl Problems {
         let of_scene = self.scenes.get(scene).into_iter().flatten();
         let mut all = of_scene.chain(&self.engine);
         all.rfind(|problem| problem.is_fatal())
+    }
+
+    /// Returns what was said about the circle that a scene is in.
+    pub(super) fn circle(&self, scene: &PathInProject) -> Option<&Reason> {
+        let mut of_scene = self.scenes.get(scene)?.iter();
+        of_scene.find(|one| one.is_circle())?.reason.as_ref()
+    }
+
+    pub(super) fn has_circle(&self) -> bool {
+        self.scenes.values().flatten().any(Problem::is_circle)
     }
 
     /// Returns the fault of the graphics card that ended the engine, which names no scene.

@@ -61,6 +61,21 @@ fn a_scene_is_saved_and_undo_comes_back_to_it() -> Outcome {
     Ok(())
 }
 
+/// The game can lack a type for a while, such as when it does not compile.
+#[test]
+fn what_nobody_knows_is_saved_as_it_was() -> Outcome {
+    let unknown = "village::Gone { name: \"a\", deep: village::Old::<f32>(1, 0x02) } // kept\n\
+                   bevy_transform::components::transform::Transform { spin: 3.0 }\n\
+                   bevy_camera::visibility::Visibility::Ghost\n";
+    let text = format!("{TEXT}{unknown}");
+    let place = Place::with(&text)?;
+    let app = place.start()?;
+    size(&app, "2")?;
+    app.ask(SaveScene { scene: scene() })?;
+    assert_eq!(place.read()?, text.replacen('1', "2", 1));
+    Ok(())
+}
+
 #[test]
 fn a_file_that_changed_outside_is_read_again_as_a_step() -> Outcome {
     let place = Place::with(TEXT)?;
@@ -115,6 +130,110 @@ fn the_person_chooses_when_both_changed() -> Outcome {
     app.ask(SaveScene { scene: scene() })?;
     assert_eq!(place.read()?, door(2));
     Ok(())
+}
+
+fn refuses_to_save(app: &App, place: &Place) -> Outcome {
+    let before = place.read()?;
+    let refused = app.ask(SaveScene { scene: scene() });
+    assert_eq!(refused, Err(DeskError::Refused(Refusal::FileChanged)));
+    assert_eq!(place.read()?, before, "nobody chose yet");
+    app.wait("the question", |state| state.file == SceneFile::Changed)
+}
+
+/// Undo takes the work of the other program out of the scene, and the file still has it.
+#[test]
+fn a_save_after_undo_of_the_file_asks_first() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let undo = || app.ask(Undo { scene: scene() });
+    size(&app, "2")?;
+    place.write(door(5))?;
+    app.wait("the question", |state| state.file == SceneFile::Changed)?;
+    let answer = |answer| AnswerFileChange {
+        scene: scene(),
+        answer,
+    };
+    app.ask(answer(FileAnswer::TakeFile))?;
+    undo()?;
+    assert_eq!(app.state()?.file, SceneFile::Changed, "at once");
+    refuses_to_save(&app, &place)?;
+    app.ask(Redo { scene: scene() })?;
+    app.wait("the file", |state| state.file == SceneFile::Known)?;
+    assert!(!app.state()?.is_unsaved);
+
+    // Our own save behind it has that work too.
+    size(&app, "7")?;
+    app.ask(SaveScene { scene: scene() })?;
+    undo()?;
+    assert_eq!(app.state()?.file, SceneFile::Known, "only our own edit");
+    undo()?;
+    refuses_to_save(&app, &place)?;
+    // An edit ends the way back to it.
+    size(&app, "9")?;
+    refuses_to_save(&app, &place)?;
+    app.wait_for_kept(&place, 1)?;
+    app.crash();
+
+    let app = place.start()?;
+    assert_eq!(app.text(), door(9));
+    refuses_to_save(&app, &place)?;
+    app.ask(answer(FileAnswer::KeepScene))?;
+    app.ask(SaveScene { scene: scene() })?;
+    assert_eq!(place.read()?, door(9));
+    // The person decided, so this is over.
+    app.ask(Undo { scene: scene() })?;
+    app.ask(SaveScene { scene: scene() })?;
+    assert_eq!(place.read()?, door(2));
+    Ok(())
+}
+
+/// Nobody was asked about this one, because nothing was unsaved.
+#[test]
+fn undo_of_a_file_that_was_taken_by_itself_asks_too() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    place.write(door(5))?;
+    wait("the new text", || Ok(app.text() == door(5)))?;
+    app.ask(Undo { scene: scene() })?;
+    refuses_to_save(&app, &place)?;
+    app.ask(AnswerFileChange {
+        scene: scene(),
+        answer: FileAnswer::TakeFile,
+    })?;
+    assert_eq!(app.text(), door(5));
+    assert!(!app.state()?.is_unsaved);
+
+    // The other program can take its work back too, and then there is nothing to ask.
+    app.ask(Undo { scene: scene() })?;
+    refuses_to_save(&app, &place)?;
+    place.write(TEXT)?;
+    app.wait("the end of the question", |state| {
+        state.file == SceneFile::Known && !state.is_unsaved
+    })
+}
+
+/// The disk is slow, and the person goes back and saves again before the first save is there.
+#[test]
+fn a_second_save_waits_for_no_answer_and_takes_nothing_away() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    place.write(door(5))?;
+    wait("the new text", || Ok(app.text() == door(5)))?;
+    size(&app, "7")?;
+    app.look(|room| room.disk.rest(Duration::from_millis(500)));
+    let first = app.begin(SaveScene { scene: scene() });
+    let undone = [(); 2].map(|()| app.begin(Undo { scene: scene() }));
+    let second = app.begin(SaveScene { scene: scene() });
+    for undone in undone {
+        undone.wait()?;
+    }
+    assert_eq!(app.text(), TEXT);
+    assert_eq!(place.read()?, door(5), "no save wrote yet");
+    first.wait()?;
+    let refused = second.wait();
+    assert_eq!(refused, Err(DeskError::Refused(Refusal::FileChanged)));
+    assert_eq!(place.read()?, door(7));
+    app.wait("the question", |state| state.file == SceneFile::Changed)
 }
 
 #[test]
@@ -205,6 +324,8 @@ fn another_project_in_the_same_place_gets_no_edits_of_the_old_one() -> Outcome {
     fs::create_dir_all(game.join("assets"))?;
     place.write(door(7))?;
     assert_eq!(listed()?, []);
+    let moved = kept_scenes(&place.work(), &ProjectRoot::open(&ours)?)?;
+    assert_eq!(names(moved), [scene()], "it goes along");
     let app = place.start()?;
     assert_eq!(app.text(), door(7));
     assert!(!app.state()?.came_back);
@@ -598,6 +719,9 @@ fn edits_are_kept_after_the_thread_that_writes_is_gone() -> Outcome {
     size(&app, "2")?;
     app.look(lose_the_thread);
     assert_eq!(place.kept(), 0);
+    wait("the loss of the thread", || {
+        Ok(app.look(|room| room.disk.may_try_again()))
+    })?;
     app.wait_for_kept(&place, 1)?;
     app.crash();
     assert_eq!(place.start()?.text(), door(2));

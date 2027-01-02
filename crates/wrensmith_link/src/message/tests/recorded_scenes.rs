@@ -4,10 +4,10 @@
 //! The messages about open scenes, for `recorded.rs`.
 
 use super::super::{
-    ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, Event, FindPlaces,
-    FindPlacesIn, FollowDrag, ForgetScene, FoundPlaces, HandleSpace, InputNumber, Position, Reason,
-    ReasonCode, Refusal, SceneChanges, SceneFile, SceneState, ShowScene, StepNumber, ThingAt,
-    ThingMove, ThingNumber, ThingParts, ValueInside,
+    Amount, ChangeShown, CompleteValues, CompletedValues, Dragged, EndDrag, Event, FindGround,
+    FindPlaces, FindPlacesIn, FollowDrag, ForgetScene, FoundGround, FoundPlaces, HandleSpace,
+    InputNumber, Position, Reason, ReasonCode, Refusal, SceneChanges, SceneFile, SceneState,
+    ShowScene, StepNumber, ThingAt, ThingMove, ThingNumber, ThingParts, ValueInside,
 };
 use super::recorded::{Sample, path, question, sample, text};
 use crate::wire::Kind;
@@ -52,6 +52,22 @@ fn questions() -> Vec<Sample> {
             version: 8,
             things: vec![DOOR],
             inside: Some(WALL),
+            in_a_new_one: false,
+        }),
+        sample(
+            "find_places_in_a_new_one",
+            Kind::Question,
+            &FindPlacesIn {
+                scene: scene(),
+                version: 8,
+                things: vec![DOOR],
+                inside: None,
+                in_a_new_one: true,
+            },
+        ),
+        question(FindGround {
+            scene: scene(),
+            at: Position::new(1.0, 0.0, 2.0).expect("a place"),
         }),
         question(FollowDrag {
             scene: scene(),
@@ -100,10 +116,18 @@ fn answers() -> Vec<Sample> {
         places,
         slanted: vec![ThingNumber(3)],
         lost: vec![ThingNumber(4)],
+        middle: None,
     };
     vec![
         sample("dragged", Kind::Answer, &dragged.to_vec()),
         sample("found_places", Kind::Answer, &found),
+        sample(
+            "found_ground",
+            Kind::Answer,
+            &FoundGround {
+                height: Amount::new(1.5),
+            },
+        ),
         sample("completed_values", Kind::Answer, &completed),
     ]
 }

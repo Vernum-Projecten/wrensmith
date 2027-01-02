@@ -40,6 +40,38 @@ fn a_cube_comes_where_the_person_looks_and_goes_with_undo(cx: &mut TestAppContex
     assert_eq!(text(), HUT);
 }
 
+/// A new project has a cube in the middle of the view, and nobody sees what is inside that. Each thing is one step.
+#[gpui_kit::test]
+fn a_shape_comes_on_top_of_what_stands_there_and_a_lamp_does_not(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["crate.bsn"]);
+    let scene = folder.join("assets/crate.bsn");
+    let text = || fs::read_to_string(&scene).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("crate.bsn", window, cx);
+    wait_for("the picture", cx, draws("crate.bsn"));
+    for (name, height) in [("ball", "1.5"), ("lamp", "2.0"), ("floor", "0.0")] {
+        open_add(window, cx);
+        let ground = desk.path("programs/ground");
+        wait_so("the answer about the ground", cx, |_| ground.exists());
+        fs::remove_file(ground).unwrap();
+        for key in name.chars() {
+            press(window, &key.to_string(), cx);
+        }
+        press(window, "enter", cx);
+        wait_words("crate.bsn, Not saved yet", cx);
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        wait_without("Not saved yet", cx);
+        let place = format!("x: 3.0, y: {height}, z: 0.0");
+        assert!(text().contains(&place), "{name}: {}", text());
+        press(window, keys("cmd-z", "ctrl-z"), cx);
+        wait_words("crate.bsn, Not saved yet", cx);
+        press(window, keys("cmd-s", "ctrl-s"), cx);
+        wait_without("Not saved yet", cx);
+        assert_eq!(text(), HUT);
+    }
+}
+
 /// The view takes its time, and the person presses again meanwhile.
 #[gpui_kit::test]
 fn two_presses_open_one_list(cx: &mut TestAppContext) {
@@ -133,6 +165,57 @@ fn a_scene_that_has_this_one_in_it_is_refused_with_a_reason(cx: &mut TestAppCont
     wait_without("herd.bsn, Not saved yet", cx);
 }
 
+/// Somebody wrote the files by hand, and an undo brings the same back later.
+#[gpui_kit::test]
+fn scenes_inside_each_other_are_named_and_one_click_takes_one_out(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["herd.bsn", "town.bsn", "farm.bsn"]);
+    let assets = folder.join("assets");
+    let place = "bevy_transform::components::transform::Transform";
+    let herd = format!("#Herd Children [ #Town :\"town.bsn\" {place} -- #Kept :\"town.bsn\" ]");
+    write(&assets.join("herd.bsn"), &herd).unwrap();
+    write(&assets.join("town.bsn"), "#Town :\"farm.bsn\"").unwrap();
+    write(&assets.join("farm.bsn"), "#Farm :\"herd.bsn\"").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("herd.bsn", window, cx);
+    let says =
+        "farm.bsn and herd.bsn are inside each other, so a game shows nothing of this scene.";
+    wait_words(says, cx);
+    wait_words("Take town.bsn out", cx);
+    click("take-out", cx);
+    wait_without(says, cx);
+    wait_words("herd.bsn, Not saved yet", cx);
+    press(window, keys("cmd-z", "ctrl-z"), cx);
+    wait_words(says, cx);
+    press(window, keys("cmd-shift-z", "ctrl-shift-z"), cx);
+    wait_without(says, cx);
+    press(window, keys("cmd-s", "ctrl-s"), cx);
+    // Only the other scene goes. Somebody chose the names and the places.
+    wait_so("the save", cx, |_| {
+        let text = fs::read_to_string(assets.join("herd.bsn")).unwrap();
+        !text.contains("town.bsn") && text.contains(&format!("#Town {place}"))
+    });
+}
+
+/// The scene in front has the circle only further inside, and another program repairs it there.
+#[gpui_kit::test]
+fn the_line_about_a_circle_says_where_it_is_and_goes_when_it_is_repaired(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["herd.bsn", "town.bsn", "farm.bsn"]);
+    let assets = folder.join("assets");
+    write(&assets.join("herd.bsn"), "#Herd :\"town.bsn\"").unwrap();
+    write(&assets.join("town.bsn"), "#Town :\"farm.bsn\"").unwrap();
+    write(&assets.join("farm.bsn"), "#Farm :\"town.bsn\"").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("herd.bsn", window, cx);
+    let says = "farm.bsn and town.bsn are inside each other, so a game shows nothing of this scene either. \
+                You can repair it in one of those two.";
+    wait_words(says, cx);
+    write(&assets.join("farm.bsn"), "#Farm").unwrap();
+    activate(window, cx);
+    wait_without(says, cx);
+}
+
 /// People know these things by other names.
 #[gpui_kit::test]
 fn the_search_knows_the_names_of_other_programs(cx: &mut TestAppContext) {
@@ -142,9 +225,34 @@ fn the_search_knows_the_names_of_other_programs(cx: &mut TestAppContext) {
     choose("herd.bsn", window, cx);
     wait_for("the picture", cx, draws("herd.bsn"));
     open_add(window, cx);
-    for key in ["t", "o", "r", "u", "s"] {
-        press(window, key, cx);
+    let all = [
+        ("sphere", "Ball"),
+        ("torus", "Ring"),
+        ("plane", "Floor"),
+        ("point light", "Lamp"),
+        ("pointlight", "Lamp"),
+        ("directionallight", "Sun"),
+        ("spotlight", "Spotlight"),
+        ("cuboid", "Cube"),
+        ("camera3d", "Camera"),
+    ];
+    // None of the names stands anywhere else in the window.
+    press(window, "q", cx);
+    press(window, "q", cx);
+    for (_, name) in all {
+        wait_without(name, cx);
     }
-    wait_without("Cube", cx);
-    wait_words("Ring", cx);
+    press(window, "escape", cx);
+    wait_words("Stairs", cx);
+    for (typed, name) in all {
+        for key in typed.split("").filter(|key| !key.is_empty()) {
+            press(window, if key == " " { "space" } else { key }, cx);
+        }
+        // What does not fit is gone.
+        wait_without("Stairs", cx);
+        wait_words(name, cx);
+        // The first Escape empties the search.
+        press(window, "escape", cx);
+        wait_words("Stairs", cx);
+    }
 }

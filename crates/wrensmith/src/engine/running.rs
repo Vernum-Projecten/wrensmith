@@ -85,7 +85,7 @@ impl Engine {
             cx.background_executor().timer(pause).await;
             if let Some(left_closed) = left_closed {
                 let found = left_closed.await;
-                let goes_on = this.update(cx, |this, cx| this.take_left_closed(found, cx));
+                let goes_on = this.update(cx, |this, cx| this.take_known(found, cx));
                 if !goes_on.unwrap_or(false) {
                     return;
                 }
@@ -154,6 +154,7 @@ impl Engine {
         let has = self.has_focus;
         link.input(Input::Focus { has });
         self.give_tool(&link);
+        self.placed.clear();
         self.stage = Stage::Runs(Running {
             link,
             since: cx.background_executor().now(),
@@ -223,11 +224,21 @@ impl Engine {
             News::Event(Event::Preparing { goes_on }) => running.is_preparing = goes_on,
             // One can come late, and the folder is back since then. So it is not said here which it is.
             News::Event(Event::FolderMissing { .. }) => return self.lack_the_folder(cx),
-            News::Event(Event::ViewChanged { state, .. }) => {
+            News::Event(Event::ViewChanged { scene, state }) => {
+                if let Some(scene) = scene {
+                    self.note_the_place(scene, &state);
+                }
                 return self.hear_of_the_view(&state, cx);
             }
             News::Event(Event::SelectionChanged { scene, selection }) => {
                 return self.hear_of_the_selection(scene, selection.things, cx);
+            }
+            News::Event(Event::Unseen { scene, thing, why }) => {
+                self.unseen = why.map(|why| (scene, thing, why));
+            }
+            News::Event(Event::OtherScenesRead { .. }) => {
+                self.other_scenes_read = self.other_scenes_read.saturating_add(1);
+                self.scenes.read(cx).other_scenes_changed();
             }
             News::Silent => running.is_silent = true,
             News::Answering => running.is_silent = false,

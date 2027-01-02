@@ -77,8 +77,7 @@ fn assert_inside(what: &str, part: Bounds<Pixels>, window: Bounds<Pixels>) {
     assert!(is_inside, "{what} is at {part:?}, outside {window:?}");
 }
 
-/// Opens the menu of each of these buttons, and says how many there were, and how many menus
-/// opened inside one of them.
+/// Opens the menu of each of these buttons, and each menu inside it, and says how many there were of both.
 fn open_each_menu(
     window: AnyWindowHandle,
     at: &str,
@@ -101,18 +100,18 @@ fn open_each_menu(
         };
         assert_eq!(menus.len(), 1, "{at}: the menu of {name}");
         assert_inside(&format!("{at}: the menu of {name}"), *menu, room);
-        // The first menu inside this one opens too.
-        let inner = open_inner_menu(window, cx);
-        for (_, menu) in &inner {
-            assert_inside(&format!("{at}: a menu inside {name}"), *menu, room);
+        for (_, menu) in open_inner_menus(window, cx) {
+            assert_inside(&format!("{at}: a menu inside {name}"), menu, room);
+            count_inside += 1;
         }
         count += 1;
-        count_inside += inner.len().saturating_sub(1);
-        for _ in &inner {
-            press(window, "escape", cx);
+        // The last one inside can still be open.
+        for _ in 0..3 {
+            if !with_role(Role::Menu, window, cx).is_empty() {
+                press(window, "escape", cx);
+                read(cx);
+            }
         }
-        press(window, "escape", cx);
-        read(cx);
         assert_eq!(
             with_role(Role::Menu, window, cx),
             Vec::new(),
@@ -122,10 +121,47 @@ fn open_each_menu(
     [count, count_inside]
 }
 
-/// Rests the pointer on each item of an open menu until another one opens, and returns all.
-fn open_inner_menu(window: AnyWindowHandle, cx: &mut TestAppContext) -> Found {
+/// Right-clicks each title and tab. Only on Linux the window draws this menu, and the system keeps the others on the
+/// screen.
+#[cfg(target_os = "linux")]
+fn open_the_menu_of_each_head(window: AnyWindowHandle, at: &str, cx: &mut TestAppContext) {
+    use gpui_kit::MouseButton;
+    let room = whole(window, cx);
+    let mut heads = with_role(Role::Heading, window, cx);
+    heads.extend(with_role(Role::Tab, window, cx));
+    let mut count = 0;
+    for (name, place) in heads {
+        if !room.contains(&place.center()) {
+            continue;
+        }
+        cx.update_window(window, |_, window, cx| {
+            window.pointer_down(place.center(), MouseButton::Right, cx);
+            window.pointer_up(place.center(), MouseButton::Right, cx);
+        })
+        .unwrap();
+        read(cx);
+        // A page in a panel has headings too, without such a menu.
+        let Some((_, menu)) = with_role(Role::Menu, window, cx).into_iter().next() else {
+            continue;
+        };
+        assert_inside(&format!("{at}: the menu of {name}"), menu, room);
+        count += 1;
+        press(window, "escape", cx);
+        read(cx);
+        assert_eq!(
+            with_role(Role::Menu, window, cx),
+            Vec::new(),
+            "{at}: {name}"
+        );
+    }
+    assert!(count >= 1, "{at}: no title has a menu");
+}
+
+/// Rests the pointer on each item of the open menu, and returns the menus that opened inside it.
+fn open_inner_menus(window: AnyWindowHandle, cx: &mut TestAppContext) -> Found {
     let menus = with_role(Role::Menu, window, cx);
     let menu = menus.first().unwrap().1;
+    let mut found = Vec::new();
     for (_, item) in with_role(Role::MenuItem, window, cx) {
         // The names in the row of menus are items as well.
         if !menu.contains(&item.center()) {
@@ -133,12 +169,13 @@ fn open_inner_menu(window: AnyWindowHandle, cx: &mut TestAppContext) -> Found {
         }
         point_at(item.center(), window, cx);
         read(cx);
-        let menus = with_role(Role::Menu, window, cx);
-        if menus.len() != 1 {
-            return menus;
+        for inner in with_role(Role::Menu, window, cx) {
+            if inner.1 != menu && !found.contains(&inner) {
+                found.push(inner);
+            }
         }
     }
-    Vec::new()
+    found
 }
 
 /// Returns the place of each box in the picture of the window.
@@ -235,11 +272,15 @@ fn what_opens_over_a_project_stays_in_the_window(cx: &mut TestAppContext) {
     // The page changes until the build is over, and then every box in it is new.
     let window = wait_work("The game is built", cx);
     let (mut menus, mut tips) = (0, 0);
-    let has_menu =
-        |name: &str| name.starts_with("What you can do with") || name.starts_with("Layout:");
+    let has_menu = |name: &str| name == "Settings" || name == "Scene";
+    let mut inside = 0;
     in_each_size(&desk, window, cx, |at, cx| {
-        menus += open_each_menu(window, at, Role::Button, has_menu, cx)[0];
+        let [some, some_inside] = open_each_menu(window, at, Role::Button, has_menu, cx);
+        menus += some;
+        inside += some_inside;
         tips += show_each_tip(window, at, cx);
+        #[cfg(target_os = "linux")]
+        open_the_menu_of_each_head(window, at, cx);
         // The list with every command.
         press(window, PALETTE, cx);
         read(cx);
@@ -254,7 +295,11 @@ fn what_opens_over_a_project_stays_in_the_window(cx: &mut TestAppContext) {
         press(window, "escape", cx);
         read(cx);
     });
-    assert!(menus >= 6, "only {menus} menus opened");
+    assert!(menus >= 4, "only {menus} menus opened");
+    assert!(
+        inside >= 9,
+        "only {inside} menus opened inside the one of the cog"
+    );
     assert!(tips >= 12, "only {tips} tips came");
 }
 

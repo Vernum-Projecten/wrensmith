@@ -6,33 +6,43 @@
 //! - `list`: the panel with every scene of the game
 //! - `look`: finds the scenes on the disk
 //! - `open`: the scenes that are open, with the desk that holds them
+//! - `manage`: makes, renames, copies and deletes them
 //! - `view`: the tab of one scene
 //! - `tools`: the handles that move, turn and scale
 //! - `inputs`: what a person does in it with the pointer and the keys
 //! - `card`: what stands in that tab while there is no picture
 //! - `add`: the window with what a person can put into a scene
+//! - `parts`: the window with every component that a thing can get
 //! - `commands`: saving, undo and redo
 //! - `gone`: what the tab, and the bar at the bottom, say when the file of a scene is gone
-//! - `unsaved`: the question before unsaved work goes
+//! - `unsaved`: the question before unsaved work goes, and the work of a project that another folder took the place of
 //! - `reasons`: what the engine has to say about a scene and its files, in the words of the app
 //! - `words`: what the app says about the engine
 
 pub(crate) mod add;
 mod card;
+mod circle;
 pub(crate) mod commands;
 mod gone;
+pub(crate) mod hidden;
 mod inputs;
+mod keys;
 mod list;
 mod look;
+pub(crate) mod manage;
+mod menu;
 pub(crate) mod open;
+pub(crate) mod parts;
 pub(crate) mod reasons;
 pub(crate) mod report;
 pub(crate) mod things;
 pub(crate) mod tools;
 pub(crate) mod unsaved;
+pub(crate) mod unseen;
 mod view;
 mod words;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::{App, AppContext, SharedString};
 use wrensmith_link::message::PathInProject;
 use wrensmith_project::Foreign;
@@ -48,7 +58,7 @@ pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.scenes");
     let build = list::SceneList::new;
     panels::add(
-        PanelKind::of_project("scenes", title, Side::Left, 20, build),
+        PanelKind::of_project("scenes", title, Side::Left, 20, build).icon(IconName::Folder),
         cx,
     );
     gone::add(cx);

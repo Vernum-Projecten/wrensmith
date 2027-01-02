@@ -30,10 +30,8 @@ pub struct TypeInfo {
     /// What its values look like.
     pub kind: ValueKind,
     /// The value that it has when nobody says one. Without one, a file has to say every value of it.
-    #[serde(default)]
     pub start: Option<ValueNow>,
     /// What its maker wrote about it in the code, in English and as Markdown.
-    #[serde(default)]
     pub help: Option<SceneText>,
 }
 
@@ -59,7 +57,6 @@ pub enum ValueKind {
     /// A file, such as a picture.
     File {
         /// The type of what is in the file, when Bevy knows it.
-        #[serde(default)]
         of: Option<SceneText>,
     },
     /// From one number to another.
@@ -106,15 +103,12 @@ pub enum ValueKind {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct FieldInfo {
     /// Its name. Without one, the place in the list is what a file goes by.
-    #[serde(default)]
     pub name: Option<SceneText>,
     /// Its type.
     pub of: SceneText,
     /// The limits that the game wrote beside it with `#[reflect(@0.0..=1.0)]`.
-    #[serde(default)]
     pub limits: ValueLimits,
     /// What its maker wrote about it in the code, in English and as Markdown.
-    #[serde(default)]
     pub help: Option<SceneText>,
 }
 
@@ -124,10 +118,8 @@ pub struct ChoiceInfo {
     /// Its name, such as `Perspective`.
     pub name: SceneText,
     /// The values that come with it.
-    #[serde(default)]
     pub fields: Vec<FieldInfo>,
     /// What its maker wrote about it in the code, in English and as Markdown.
-    #[serde(default)]
     pub help: Option<SceneText>,
 }
 
@@ -137,12 +129,9 @@ pub struct ChoiceInfo {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ValueLimits {
     /// The smallest one.
-    #[serde(default)]
     pub least: Option<SceneText>,
     /// The largest one.
-    #[serde(default)]
     pub most: Option<SceneText>,
     /// Every number has to be smaller than this one.
-    #[serde(default)]
     pub below: Option<SceneText>,
 }

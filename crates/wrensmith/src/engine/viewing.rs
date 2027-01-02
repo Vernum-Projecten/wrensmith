@@ -3,26 +3,35 @@
 
 //! The tool in the view, and what is selected. The engine has the last word, and a new one gets both again.
 
-use gpui_kit::Context;
+use std::time::Duration;
+
+use gpui_kit::{App, Context, Entity, Global};
 use wrensmith_link::app::{AskError, Engine as Link, Pending};
 use wrensmith_link::message::{
-    Amount, CameraMove, ChangeView, HandleSpace, HandleTool, MoveCamera, PathInProject, Select,
-    SelectHow, SelectWhat, SnapSteps, ThingNumber, ViewChange, ViewState,
+    Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind,
+    MoveCamera, PathInProject, Point, Position, Select, SelectHow, SelectWhat, Selection, Shading,
+    SnapSteps, StepNumber, ThingNumber, ViewChange, ViewSide, ViewState, WhyUnseen,
 };
-use wrensmith_project::settings::Snap;
+use wrensmith_project::settings::{Show, Snap};
 
 use super::Engine;
 use super::running::{ANSWERS, Stage};
 use crate::preferences;
+use crate::scenes::open::Opened;
 
 /// What the engine said last about its view.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a fact of its own")]
 pub(super) struct Viewing {
     tool: HandleTool,
     space: HandleSpace,
     snap: Snap,
     /// The key is down that does the opposite of the switch.
     is_other_way: bool,
+    looks: Looks,
+    sight: Sight,
+    /// The camera looks down when the pointer goes up while it flies.
+    up_is_down: bool,
     /// A flat scene has no handles.
     is_flat: bool,
     /// The engine hears the keys now: a button of the mouse is down, or a key that it has is not up yet.
@@ -39,10 +48,73 @@ pub(crate) struct Tools {
     pub(crate) snap: Snap,
 }
 
+/// How the view shows a scene.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Looks {
+    pub(crate) shading: Shading,
+    /// Whether this graphics card can draw the edges of triangles.
+    pub(crate) has_wireframe: bool,
+    pub(crate) show: Show,
+}
+
+/// From where the view shows a scene with depth in it, and how fast its camera flies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Sight {
+    pub(crate) side: ViewSide,
+    pub(crate) speed: Amount,
+}
+
+impl Default for Sight {
+    fn default() -> Self {
+        let ViewState { side, speed, .. } = ViewState::default();
+        Self { side, speed }
+    }
+}
+
+/// Where the camera of the view stands, and how it is turned.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Eye {
+    pub(crate) stand: CameraStand,
+    /// The direction in the scene that goes to the right in the view.
+    pub(crate) right: Position,
+}
+
+/// How long a press of a key moves the camera.
+const STEP: Duration = Duration::from_millis(250);
+/// The most that counts between two presses of a key that stays down. The second one comes later than the others.
+const BETWEEN: Duration = Duration::from_millis(100);
+
+/// The speed that a person chose last. It stays until the app closes, for every project.
+struct LastSpeed(Amount);
+
+impl Global for LastSpeed {}
+
+/// Returns what the view shows beside a scene, each with whether it does.
+const fn shown(show: Show) -> [(HelperKind, bool); 5] {
+    [
+        (HelperKind::Grid, show.grid),
+        (HelperKind::Lights, show.lights),
+        (HelperKind::Cameras, show.cameras),
+        (HelperKind::Empty, show.empty),
+        (HelperKind::Sky, show.sky),
+    ]
+}
+
 impl Viewing {
-    pub(super) fn new(snap: Snap) -> Self {
+    pub(super) fn new(cx: &App) -> Self {
+        let chosen = preferences::current(cx);
+        let mut sight = Sight::default();
+        if let Some(LastSpeed(speed)) = cx.try_global() {
+            sight.speed = *speed;
+        }
         Self {
-            snap,
+            sight,
+            snap: chosen.snap,
+            up_is_down: chosen.up_is_down,
+            looks: Looks {
+                show: chosen.show,
+                ..Looks::default()
+            },
             ..Self::default()
         }
     }
@@ -50,6 +122,14 @@ impl Viewing {
     const fn goes_in_steps(self) -> bool {
         self.snap.is_on != self.is_other_way
     }
+}
+
+/// Several things that were selected until a person clicked on something else.
+#[derive(Debug)]
+pub(super) struct Lost {
+    things: Vec<ThingNumber>,
+    /// The newest step of undo at that moment. After an edit it is another one.
+    pub(super) step: Option<StepNumber>,
 }
 
 /// A choice from here that the engine has not answered.
@@ -105,10 +185,58 @@ impl Engine {
     }
 
     /// Brings the camera to what is selected, or to the whole scene when nothing is.
-    pub(crate) fn look_at_selection(&self) {
-        if let Stage::Runs(running) = &self.stage {
-            let to = CameraMove::Selection;
-            running.link.ask(MoveCamera { to }, ANSWERS).let_go();
+    pub(crate) fn look_at_selection(&mut self, cx: &mut Context<Self>) {
+        self.move_camera(CameraMove::Selection, cx);
+    }
+
+    /// Moves the camera of the view. A side counts at once, as with [`Self::change_view`].
+    pub(crate) fn move_camera(&mut self, to: CameraMove, cx: &mut Context<Self>) {
+        let Stage::Runs(running) = &self.stage else {
+            return;
+        };
+        match to {
+            CameraMove::Side(side) => self.viewing.sight.side = side,
+            CameraMove::Orbit { .. } => self.viewing.sight.side = ViewSide::Free,
+            CameraMove::Return(place) => self.viewing.sight.side = place.side,
+            _ => {}
+        }
+        let answer = running.link.ask(MoveCamera { to }, ANSWERS);
+        self.hear_the_answer(answer, cx);
+    }
+
+    /// Returns how much of a step the camera goes now. While a key stays down, each press goes as far as the time
+    /// since the last one, so the camera moves evenly on every computer. Another key begins with a whole step.
+    pub(crate) fn part_of_a_step(&mut self, step: &CameraMove, cx: &App) -> f32 {
+        let now = cx.background_executor().now();
+        let Some(gesture) = self.viewing.gesture else {
+            return 1.;
+        };
+        let last = self.moved.replace((gesture, step.clone(), now));
+        let last = last.filter(|(last, before, _)| *last == gesture && before == step);
+        last.map_or(1., |(.., at)| {
+            let between = now.saturating_duration_since(at).min(BETWEEN);
+            between.as_secs_f32() / STEP.as_secs_f32()
+        })
+    }
+
+    /// Notes from where the camera looks at a scene.
+    pub(super) fn note_the_place(&mut self, scene: PathInProject, state: &ViewState) {
+        if self.placed.contains(&scene) {
+            let place = CameraPlace {
+                camera: state.camera,
+                side: state.side,
+                height: state.height,
+            };
+            self.places.insert(scene, place);
+        }
+    }
+
+    /// Lets a new engine look at a scene as the one before did. After that, the engine says where the camera is.
+    pub(super) fn look_as_before(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        if self.placed.insert(scene.clone())
+            && let Some(place) = self.places.get(scene)
+        {
+            self.move_camera(CameraMove::Return(*place), cx);
         }
     }
 
@@ -120,9 +248,18 @@ impl Engine {
         match &change {
             ViewChange::Tool(tool) => self.viewing.tool = *tool,
             ViewChange::Space(space) => self.viewing.space = *space,
+            ViewChange::Shading(shading) => self.viewing.looks.shading = *shading,
+            ViewChange::Speed(speed) => {
+                self.viewing.sight.speed = *speed;
+                cx.set_global(LastSpeed(*speed));
+            }
             _ => {}
         }
         let answer = ask_for(vec![change], &running.link);
+        self.hear_the_answer(answer, cx);
+    }
+
+    fn hear_the_answer(&mut self, answer: Pending<ViewState>, cx: &mut Context<Self>) {
         self.changes_asked = self.changes_asked.saturating_add(1);
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -130,6 +267,9 @@ impl Engine {
             drop(this.update(cx, |this, cx| {
                 this.changes_asked = this.changes_asked.saturating_sub(1);
                 if let Ok(state) = answer {
+                    if let Some(scene) = this.in_view.clone() {
+                        this.note_the_place(scene, &state);
+                    }
                     this.hear_of_the_view(&state, cx);
                 }
             }));
@@ -147,8 +287,42 @@ impl Engine {
         }
     }
 
-    /// Takes the steps that the person chose, in this window or in another one.
-    pub(super) fn use_snap(&mut self, cx: &mut Context<Self>) {
+    /// Returns how the view shows the scene in it.
+    pub(crate) fn looks(&self) -> Option<Looks> {
+        self.is_in_view().then_some(self.viewing.looks)
+    }
+
+    /// Returns from where the view shows the scene in it. A flat one has no sides, and nobody flies there.
+    pub(crate) fn sight(&self) -> Option<Sight> {
+        (self.is_in_view() && !self.viewing.is_flat).then_some(self.viewing.sight)
+    }
+
+    /// Returns where the camera stands. It changes with each picture of a move, so it tells only who asks for it.
+    pub(crate) const fn camera(&self) -> &Entity<Eye> {
+        &self.camera
+    }
+
+    /// Takes what the person chose for the view, in this window or in another one.
+    pub(super) fn use_preferences(&mut self, cx: &mut Context<Self>) {
+        let chosen = preferences::current(cx);
+        let (show, up_is_down) = (chosen.show, chosen.up_is_down);
+        if self.viewing.up_is_down != up_is_down {
+            self.viewing.up_is_down = up_is_down;
+            self.change_view(ViewChange::UpIsDown(up_is_down), cx);
+        }
+        let old = std::mem::replace(&mut self.viewing.looks.show, show);
+        for ((kind, shown), (_, before)) in shown(show).into_iter().zip(shown(old)) {
+            if shown != before {
+                self.change_view(ViewChange::Helper { kind, shown }, cx);
+            }
+        }
+        if show != old {
+            cx.notify();
+        }
+        self.use_snap(cx);
+    }
+
+    fn use_snap(&mut self, cx: &mut Context<Self>) {
         let snap = preferences::current(cx).snap;
         let old = self.viewing.snap;
         if old == snap {
@@ -175,17 +349,31 @@ impl Engine {
         }
     }
 
-    /// Gives a new engine the tool of the one before, with its axes and steps.
+    /// Gives a new engine the tool and the look of the one before.
     pub(super) fn give_tool(&self, link: &Link) {
         let Viewing {
-            tool, space, snap, ..
+            tool,
+            space,
+            snap,
+            looks,
+            sight,
+            up_is_down,
+            ..
         } = self.viewing;
-        let changes = vec![
+        let mut changes = vec![
             ViewChange::Tool(tool),
             ViewChange::Space(space),
             ViewChange::Steps(steps_of(snap)),
             ViewChange::Snaps(self.viewing.goes_in_steps()),
+            ViewChange::UpIsDown(up_is_down),
+            ViewChange::Speed(sight.speed),
         ];
+        // The engine refuses all of them when its card cannot draw the edges.
+        if looks.shading != Shading::Wireframe || looks.has_wireframe {
+            changes.push(ViewChange::Shading(looks.shading));
+        }
+        let shown = shown(looks.show).into_iter();
+        changes.extend(shown.map(|(kind, shown)| ViewChange::Helper { kind, shown }));
         ask_for(changes, link).let_go();
     }
 
@@ -199,6 +387,25 @@ impl Engine {
         // What it said before it heard of the newest change is old.
         if self.changes_asked == 0 {
             (now.tool, now.space) = (state.tool, state.space);
+            now.looks.shading = state.shading;
+            now.sight = Sight {
+                side: state.side,
+                speed: state.speed,
+            };
+        }
+        now.looks.has_wireframe = state.has_wireframe;
+        self.camera.update(cx, |camera, cx| {
+            let eye = Eye {
+                stand: state.camera,
+                right: state.right,
+            };
+            if *camera != eye {
+                *camera = eye;
+                cx.notify();
+            }
+        });
+        if self.viewing.sight.speed != now.sight.speed {
+            cx.set_global(LastSpeed(now.sight.speed));
         }
         if self.viewing != now {
             self.viewing = now;
@@ -211,6 +418,32 @@ impl Engine {
         self.selected.get(scene).map_or(&[], Vec::as_slice)
     }
 
+    /// Returns another number when values that come from a scene in a scene can be new.
+    pub(crate) const fn other_scenes_read(&self) -> u64 {
+        self.other_scenes_read
+    }
+
+    /// Returns why nobody can see the thing that was selected last in the scene in the view.
+    pub(crate) fn unseen(&self) -> Option<&WhyUnseen> {
+        let (scene, thing, why) = self.unseen.as_ref()?;
+        let is_chosen = self.selected(scene).last() == Some(thing);
+        let is_in_view = self.is_in_view() && self.in_view.as_ref() == Some(scene);
+        (is_chosen && is_in_view).then_some(why)
+    }
+
+    /// Selects what is at a place for its menu, and leaves the selection when that is in it already.
+    pub(crate) fn select_for_menu(&self, at: Point) -> Option<Pending<Selection>> {
+        let (Stage::Runs(running), Some(scene)) = (&self.stage, &self.in_view) else {
+            return None;
+        };
+        let question = Select {
+            scene: scene.clone(),
+            what: SelectWhat::At(at),
+            how: SelectHow::OnlyIfNew,
+        };
+        Some(running.link.ask(question, ANSWERS))
+    }
+
     /// Selects these things and nothing else, also while the 3D view does not run.
     pub(crate) fn select(
         &mut self,
@@ -218,10 +451,67 @@ impl Engine {
         things: Vec<ThingNumber>,
         cx: &mut Context<Self>,
     ) {
+        self.is_clear_again(scene);
         self.note_the_selection(scene.clone(), things, cx);
         if self.in_view.as_ref() == Some(scene) {
             self.give_selection(cx);
         }
+    }
+
+    /// Selects what a person chose in the tree.
+    pub(crate) fn select_by_hand(
+        &mut self,
+        scene: &PathInProject,
+        things: Vec<ThingNumber>,
+        cx: &mut Context<Self>,
+    ) {
+        self.note_the_loss(scene, &things, cx);
+        self.select(scene, things, cx);
+    }
+
+    /// Notes what was selected before a click, when the click loses two things or more. One is found again at once.
+    fn note_the_loss(&mut self, scene: &PathInProject, now: &[ThingNumber], cx: &Context<Self>) {
+        let before = self.selected(scene);
+        let lost = before.iter().filter(|thing| !now.contains(thing));
+        if lost.count() < 2 {
+            return;
+        }
+        let lost = Lost {
+            things: before.to_vec(),
+            step: self.newest_step(scene, cx),
+        };
+        let all = self.lost.entry(scene.clone()).or_default();
+        // An edit came between them.
+        all.retain(|it| it.step == lost.step);
+        all.push(lost);
+    }
+
+    fn newest_step(&self, scene: &PathInProject, cx: &App) -> Option<StepNumber> {
+        match self.scenes.read(cx).get(scene) {
+            Some(Opened::IsOpen(state)) => state.undo,
+            _ => None,
+        }
+    }
+
+    /// Whether undo brings a selection back before it takes an edit back.
+    pub(crate) fn has_lost_a_selection(&self, scene: &PathInProject, cx: &App) -> bool {
+        let last = self.lost.get(scene).and_then(|all| all.last());
+        last.is_some_and(|last| last.step == self.newest_step(scene, cx))
+    }
+
+    /// Selects again what the last wrong click lost. Returns whether there was something.
+    pub(crate) fn select_the_lost(
+        &mut self,
+        scene: &PathInProject,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let is_there = self.has_lost_a_selection(scene, cx);
+        let all = self.lost.get_mut(scene).filter(|_| is_there);
+        let Some(lost) = all.and_then(Vec::pop) else {
+            return false;
+        };
+        self.select(scene, lost.things, cx);
+        true
     }
 
     /// Gives the engine what is selected in the scene in its view.
@@ -284,7 +574,12 @@ impl Engine {
         things: Vec<ThingNumber>,
         cx: &mut Context<Self>,
     ) {
+        // This can come before the answer to the click itself.
+        if self.is_waiting() {
+            self.note_the_loss(&scene, &things, cx);
+        }
         let Some(own) = self.own_selects.get_mut(&scene) else {
+            self.is_clear_again(&scene);
             return self.note_the_selection(scene, things, cx);
         };
         if own.things == things {
@@ -292,6 +587,22 @@ impl Engine {
         } else if own.is_told {
             own.later = Some(things);
         }
+    }
+
+    /// Takes over what a click chose.
+    pub(super) fn hear_of_a_click(
+        &mut self,
+        scene: PathInProject,
+        things: Vec<ThingNumber>,
+        cx: &mut Context<Self>,
+    ) {
+        self.note_the_loss(&scene, &things, cx);
+        // A choice from before the click can have come behind it, such as with a scene that was shown anew.
+        if self.own_selects.contains_key(&scene) {
+            return self.select(&scene, things, cx);
+        }
+        self.is_clear_again(&scene);
+        self.note_the_selection(scene, things, cx);
     }
 
     fn note_the_selection(

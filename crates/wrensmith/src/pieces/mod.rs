@@ -14,23 +14,28 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::label::Label;
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme, Disableable, FocusableExt, Icon, Sizable, StyledExt, h_flex, v_flex,
 };
 use gpui_kit::{
     Action, AnyElement, App, Context, Div, ElementId, FocusHandle, Hsla, InteractiveElement,
-    Interactivity, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Window, div, rems,
+    Interactivity, IntoElement, ParentElement, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, relative, rems,
 };
 
 use crate::language::Text;
 use crate::theme::{TextSizes, has_chosen_colours};
+use crate::window::reading;
 
 pub(crate) use change::change;
 
 /// The width of a tip, in root sizes. With the largest text it still fits in the smallest window.
 const TIP: f32 = 20.;
+
+/// A window with less room than this, in root sizes, is tight.
+const TIGHT: f32 = 40.;
 
 /// Makes the words of a tip, which continue on the next line when they are long.
 pub(crate) fn tip(words: impl Into<SharedString>) -> Tooltip {
@@ -341,6 +346,14 @@ pub(crate) fn text(id: impl Into<ElementId>, words: impl Into<SharedString>) -> 
     Label::new(words).id(id).w_full().min_w_0().flex_shrink_0()
 }
 
+/// Makes words that only a screen reader says, each time when they change.
+pub(crate) fn spoken(id: impl Into<ElementId>, words: SharedString) -> LiveRegion {
+    LiveRegion::new(id, words)
+        .absolute()
+        .size_0()
+        .overflow_hidden()
+}
+
 /// Makes the same text in the grey for what is beside the point.
 pub(crate) fn muted(id: impl Into<ElementId>, words: impl Into<SharedString>, cx: &App) -> Label {
     text(id, words).text_color(cx.theme().muted_foreground)
@@ -373,14 +386,12 @@ pub(crate) fn command(
         .border_1()
         .border_color(cx.theme().border)
         .rounded(cx.theme().radius)
-        .child(
-            div().flex_1().min_w_0().child(
-                Label::new(command.clone())
-                    .id("command")
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .whitespace_normal(),
-            ),
-        )
+        .child(div().flex_1().min_w_0().child(code_in_parts(
+            "command",
+            command.clone(),
+            parts_of_command(&command),
+            cx,
+        )))
         .child(
             Clipboard::new("copy")
                 .small()
@@ -396,26 +407,107 @@ pub(crate) fn command(
 /// GPUI breaks a long path only after a `:` or a `-`, or in the middle of a name.
 pub(crate) fn path(id: &'static str, path: impl Into<SharedString>, cx: &App) -> impl IntoElement {
     let path = path.into();
-    let parts: Vec<_> = parts_of_path(&path)
-        .map(|part| div().max_w_full().child(part.to_owned()))
-        .collect();
-    // A path begins at the left in every language.
+    let parts = parts_of_path(&path).map(ToOwned::to_owned).collect();
+    code_in_parts(id, path, parts, cx).text_small()
+}
+
+/// Shows a text of a computer that goes on in the next line only between its parts.
+fn code_in_parts(
+    id: &'static str,
+    whole: SharedString,
+    parts: Vec<String>,
+    cx: &App,
+) -> impl IntoElement + Styled + use<> {
+    let parts = parts.into_iter().map(|part| div().max_w_full().child(part));
+    // Code begins at the left in every language.
     h_flex()
         .id(id)
         .test_support()
         .role(Role::Label)
-        .aria_label(path)
+        .aria_label(whole)
         .flex_wrap()
         .w_full()
         .min_w_0()
-        .text_small()
         .font_family(cx.theme().mono_font_family.clone())
         .children(parts)
+}
+
+/// Cuts a command after each space, and the name of a type after each `::`. Nothing of it gets lost.
+fn parts_of_command(command: &str) -> Vec<String> {
+    let words = command.split_inclusive(' ');
+    let parts = words.flat_map(|word| word.split_inclusive("::"));
+    parts.map(ToOwned::to_owned).collect()
 }
 
 /// Cuts a path after each separator. Nothing of it gets lost.
 fn parts_of_path(path: &str) -> impl Iterator<Item = &str> {
     path.split_inclusive(['/', '\\'])
+}
+
+/// Whether the window has so little room for its text that the buttons of a line stand below its words.
+fn is_tight(window: &Window) -> bool {
+    window.viewport_size().width < rems(TIGHT).to_pixels(window.rem_size())
+}
+
+/// The most room that a [`line`] takes beside something that has to stay in sight, in root sizes. Between two panels a
+/// button can go below the words.
+pub(crate) const LINE_ROOM: f32 = 7.25;
+
+/// Makes a line that says what is wrong, with the buttons that repair it. Put it over something, so that nothing moves
+/// when it comes, and in a column that says how high it may become. Words that do not fit scroll, and the buttons stay
+/// in sight. What is behind it hears no pointer.
+pub(crate) fn line(
+    id: &'static str,
+    (colour, icon): (Hsla, IconName),
+    words: LiveRegion,
+    scroll: &ScrollHandle,
+    buttons: impl IntoIterator<Item = Button>,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let words = div()
+        .id("line-text")
+        .test_support()
+        .w_full()
+        // As in the designs. The usual distance between lines takes a quarter more room.
+        .line_height(relative(1.3))
+        .child(words);
+    let words = reading::text("line-words", scroll, [words.into_any_element()]);
+    let words = v_flex().flex_1().min_w_0().min_h_0().child(words);
+    let mark = mark(icon).text_color(colour);
+    let row = h_flex().flex_row_dir(cx).gap_2();
+    let line = if is_tight(window) {
+        // The height of one line of words at least, and the mark is in the first one.
+        let row = row.items_stretch().w_full().min_h(rems(1.25));
+        let buttons = h_flex()
+            .flex_row_dir(cx)
+            .flex_wrap()
+            .gap_2()
+            .children(buttons);
+        v_flex()
+            .min_h_0()
+            .child(row.child(mark).child(words))
+            .child(buttons.w_full().flex_shrink_0())
+    } else {
+        let words = words.max_h(rems(4.5));
+        let words = h_flex().flex_row_dir(cx).gap_2().child(mark).child(words);
+        row.flex_wrap()
+            .flex_shrink_0()
+            .child(words.flex_1().min_w(rems(10.)).max_w_full())
+            .children(buttons)
+    };
+    let line = line
+        .id(id)
+        .test_support()
+        .occlude()
+        .w_full()
+        .gap_2()
+        .px_3()
+        .py_1()
+        .bg(cx.theme().background.blend(colour.opacity(0.1)))
+        .border_t_1()
+        .border_color(colour);
+    reading::scrolls_with_keys(line, scroll).into_any_element()
 }
 
 /// Makes a mark at the start of a row, as wide as every other one.
@@ -456,6 +548,17 @@ mod tests {
             let parts: Vec<_> = parts_of_path(path).collect();
             assert_eq!(parts, expected);
         }
+    }
+
+    #[test]
+    fn a_command_keeps_every_sign_in_its_parts() {
+        let line = "app.add_plugins(bevy::pbr::Plugin::default());";
+        let parts = ["app.add_plugins(bevy::", "pbr::", "Plugin::", "default());"];
+        assert_eq!(parts_of_command(line), parts);
+        assert_eq!(
+            parts_of_command("cargo add bevy"),
+            ["cargo ", "add ", "bevy"]
+        );
     }
 
     struct Corner(SharedString);

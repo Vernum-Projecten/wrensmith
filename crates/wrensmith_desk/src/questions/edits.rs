@@ -3,19 +3,19 @@
 
 //! Commands on the scenes that are open, and the ways back and on.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::task::{Poll, Waker};
 
 use tracing::warn;
 use wrensmith_link::Trouble;
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    CompleteValues, CompletedValues, PathInProject, ReasonCode, Refusal, SceneChanges, SceneEdited,
-    SceneText, StepNumber, Text, ThingNumber, ValueInside,
+    CompleteValues, CompletedValues, PathInProject, Reason, ReasonCode, Refusal, SceneChanges,
+    SceneEdited, SceneText, StepNumber, Text, ThingNumber, ValueInside,
 };
 use wrensmith_scene::{
-    Author, Broken, Command, CommandError, Done, EditError, FoundValues, Gesture, MissingValue,
-    OpenScene, ThingId,
+    Author, Broken, Command, CommandError, Done, Edit, EditError, FoundValues, Gesture,
+    MissingValue, OpenScene, ThingId, misplaced,
 };
 
 use super::moving::view_is_busy;
@@ -26,6 +26,9 @@ use crate::view::Values;
 
 /// The most values that the engine works out at once.
 const MOST_VALUES: usize = 10_000;
+
+/// The most things of one command that are looked at for a component in a wrong place.
+const MOST_LOOKED_AT: usize = 1_000;
 
 /// A command, with what is known for it by now.
 #[derive(Debug)]
@@ -58,7 +61,9 @@ impl Editing {
     pub(super) fn run(self, room: &mut Room) -> Option<Asking> {
         let outcome = room.edit(&self.scene, |opened| {
             let done = opened.scene.run_knowing(&self.command, &self.found)?;
-            Ok::<_, CommandError>((answer(&opened.scene, &done), done))
+            let mut edited = answer(&opened.scene, &done);
+            edited.note = what_is_misplaced(&opened.scene, &self.command, &done);
+            Ok::<_, CommandError>((edited, done))
         });
         let error = match outcome {
             None => {
@@ -210,6 +215,7 @@ pub(crate) fn travel(
         Some(Ok(edited)) => Ok(edited),
         Some(Err(broken)) => {
             // Some steps can be done before the broken one, and nobody has a list of what they changed.
+            room.circles.look_again();
             room.view.show_again(path);
             room.tell_changes(path, SceneChanges::everything());
             let text = "The list of undo did not fit the scene, so it is empty now. The scene \
@@ -224,6 +230,45 @@ pub(crate) fn travel(
     }
 }
 
+/// Says which component of the changed things does nothing where it stands. An agent cannot see that in the picture.
+fn what_is_misplaced(scene: &OpenScene, command: &Command, done: &Done) -> Option<Reason> {
+    let changes_parts = |edit: &Edit| {
+        matches!(
+            edit,
+            Edit::Add { .. }
+                | Edit::Paste { .. }
+                | Edit::AddPart { .. }
+                | Edit::RemovePart { .. }
+                | Edit::ReplacePart { .. }
+        )
+    };
+    if !command.edits.iter().any(changes_parts) {
+        return None;
+    }
+    let changed = done.step.and_then(|step| Some(scene.step(step)?.things));
+    let added = done.changes.added.iter().copied();
+    let things: BTreeSet<_> = added.chain(changed.into_iter().flatten()).collect();
+    let document = scene.document();
+    let things = things.into_iter().filter_map(|it| document.thing(it));
+    // Another scene can have parts of its own for what stands below it, and its file is not read here.
+    let things = things.filter(|thing| {
+        let owners = std::iter::successors(thing.owner(), |(it, _)| document.thing(*it)?.owner());
+        let mut owners = owners.filter_map(|(it, _)| document.thing(it));
+        !owners.any(|it| it.parts().any(|part| part.is_other_scene()))
+    });
+    things.take(MOST_LOOKED_AT).find_map(|thing| {
+        let keys: Vec<_> = thing.parts().map(|it| it.key().into_raw()).collect();
+        let keys: Vec<&str> = keys.iter().map(AsRef::as_ref).collect();
+        keys.iter().find_map(|part| {
+            let wrong = misplaced(part, &keys)?;
+            let mut reason = Reason::new(ReasonCode::Misplaced);
+            let values = [*part, wrong.on].into_iter().chain(wrong.missing);
+            reason.values = values.map(Text::shortened).collect();
+            Some(reason)
+        })
+    })
+}
+
 pub(super) fn answer(scene: &OpenScene, done: &Done) -> SceneEdited {
     let step = done.step.and_then(|step| scene.step(step));
     let mut edited = SceneEdited::default();
@@ -234,10 +279,12 @@ pub(super) fn answer(scene: &OpenScene, done: &Done) -> SceneEdited {
         let owner = view.and_then(|view| view.owner());
         owner.is_some_and(|(owner, _)| added.contains(&owner))
     };
-    let new = done.changes.added.iter().copied();
-    let mut things: Vec<_> = new.filter(|thing| !is_inside(thing)).collect();
+    let mut things = done.changes.added.clone();
+    let names_all = step.as_ref().is_none_or(|it| it.count <= it.things.len());
     let all = step.map_or_else(Vec::new, |step| step.things);
     things.extend(all.into_iter().filter(|thing| !added.contains(thing)));
+    things.retain(|thing| scene.document().thing(*thing).is_some() && !is_inside(thing));
+    edited.has_others = !names_all && things.iter().any(|thing| !added.contains(thing));
     edited.things = words::numbers(&things);
     edited
 }

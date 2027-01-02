@@ -203,6 +203,11 @@ pub enum ReasonCode {
     IntoItself,
     /// A scene would be inside itself, perhaps through others. Its value is the file of that scene.
     SceneInItself,
+    /// Two scenes are inside each other, perhaps through others, so a game shows nothing of the scene. The first value is
+    /// the file of the one that has the other in it again, and the second one is that other. The third one is the file of
+    /// the one in this scene that leads there, and the last one is the key of its part. The engine gives only the first
+    /// value.
+    ScenesInCircle,
     /// The command names nothing to change.
     NothingNamed,
     /// The list of undo did not fit the scene and is empty now. The scene is whole.
@@ -240,8 +245,13 @@ pub enum ReasonCode {
     /// A thing looks different inside another one, because that one is turned and scaled unevenly. It stands at the
     /// same place.
     ShapeChanged,
+    /// A component does nothing on the thing that has it. Its values are the component, what it belongs on, such as
+    /// "a lamp", and the components that are missing there.
+    Misplaced,
     /// A thing cannot keep its place in another one, because something is scaled to nothing there.
     NoPlaceInside,
+    /// This thing has more than a group has, and that would be lost.
+    NotAGroup,
     /// A component has too many values. Its value is the limit.
     TooManyValues,
     /// The disk is full, so a file was not written.

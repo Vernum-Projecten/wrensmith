@@ -282,9 +282,9 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     cx.update_window(window, |_, window, cx| {
         use gpui_kit::test::TestWindowExt;
         window.render_frame(cx);
-        window.click("layout", cx);
+        window.click("cog", cx);
     })?;
-    picture(&mut cx, window, &to.join("layout-menu.png"))?;
+    picture(&mut cx, window, &to.join("cog-menu.png"))?;
     type_keys(&mut cx, window, "escape");
     run(&mut cx, window, "layout::Delete", None)?;
     picture(&mut cx, window, &to.join("delete-layout.png"))?;
@@ -353,7 +353,8 @@ fn carry(
     use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        let tabs = window.find_all_by_role(Role::Tab);
+        let mut tabs = window.find_all_by_role(Role::Tab);
+        tabs.extend(window.find_all_by_role(Role::Heading));
         let found = tabs.iter().find(|it| it.label() == Some(tab));
         let tab = found.ok_or("no such tab")?.bounds().center();
         window.pointer_down(tab, MouseButton::Left, cx);

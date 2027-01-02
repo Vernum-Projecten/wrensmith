@@ -50,6 +50,9 @@ pub enum SelectHow {
     Remove,
     /// Those that are selected are not any more, and the others are.
     Switch,
+    /// The same as [`Self::Only`], and nothing when one of them is selected already, as with a click that opens a menu.
+    /// At a place in the view that is everything there, also behind something.
+    OnlyIfNew,
 }
 
 /// Asks what is selected in a scene.
@@ -74,4 +77,18 @@ impl Selection {
     pub const fn new(things: Vec<ThingNumber>) -> Self {
         Self { things }
     }
+}
+
+/// Hides and locks things in the view while a person works, with everything inside them. What was hidden or locked in
+/// this scene before and is not named here is neither any more.
+///
+/// The scene and its list of undo have nothing of it, and the game shows everything.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct HideAndLock {
+    /// The file of the scene. It can open later.
+    pub scene: PathInProject,
+    /// The things that the view does not show, and that the mouse does not find.
+    pub hidden: Vec<ThingNumber>,
+    /// The things that the view shows and the mouse does not find. They have no handles.
+    pub locked: Vec<ThingNumber>,
 }

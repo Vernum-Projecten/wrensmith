@@ -4,10 +4,12 @@
 //! The panel with everything about the thing that is selected: its name, its transform and all its parts.
 //!
 //! - `content`: what it shows of a thing, without a window
-//! - `names`: our names for the parts of Bevy
 //! - `texts`: values as a file has them, and as a person reads and types them
 //! - `reading`: finds the thing, and asks the desk and the engine about it
 //! - `editing`: the fields that a person can change, and their edits
+//! - `fields`: the state of each field
+//! - `dragged`: how far a number goes while a person drags it
+//! - `live`: a value that changes while the pointer moves
 //! - `typed`: what stands in a field and is in no scene yet
 //! - `colour`: a colour that a person chose, also for a simple shape, and `colour_field` how its field looks
 //! - `view`: how it looks
@@ -15,8 +17,12 @@
 mod colour;
 mod colour_field;
 mod content;
+mod dragged;
 mod editing;
-mod names;
+mod fields;
+mod first;
+mod live;
+mod number_field;
 mod reading;
 #[cfg(test)]
 mod sample;
@@ -26,23 +32,31 @@ mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use gpui_kit::{App, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window};
+use gpui_kit::assets::IconName;
+use gpui_kit::{
+    App, AppContext, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window,
+};
 use wrensmith_link::message::{PathInProject, ThingNumber};
 use wrensmith_project::colours::Found;
 
 use self::colour::Painting;
+use self::live::Live;
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side};
 use crate::project::Project;
+use crate::scenes::unseen::Unseen;
+pub(crate) use content::written_value;
 use content::{Content, Types};
 use editing::{Editor, Key, Refused, TypedTurn};
 use reading::Asked;
+use typed::TypedIn;
 
 pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.inspector");
     let build = Inspector::new;
     panels::add(
-        PanelKind::of_project("inspector", title, Side::Right, 10, build),
+        PanelKind::of_project("inspector", title, Side::Right, 10, build)
+            .icon(IconName::SlidersHorizontal),
         cx,
     );
 }
@@ -65,6 +79,8 @@ struct Shown {
     /// How many are selected.
     selected: usize,
     has_engine: bool,
+    /// Nothing but names is here yet, because the 3D view is busy.
+    is_coming: bool,
     content: Content,
 }
 
@@ -74,6 +90,8 @@ pub(crate) const CONTEXT: &str = "Inspector";
 struct Inspector {
     project: Entity<Project>,
     focus: FocusHandle,
+    /// Says why nobody can see the thing.
+    unseen: Entity<Unseen>,
     shows: Shows,
     /// What the last question was about.
     asked: Option<Asked>,
@@ -86,13 +104,16 @@ struct Inspector {
     turns: Vec<TypedTurn>,
     refused: Option<Refused>,
     painting: Vec<Painting>,
+    live: Option<Live>,
+    /// The field that a person typed in since it has the focus.
+    typed_in: Option<TypedIn>,
     /// The file of the colour that is shown, when it is not there or says something else.
     colour_file: Option<(String, Found)>,
     colour_look: Option<Task<()>>,
     /// The parts that are folded, and those that show all their values.
     folded: BTreeSet<String>,
     unfolded: BTreeSet<String>,
-    _changes: [Subscription; 3],
+    _changes: [Subscription; 4],
 }
 
 impl Inspector {
@@ -110,14 +131,18 @@ impl Inspector {
                 sent.unwrap_or_default()
             });
         });
+        let focus = cx.focus_handle();
+        let unseen = cx.new(|cx| Unseen::new(project.clone(), focus.clone(), cx));
         let mut this = Self {
             _changes: [
+                cx.observe(&unseen, |_, _, cx| cx.notify()),
                 cx.observe_self(Self::tell_typed),
                 cx.observe_in(&engine, window, |this, _, window, cx| this.look(window, cx)),
                 cx.observe_in(&scenes, window, |this, _, window, cx| this.look(window, cx)),
             ],
             project,
-            focus: cx.focus_handle(),
+            focus,
+            unseen,
             shows: Shows::NoScene,
             asked: None,
             reading: None,
@@ -126,6 +151,8 @@ impl Inspector {
             turns: Vec::new(),
             refused: None,
             painting: Vec::new(),
+            live: None,
+            typed_in: None,
             colour_file: None,
             colour_look: None,
             folded: BTreeSet::new(),

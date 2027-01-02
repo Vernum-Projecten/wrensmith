@@ -9,14 +9,17 @@
 mod file;
 
 use std::collections::BTreeSet;
-use std::io::ErrorKind;
+use std::fs;
+use std::io::{self, ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::is_folder;
-use wrensmith_place::ProjectRoot;
+use crate::{Access, SaveError, Saving, move_to_free_place, save_in_project};
+use wrensmith_place::{PathError, ProjectRoot};
 
-pub use file::SceneFile;
+pub use file::{HiddenOrLocked, SceneFile, WayToThing};
 
 /// The folder of a game with its scenes, models, pictures and sounds.
 pub const ASSETS: &str = "assets";
@@ -34,10 +37,19 @@ pub struct Found {
     pub scenes: Vec<PathBuf>,
     /// The same for the models.
     pub models: Vec<PathBuf>,
-    /// Whether something could not be read or was too much, so that a file can be missing.
+    /// Whether something could not be read, so that a file can be missing.
     pub incomplete: bool,
-    /// Whether it stopped before the end, because it took too long or there was too much.
-    pub cut_short: bool,
+    /// Why it stopped before the end, so that a file can be missing too.
+    pub stopped: Option<Stopped>,
+}
+
+/// Why a look for the files of a game stopped. Nothing is wrong with them.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Stopped {
+    /// The time was over, on a busy computer or a slow disk. More time can help.
+    TookTooLong,
+    /// There is more than anyone looks at.
+    TooMuch,
 }
 
 /// Finds the scenes and models of a game in the folder with its `Cargo.toml`.
@@ -47,11 +59,20 @@ pub struct Found {
 /// left out, because editors keep their own copies there.
 #[must_use]
 pub fn find(game: &ProjectRoot) -> Found {
-    let budget = Budget::new(TIME, &|| true);
+    find_while(game, TIME, &|| true).unwrap_or_default()
+}
+
+/// Finds the same as [`find`], and stops after this time. It returns nothing when it ended because `goes_on` said no.
+#[must_use]
+pub fn find_while(game: &ProjectRoot, time: Duration, goes_on: &dyn Fn() -> bool) -> Option<Found> {
+    let budget = Budget::new(time, goes_on);
     let mut found = Found::default();
     let mut seen = BTreeSet::new();
     let mut waiting = vec![PathBuf::from(ASSETS)];
     while let Some(folder) = waiting.pop() {
+        if !budget.step() {
+            break;
+        }
         let Ok(place) = game.resolve(&folder) else {
             found.incomplete = true;
             continue;
@@ -87,11 +108,187 @@ pub fn find(game: &ProjectRoot) -> Found {
             }
         }
     }
-    found.cut_short = budget.is_spent();
-    found.incomplete |= found.cut_short;
+    if budget.is_stopped() {
+        return None;
+    }
+    found.stopped = if budget.is_late() {
+        Some(Stopped::TookTooLong)
+    } else {
+        budget.is_spent().then_some(Stopped::TooMuch)
+    };
     found.scenes.sort();
     found.models.sort();
-    found
+    Some(found)
+}
+
+/// Writes a scene at a place where no file is, seen from the folder of the game. Nothing is written when one is there,
+/// also when it comes in the last moment.
+///
+/// # Errors
+///
+/// Returns an error when the system does not write the file.
+pub fn make(game: &ProjectRoot, scene: &Path, text: &str) -> Result<Saving, MakeError> {
+    let target = entry(game, scene)?;
+    // A link that leads nowhere is there too.
+    if target.symlink_metadata().is_ok() {
+        return Ok(Saving::Stopped);
+    }
+    let number = getrandom::u32().map_err(io::Error::from)?;
+    let whole = game.resolve(scene.with_file_name(format!(".{number:08x}.new-scene")))?;
+    save_in_project(&whole, text.as_bytes(), Access::LikeOtherFiles, || {
+        Ok::<_, SaveError>(true)
+    })?;
+    let moved = move_to_free_place(whole.absolute(), &target);
+    if moved.is_err() {
+        // What stays has a name that nobody lists.
+        drop(fs::remove_file(whole.absolute()));
+    }
+    match moved {
+        Ok(_) => Ok(Saving::Saved),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(Saving::Stopped),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Why a scene was not made.
+#[derive(Debug, thiserror::Error)]
+pub enum MakeError {
+    /// The name leads to no place in the game.
+    #[error(transparent)]
+    Place(#[from] PathError),
+    /// The text was not written.
+    #[error(transparent)]
+    Save(#[from] SaveError),
+    /// The file did not get its name.
+    #[error(transparent)]
+    System(#[from] io::Error),
+}
+
+/// Returns the place of a file itself, seen from the folder of the game. For a link that is the link, and what it leads
+/// to can be elsewhere.
+///
+/// # Errors
+///
+/// Returns an error when its folder is not in the game, or the system cannot answer.
+pub fn entry(game: &ProjectRoot, file: &Path) -> Result<PathBuf, PathError> {
+    let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
+        return Err(PathError::Outside(file.to_owned()));
+    };
+    Ok(game.resolve(folder)?.absolute().join(name))
+}
+
+/// Finds the scene that the game starts with, as the code of our templates opens it.
+///
+/// Returns nothing when the code does it in another way, or opens several.
+#[must_use]
+pub fn first(game: &ProjectRoot) -> Option<String> {
+    let code = ["src/lib.rs", "src/main.rs"]
+        .into_iter()
+        .filter_map(|file| code_of(game, Path::new(file)));
+    let mut first = None;
+    for text in code {
+        for scene in opened_by(&text) {
+            if first.replace(scene?).is_some() {
+                return None;
+            }
+        }
+    }
+    first
+}
+
+/// A main file is never so large, and a larger one is cut off.
+const LARGEST_CODE: u64 = 1 << 20;
+
+/// The files of the code that name a scene.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct InCode {
+    /// Seen from the folder of the game, in the order of their names.
+    pub files: Vec<String>,
+    /// Whether not all of the code could be read, so that a file can be missing.
+    pub incomplete: bool,
+}
+
+/// Finds the files in `src` whose code names a scene, as Bevy names it from the assets, such as `scenes/first.bsn`.
+///
+/// It reads every file there, so call it in a background task. A name that the code puts together from parts is not
+/// found.
+#[must_use]
+pub fn named_in_code(game: &ProjectRoot, scene: &str) -> InCode {
+    let budget = Budget::new(TIME, &|| true);
+    let mut found = BTreeSet::new();
+    let mut incomplete = false;
+    let mut waiting = vec![PathBuf::from("src")];
+    while let Some(folder) = waiting.pop() {
+        let entries = game.resolve(&folder).map_err(|_outside| None);
+        let entries = entries.and_then(|place| {
+            let entries = place.absolute().read_dir();
+            entries.map_err(|error| Some(error.kind()))
+        });
+        let entries = match entries {
+            Ok(entries) => entries,
+            // A game can have its code elsewhere.
+            Err(Some(ErrorKind::NotFound)) => continue,
+            Err(_) => {
+                incomplete = true;
+                continue;
+            }
+        };
+        for entry in entries.take_while(|_| budget.step()) {
+            let Ok(entry) = entry else {
+                incomplete = true;
+                continue;
+            };
+            let path = folder.join(entry.file_name());
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                waiting.push(path);
+            } else if path.extension().is_some_and(|ending| ending == "rs") {
+                match code_of(game, &path) {
+                    Some(code) if names(&code, scene) => {
+                        found.insert(path.to_string_lossy().replace('\\', "/"));
+                    }
+                    Some(_) => {}
+                    None => incomplete = true,
+                }
+            }
+        }
+    }
+    InCode {
+        files: found.into_iter().collect(),
+        incomplete: incomplete || budget.is_spent() || budget.is_late(),
+    }
+}
+
+fn code_of(game: &ProjectRoot, file: &Path) -> Option<String> {
+    let mut text = String::new();
+    let file = game.resolve(file).ok()?.open().ok()?;
+    file.take(LARGEST_CODE).read_to_string(&mut text).ok()?;
+    Some(text)
+}
+
+/// Whether a text of the code begins with this scene, or ends its folders with it.
+fn names(code: &str, scene: &str) -> bool {
+    let wanted = ['"', '/'].map(|before| format!("{before}{scene}"));
+    code.lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .any(|line| wanted.iter().any(|wanted| line.contains(wanted)))
+}
+
+/// Returns the scene of each `queue_spawn_scene(bsn! { :"scenes/first.bsn" })`, or nothing for one in another form.
+fn opened_by(code: &str) -> Vec<Option<String>> {
+    let lines = code
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"));
+    let code: String = lines.flat_map(|line| [line, "\n"]).collect();
+    let calls = code.split("queue_spawn_scene(").skip(1);
+    let scene = |call: &str| {
+        let mut rest = call;
+        for sign in ["bsn!", "{", ":", "\""] {
+            rest = rest.trim_start().strip_prefix(sign)?;
+        }
+        let (scene, rest) = rest.split_once('"')?;
+        rest.trim_start().starts_with('}').then(|| scene.to_owned())
+    };
+    calls.map(scene).collect()
 }
 
 /// Says whether a file is a scene by its name.
@@ -101,7 +298,9 @@ pub fn is_scene(file: &Path) -> bool {
         .is_some_and(|ending| ending.eq_ignore_ascii_case(ENDING))
 }
 
-fn is_model(file: &Path) -> bool {
+/// Whether a file has the name of a model that Bevy reads.
+#[must_use]
+pub fn is_model(file: &Path) -> bool {
     let ending = file.extension();
     ending.is_some_and(|ending| MODELS.iter().any(|it| ending == *it))
 }
@@ -110,8 +309,9 @@ fn is_model(file: &Path) -> bool {
 mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::time::Duration;
 
-    use super::{Found, find};
+    use super::{Found, InCode, Stopped, find, find_while, first, named_in_code};
     use wrensmith_place::ProjectRoot;
 
     fn game(files: &[&str]) -> (tempfile::TempDir, ProjectRoot) {
@@ -154,6 +354,55 @@ mod tests {
                 ..Found::default()
             }
         );
+    }
+
+    /// A busy computer reads each folder, only too late.
+    #[test]
+    fn a_look_that_ran_out_of_time_calls_nothing_unreadable() {
+        let (_around, root) = game(&["assets/village.bsn"]);
+        let found = find_while(&root, Duration::ZERO, &|| true).unwrap();
+        assert_eq!(found.stopped, Some(Stopped::TookTooLong));
+        assert!(!found.incomplete);
+        let found = find_while(&root, Duration::MAX, &|| true).unwrap();
+        assert_eq!((found.stopped, found.scenes.len()), (None, 1));
+        assert_eq!(find_while(&root, Duration::MAX, &|| false), None);
+    }
+
+    #[test]
+    fn the_first_scene_is_known_only_when_the_code_says_it_in_one_way() {
+        let (around, root) = game(&["assets/a.bsn", "src/lib.rs"]);
+        let first_of = |code: &str| {
+            fs::write(around.path().join("src/lib.rs"), code).unwrap();
+            first(&root)
+        };
+        let template = include_str!("../../templates/empty-3d/files/src/lib.rs");
+        assert_eq!(first_of(template).as_deref(), Some("scenes/first.bsn"));
+        let one = "commands.queue_spawn_scene(bsn! { :\"a.bsn\" });\n";
+        assert_eq!(
+            first_of(&format!("// {one}{one}")).as_deref(),
+            Some("a.bsn")
+        );
+        assert_eq!(first_of(&one.repeat(2)), None);
+        assert_eq!(first_of("commands.queue_spawn_scene(level(1));"), None);
+        assert_eq!(first_of("fn main() {}"), None);
+    }
+
+    #[test]
+    fn the_code_that_names_a_scene_is_found() {
+        let (around, root) = game(&["src/levels/mod.rs", "src/lib.rs", "src/main.rs"]);
+        let write = |file, code: &str| fs::write(around.path().join(file), code).unwrap();
+        write("src/levels/mod.rs", "const FIRST: &str = \"levels/a.bsn\";");
+        write(
+            "src/lib.rs",
+            "// \"levels/a.bsn\"\nload(\"more-levels/a.bsn\");",
+        );
+        write("src/main.rs", "include_str!(\"../assets/levels/a.bsn\");");
+        let found = named_in_code(&root, "levels/a.bsn");
+        assert_eq!(found.files, ["src/levels/mod.rs", "src/main.rs"]);
+        assert!(!found.incomplete);
+        assert_eq!(named_in_code(&root, "b.bsn"), InCode::default());
+        fs::write(around.path().join("src/strange.rs"), [0xff, 0xfe]).unwrap();
+        assert!(named_in_code(&root, "b.bsn").incomplete);
     }
 
     #[test]

@@ -9,6 +9,7 @@
 //! - `build`: the build from the first check to its end
 //! - `folder`: whether its folder is still the one that the person trusted
 //! - `ended`: the question when it is not
+//! - `moved`: what happens to its window when the folder is opened at another place
 //! - `library`: whether the library of the game fits this Wrensmith
 //! - `play`: the game in its own window
 //! - `page`: the panel about the game
@@ -23,7 +24,8 @@ mod build;
 mod card;
 mod ended;
 mod folder;
-mod library;
+pub(crate) mod library;
+mod moved;
 mod notes;
 mod page;
 mod play;
@@ -35,7 +37,10 @@ pub(crate) mod words;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui_kit::{App, AppContext, Context, Entity, SharedString, Subscription, Task, actions};
+use gpui_kit::assets::IconName;
+use gpui_kit::{
+    App, AppContext, Context, Entity, SharedString, Subscription, Task, WeakEntity, actions,
+};
 use wrensmith_build::{RepositoryError, start_repository};
 use wrensmith_project::look::{Game, Support};
 use wrensmith_project::trust::{GitTrust, TrustQuestion, TrustedProject};
@@ -48,13 +53,14 @@ use crate::menus::{MenuName, Menus, Place};
 use crate::panels::{self, PanelKind, Side};
 use crate::scenes::open::Saves;
 use crate::scenes::report::{Report, follow_a_save};
-use crate::scenes::unsaved::{self, Closes};
+use crate::scenes::unsaved::{self, Closes, Left};
 use crate::work::Running;
 use crate::{home, opening, projects, tools};
 
 pub(crate) use build::Stage;
 pub(crate) use folder::look_again_with;
 pub(crate) use library::renew_menus;
+pub(crate) use moved::leave_the_old_place;
 pub(crate) use notes::support as about_bevy;
 pub(crate) use page::handle;
 
@@ -122,12 +128,14 @@ pub(crate) fn add_items(menus: &mut Menus) {
 pub(crate) fn add_panels(cx: &mut App) {
     let title = Text::new("panel.game");
     panels::add(
-        PanelKind::of_project("game", title, Side::Middle, 10, page::Page::new),
+        PanelKind::of_project("game", title, Side::Middle, 10, page::Page::new)
+            .icon(IconName::Gamepad2),
         cx,
     );
     let title = Text::new("panel.problems");
     panels::add(
-        PanelKind::of_project("problems", title, Side::Bottom, 30, problems::Problems::new),
+        PanelKind::of_project("problems", title, Side::Bottom, 30, problems::Problems::new)
+            .icon(IconName::TriangleAlert),
         cx,
     );
     status::add(cx);
@@ -180,6 +188,8 @@ pub(crate) struct Project {
     computer: Entity<Computer>,
     follows: folder::Follows,
     library: library::Known,
+    /// The question with the unsaved work of a folder that is not here any more, as long as it is open.
+    left: WeakEntity<Left>,
     _changes: [Subscription; 5],
 }
 
@@ -202,6 +212,7 @@ impl Project {
             covers_the_check: None,
             follows: folder::Follows::default(),
             library: library::Known::default(),
+            left: WeakEntity::new_invalid(),
             _changes: [
                 cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
                 cx.observe_self(Self::report),
@@ -263,6 +274,16 @@ impl Project {
 
     pub(crate) const fn engine(&self) -> &Entity<Engine> {
         &self.engine
+    }
+
+    /// Returns the game, once the app looked at the folder.
+    pub(crate) const fn game(&self) -> Option<&Game> {
+        self.game.as_ref()
+    }
+
+    /// Returns the unsaved work of a folder that is not here any more, while the question about it is open.
+    pub(crate) fn left_work(&self) -> Option<Entity<Left>> {
+        self.left.upgrade()
     }
 
     /// Returns the folder with the `Cargo.toml` of the game, once the app looked at it.

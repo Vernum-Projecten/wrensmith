@@ -8,6 +8,7 @@
     reason = "windows have their size in pixels"
 )]
 
+mod bars;
 mod mouse;
 mod random;
 mod saved;
@@ -27,7 +28,7 @@ use wrensmith_project::layout::{Layout, LayoutFiles, LayoutOwner};
 
 use super::{QUIET, Workspace};
 use crate::CloseWindow;
-use crate::bars::{self, Spot};
+use crate::bars::{Spot, add as add_to_bar};
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{Menus, State};
 use crate::messages::Topic;
@@ -213,14 +214,18 @@ fn the_keys_go_through_the_panels_and_their_tabs(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
     let mut went = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..7 {
         cx.simulate_keystrokes(window, "f6");
         cx.run_until_parked();
-        went.extend(focused(window, cx));
+        // The bars are no panels.
+        went.push(focused(window, cx).unwrap_or("bar"));
     }
-    assert_eq!(went, ["scene", "view", "assets", "inspector", "scene"]);
-    cx.simulate_keystrokes(window, "shift-f6");
-    cx.run_until_parked();
+    let all = ["bar", "scene", "view", "assets", "inspector", "bar", "bar"];
+    assert_eq!(went, all);
+    for _ in 0..2 {
+        cx.simulate_keystrokes(window, "shift-f6");
+        cx.run_until_parked();
+    }
     assert_eq!(focused(window, cx), Some("inspector"));
     act(window, panels::NextTab, cx);
     assert_eq!(focused(window, cx), Some("agent"));
@@ -240,7 +245,7 @@ fn the_keys_move_the_edges(cx: &mut TestAppContext) {
     resize_window(window, 1440., 900., cx);
     act(window, toggle("agent"), cx);
     act(window, panels::Wider, cx);
-    assert_eq!(width(Side::Right, cx), Some(px(352.)));
+    assert_eq!(width(Side::Right, cx), Some(px(360.)));
     assert!(!can(window, &panels::Taller, cx), "nothing is below it");
     for _ in 0..40 {
         act(window, panels::Wider, cx);
@@ -292,7 +297,8 @@ fn the_smallest_window_and_large_text_keep_room_for_the_middle(cx: &mut TestAppC
     let window = start(around.path(), cx);
     resize_window(window, 800., 500., cx);
     assert_eq!(width(Side::Left, cx), None);
-    assert_eq!(width(Side::Right, cx), Some(px(320.)));
+    // The middle keeps 55% of what the bars leave.
+    assert_eq!(width(Side::Right, cx), Some(px(316.8)));
     act(window, panels::ToggleLeftSide, cx);
     assert_eq!(width(Side::Left, cx), Some(px(280.)));
     assert_eq!(
@@ -313,7 +319,7 @@ fn the_smallest_window_and_large_text_keep_room_for_the_middle(cx: &mut TestAppC
     resize_window(window, 1440., 900., cx);
     // What did not fit was never forgotten.
     let widths = [Side::Left, Side::Right, Side::Bottom].map(|side| width(side, cx));
-    assert_eq!(widths, [280., 320., 220.].map(|size| Some(px(size))));
+    assert_eq!(widths, [280., 328., 220.].map(|size| Some(px(size))));
 }
 
 /// A view that another layout uses too keeps what is in it, such as a running terminal.
@@ -391,7 +397,7 @@ fn a_quiet_window_does_nothing(cx: &mut TestAppContext) {
     let counted = Rc::clone(&drawn);
     let prepare = move |cx: &mut App| {
         add_all(cx);
-        bars::add(Spot::Work, move |_, _| Counter(Rc::clone(&counted)), cx);
+        add_to_bar(Spot::Work, move |_, _| Counter(Rc::clone(&counted)), cx);
     };
     let window = start_app_with(around.path(), prepare, cx);
     act(window, toggle("agent"), cx);
@@ -450,28 +456,40 @@ fn every_button_has_a_name(cx: &mut TestAppContext) {
     };
     let shown = names(cx);
     assert!(!shown.contains(&String::new()), "{shown:?}");
-    assert!(
-        shown.contains(&"What you can do with Add".to_owned()),
-        "{shown:?}"
-    );
+    assert!(shown.contains(&"Hide File".to_owned()), "{shown:?}");
     act(window, toggle("agent"), cx);
     act(window, panels::FillWindow, cx);
     let filled = names(cx);
     assert!(!filled.contains(&String::new()), "{filled:?}");
-    assert!(
-        filled.contains(&"What you can do with Task".to_owned()),
-        "{filled:?}"
-    );
+    assert!(filled.contains(&"Hide Task".to_owned()), "{filled:?}");
 }
 
+/// Returns the tabs, and the titles that panels have in their place at the bottom and the right.
+fn heads(window: &Window) -> Vec<gpui_kit::test::ElementSnapshot> {
+    let mut heads = window.find_all_by_role(Role::Tab);
+    heads.extend(window.find_all_by_role(Role::Heading));
+    heads
+}
+
+/// Returns where a person takes a panel. At the bottom and the right only the one in front can be taken, so the
+/// person opens it first.
 fn tab_at(title: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Point<Pixels> {
-    cx.update_window(window, |_, window, cx| {
-        window.render_frame(cx);
-        let tabs = window.find_all_by_role(Role::Tab);
-        let tab = tabs.iter().find(|tab| tab.label() == Some(title));
-        tab.unwrap().bounds().center()
-    })
-    .unwrap()
+    let find = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let heads = heads(window);
+            let head = heads.iter().find(|head| head.label() == Some(title));
+            head.map(|head| head.bounds().center())
+        })
+        .unwrap()
+    };
+    if let Some(at) = find(cx) {
+        return at;
+    }
+    let is_it = |kind: &panels::PanelKind| gpui_kit::SharedString::from(kind.title()) == title;
+    let kind = kinds().into_iter().find(is_it).unwrap();
+    act(window, toggle(kind.name()), cx);
+    find(cx).unwrap()
 }
 
 /// Small text makes everything smaller, and GPUI Kit has a least size for a side.

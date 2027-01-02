@@ -104,17 +104,23 @@ fn the_last_level_with_a_good_value_wins() {
 /// These names stand in files of users. Add to the list, and never change it.
 #[test]
 fn the_names_and_reach_of_settings_are_permanent() {
-    use super::{CARGO, CHECK_FOR_UPDATES, CONTRAST, GIT, LANGUAGE, SNAP, TEST_VERSIONS, THEME};
+    use super::{
+        BAR_NAMES, CARGO, CHECK_FOR_UPDATES, CONTRAST, GIT, LANGUAGE, SHOW, SNAP, TEST_VERSIONS,
+        THEME, UP_IS_DOWN,
+    };
     let named = [
         (THEME.name(), THEME.reach()),
         (CONTRAST.name(), CONTRAST.reach()),
         (TEXT_SIZE.name(), TEXT_SIZE.reach()),
         (LANGUAGE.name(), LANGUAGE.reach()),
+        (BAR_NAMES.name(), BAR_NAMES.reach()),
         (CHECK_FOR_UPDATES.name(), CHECK_FOR_UPDATES.reach()),
         (TEST_VERSIONS.name(), TEST_VERSIONS.reach()),
         (GIT.name(), GIT.reach()),
         (CARGO.name(), CARGO.reach()),
         (SNAP.name(), SNAP.reach()),
+        (SHOW.name(), SHOW.reach()),
+        (UP_IS_DOWN.name(), UP_IS_DOWN.reach()),
         // The table of the shortcuts, which a project may not have.
         (super::shortcuts::TABLE, Reach::UserOnly),
     ];
@@ -123,11 +129,14 @@ fn the_names_and_reach_of_settings_are_permanent() {
         ("interface.contrast", Reach::UserOnly),
         ("interface.text_size", Reach::UserOnly),
         ("interface.language", Reach::UserOnly),
+        ("interface.bar_names", Reach::UserOnly),
         ("updates.check", Reach::UserOnly),
         ("updates.test_versions", Reach::UserOnly),
         ("programs.git", Reach::UserOnly),
         ("programs.cargo", Reach::UserOnly),
         ("view.snap", Reach::UserOnly),
+        ("view.show", Reach::UserOnly),
+        ("view.up_is_down", Reach::UserOnly),
         ("shortcuts", Reach::UserOnly),
     ];
     assert_eq!(named, permanent);

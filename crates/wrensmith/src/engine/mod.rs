@@ -11,6 +11,7 @@
 //! - `blame`: which scene ends it
 //! - `ended`: what happens then
 //! - `folder`: the folder that it gets, and what happens when that is not there
+//! - `order`: what waits until it says what a click chose
 //! - `problems`: what it says about the scenes
 //! - `process`: the program, from its start to its end
 //! - `running`: how the app joins it, listens to it and lets it go
@@ -21,10 +22,12 @@
 //! - `viewing`: the tool in its view, and what is selected
 //! - `values`: what the inspector asks it
 
+mod apart;
 mod blame;
 mod closed;
 mod ended;
 mod folder;
+mod order;
 mod problems;
 mod process;
 mod running;
@@ -37,18 +40,24 @@ mod viewing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::{App, AppContext, Context, Entity, Subscription, Task};
+use wrensmith_desk::Project as Desk;
 use wrensmith_link::app::Engine as Link;
-use wrensmith_link::message::{Input, InputNumber, PathInProject, Refusal, ThingNumber, ViewSize};
+use wrensmith_link::message::{
+    CameraMove, CameraPlace, Input, InputNumber, PathInProject, Reason, Refusal, ThingNumber,
+    ViewSize, WhyUnseen,
+};
 use wrensmith_project::look::Game;
+use wrensmith_project::scenes::HiddenOrLocked;
 use wrensmith_project::trust::TrustedProject;
 
-use crate::preferences::{self, Preferences};
-use crate::scenes::open::{OpenScenes, Opened};
+use crate::preferences::Preferences;
+use crate::scenes::open::{LeftWork, OpenScenes, Opened};
+use apart::{OfScene, Unsaved};
 use blame::{Ends, Refusals};
-use closed::Closed;
+use closed::{Closed, Known};
 use folder::Misses;
 use problems::Problems;
 use running::Stage;
@@ -57,11 +66,13 @@ use tries::Tries;
 use trusted::Trusted;
 use viewing::Viewing;
 
+pub(crate) use apart::Apart;
 pub(crate) use folder::LacksTheFolder;
+pub(crate) use order::{Needs, in_order, in_order_with, refuse, when_all_went};
 pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
-pub(crate) use viewing::{Tools, steps_of};
+pub(crate) use viewing::{Eye, Looks, Sight, Tools, steps_of};
 
 /// The engine of one project, as its window sees it.
 pub(crate) struct Engine {
@@ -80,12 +91,32 @@ pub(crate) struct Engine {
     /// The scene that the engine has in its view.
     in_view: Option<PathInProject>,
     viewing: Viewing,
+    /// Where the camera of the view stands.
+    camera: Entity<Eye>,
+    /// Where it stood last in each scene with a tab, for an engine that starts again.
+    places: BTreeMap<PathInProject, CameraPlace>,
+    /// The scenes that the engine of now looks at from there.
+    placed: BTreeSet<PathInProject>,
+    /// How a key moved the camera last, in which gesture, and when.
+    moved: Option<(u64, CameraMove, Instant)>,
     /// How many changes of the view the engine did not answer yet.
     changes_asked: u32,
     /// What is selected in each scene with a tab. It stays while the engine starts again.
     selected: BTreeMap<PathInProject, Vec<ThingNumber>>,
+    /// The selections that a person lost with a click since the last edit of each scene.
+    lost: BTreeMap<PathInProject, Vec<viewing::Lost>>,
     /// The last choice from here in each scene, until the engine answered it.
     own_selects: BTreeMap<PathInProject, viewing::OwnSelect>,
+    /// What is hidden or locked in each scene with a tab, once that is known.
+    apart: BTreeMap<PathInProject, OfScene>,
+    /// What the data folder has of that, for every scene.
+    kept_apart: BTreeMap<PathInProject, HiddenOrLocked>,
+    unsaved_apart: Unsaved,
+    row: order::Row,
+    /// Why nobody can see the thing that was selected last, as the engine said it last.
+    unseen: Option<(PathInProject, ThingNumber, WhyUnseen)>,
+    /// How often something new came from the scenes in a scene.
+    other_scenes_read: u64,
     /// The scenes that are open and that the engine did not take.
     not_taken: BTreeMap<PathInProject, NotTaken>,
     /// The scenes that ended the engine, see [`blame`]. It could sometimes say why.
@@ -153,10 +184,21 @@ impl Engine {
             has_focus: false,
             view: None,
             in_view: None,
-            viewing: Viewing::new(preferences::current(cx).snap),
+            viewing: Viewing::new(cx),
+            camera: cx.new(|_| Eye::default()),
+            places: BTreeMap::new(),
+            placed: BTreeSet::new(),
+            moved: None,
             changes_asked: 0,
             selected: BTreeMap::new(),
+            lost: BTreeMap::new(),
             own_selects: BTreeMap::new(),
+            apart: BTreeMap::new(),
+            kept_apart: BTreeMap::new(),
+            unsaved_apart: Unsaved::new(),
+            row: order::Row::default(),
+            unseen: None,
+            other_scenes_read: 0,
             not_taken: BTreeMap::new(),
             left_closed: BTreeMap::new(),
             tabs: BTreeSet::new(),
@@ -174,8 +216,11 @@ impl Engine {
             pictures: None,
             _changes: [
                 cx.subscribe(&scenes, |this, _, heard, cx| this.hear_of_scenes(heard, cx)),
-                cx.observe(&scenes, |_, _, cx| cx.notify()),
-                cx.observe_global::<Preferences>(Self::use_snap),
+                cx.observe(&scenes, |this, _, cx| {
+                    this.follow_apart(cx);
+                    cx.notify();
+                }),
+                cx.observe_global::<Preferences>(Self::use_preferences),
             ],
             scenes,
         }
@@ -221,13 +266,13 @@ impl Engine {
         Some(self.game.as_ref()?.project.time_to_look())
     }
 
-    /// Ends the engine, because the person does not trust the project any more.
-    pub(crate) fn forbid(&mut self, cx: &mut Context<Self>) {
+    /// Ends the engine, because the person does not trust the project any more. Returns the unsaved work of its scenes.
+    pub(crate) fn forbid(&mut self, cx: &mut Context<Self>) -> Option<LeftWork> {
         self.game = None;
         self.misses = Misses::default();
         self.stop(cx);
         self.looking = None;
-        self.scenes.update(cx, OpenScenes::let_go);
+        let left = self.scenes.update(cx, OpenScenes::let_go);
         self.not_taken.clear();
         self.left_closed.clear();
         self.knows_left_closed = false;
@@ -237,7 +282,9 @@ impl Engine {
         self.problems = Problems::default();
         self.of_scenes = Problems::default();
         self.selected.clear();
+        self.lost.clear();
         cx.notify();
+        left
     }
 
     /// Draws this scene from now on, and starts the engine when it does not run.
@@ -297,6 +344,21 @@ impl Engine {
         }
     }
 
+    /// Returns the open scenes of the project, also when there is none yet, for work with their files.
+    pub(crate) fn desk(&self, cx: &Context<Self>) -> Task<Option<Desk>> {
+        let Some(game) = &self.game else {
+            return Task::ready(None);
+        };
+        let looking = game.folder(cx);
+        cx.spawn(async move |this, cx| {
+            let folder = looking.await.ok()?;
+            let desk = this.update(cx, |this, cx| {
+                this.scenes.update(cx, |scenes, cx| scenes.desk(folder, cx))
+            });
+            desk.ok()?.recv().await.ok()
+        })
+    }
+
     /// Forgets a scene whose tab closed.
     pub(crate) fn close(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         self.ends.forget(scene);
@@ -314,6 +376,10 @@ impl Engine {
         self.not_taken.remove(scene);
         self.of_scenes.forget(scene);
         self.selected.remove(scene);
+        self.places.remove(scene);
+        self.placed.remove(scene);
+        self.lost.remove(scene);
+        self.apart.remove(scene);
         if self.front.as_ref() == Some(scene) {
             self.front = None;
             self.looking = None;
@@ -427,10 +493,18 @@ impl Engine {
         }
     }
 
+    /// Returns which scenes are inside each other, when this open scene leads to them.
+    pub(crate) fn circle(&self, scene: &PathInProject) -> Option<&Reason> {
+        self.of_scenes.circle(scene)
+    }
+
     /// Returns everything that is wrong with the open scenes and with the engine.
     pub(crate) fn problems(&self) -> impl Iterator<Item = &Problem> {
         let of_scenes = self.of_scenes.of_all(&self.tabs);
-        self.problems.of_all(&self.tabs).chain(of_scenes)
+        // The desk knows the open scenes as they are now, and the engine reads their files.
+        let of_engine = self.problems.of_all(&self.tabs);
+        let of_engine = of_engine.filter(|one| !(self.of_scenes.has_circle() && one.is_circle()));
+        of_engine.chain(of_scenes)
     }
 
     /// Whether the tab in front waits for its scene. One that crashed the engine stays closed.
@@ -448,9 +522,13 @@ impl Engine {
     }
 
     /// Leaves these scenes closed, and says whether the engine is still needed.
-    fn take_left_closed(&mut self, found: BTreeSet<PathInProject>, cx: &mut Context<Self>) -> bool {
+    fn take_known(&mut self, found: Known, cx: &mut Context<Self>) -> bool {
         self.knows_left_closed = true;
-        for scene in found {
+        self.kept_apart = found.apart;
+        if let Some(front) = self.front.clone() {
+            self.find_apart(&front, cx);
+        }
+        for scene in found.left_closed {
             self.left_closed.entry(scene).or_insert(None);
         }
         let is_wanted = self.is_wanted();

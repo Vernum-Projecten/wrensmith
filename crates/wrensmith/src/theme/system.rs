@@ -18,6 +18,8 @@ struct Listening {
     /// Nothing once the app ends.
     following: Option<Following>,
     motion: Option<Motion>,
+    /// Whether the log says last that the app moves less.
+    logged: Option<bool>,
 }
 
 impl Global for Listening {}
@@ -47,6 +49,7 @@ fn hold(following: Option<Following>, cx: &mut App) {
     cx.set_global(Listening {
         following,
         motion: None,
+        logged: None,
     });
     // NOTE: gpui_platform_windows 0.3.0, `Drop for WindowsPlatform`: it ends COM before the globals go, and an
     // object of Windows has to be given back before that.
@@ -67,6 +70,16 @@ pub(super) fn ask_again(cx: &mut App) {
     }
     // GPUI Kit hears this by itself on Linux only.
     apply_system_reduce_motion(cx);
+    log_motion(cx);
+}
+
+/// Says in the log whether the app moves less, when that is new. The check of the whole app reads it.
+fn log_motion(cx: &mut App) {
+    let less = cx.reduce_motion();
+    let listening = cx.global_mut::<Listening>();
+    if listening.logged.replace(less) != Some(less) {
+        tracing::info!(less, "motion as the system asks");
+    }
 }
 
 fn take(look: SystemLook, cx: &mut App) {
@@ -79,6 +92,7 @@ fn take(look: SystemLook, cx: &mut App) {
             None => ReduceMotionPreference::System,
         };
         set_reduce_motion_preference(preference, cx);
+        log_motion(cx);
     }
     told(look, cx);
 }

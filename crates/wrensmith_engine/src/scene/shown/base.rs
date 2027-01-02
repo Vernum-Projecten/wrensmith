@@ -7,11 +7,15 @@
 //! thing is the thing that names it. The others are no things of the document, as with a model.
 
 use std::any::TypeId;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
-use bevy::app::{App, SpawnScene};
+use bevy::app::{App, SpawnScene, Update};
 use bevy::asset::io::AssetSourceId;
-use bevy::asset::{AssetApp as _, AssetEvent, AssetId, AssetPath, Assets, Handle};
+use bevy::asset::{
+    AssetApp as _, AssetEvent, AssetId, AssetLoadFailedEvent, AssetPath, AssetServer, Assets,
+    Handle, UntypedAssetId,
+};
+use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::message::MessageCursor;
@@ -27,7 +31,9 @@ use wrensmith_loader::{BsnLoader, TooLarge, values};
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
-use crate::scene::copy::make_again;
+use super::build::stays_out;
+use crate::scene::Files;
+use crate::scene::copy::{self, make_again};
 use crate::scene::source::Loader;
 
 /// Another scene that a thing starts from.
@@ -40,6 +46,17 @@ pub(super) struct Base {
     pub(super) inside: Inside,
 }
 
+/// The other scenes whose files changed while the view has them.
+#[derive(Debug, Default)]
+pub(super) struct ChangedBases {
+    /// Those that are read now.
+    reading: HashSet<UntypedAssetId>,
+    /// Whether one was read again since the scene is in the view.
+    is_any: bool,
+    /// Whether what was told about the scene can be right now.
+    is_due: bool,
+}
+
 /// The most things and components that other scenes bring into the view, as many as a scene may have.
 pub(super) const MOST: usize = if cfg!(test) { 10_000 } else { 1_000_000 };
 
@@ -47,12 +64,49 @@ pub(super) fn add_to(app: &mut App) {
     let loader = BsnLoader::from_world(app.world_mut())
         .keep_unknown_lists()
         .stay_in_the_source();
+    app.add_systems(Update, read_again);
     app.register_asset_loader(loader).add_systems(
         SpawnScene,
-        follow_files
-            .run_if(on_message::<AssetEvent<ScenePatch>>)
+        (
+            follow_files.run_if(on_message::<AssetEvent<ScenePatch>>),
+            tell_again,
+        )
+            .chain()
             .after(bevy::app::SceneSpawnerSystems::SceneSpawn),
     );
+}
+
+/// Reads the other scenes again whose files changed, also when the file is one further inside.
+fn read_again(
+    files: Res<Files>,
+    server: Res<AssetServer>,
+    patches: Res<Assets<ScenePatch>>,
+    mut shown: ResMut<ShownScene>,
+) {
+    let changed = files.take_changed();
+    if changed.is_empty() {
+        return;
+    }
+    let needs_it = |base: &&Base| {
+        let scene = patches.get(&base.file).and_then(LoadedScene::of);
+        // Nobody knows what one needs that cannot be read, or that is read now.
+        server.load_state(&base.file).is_failed()
+            || shown.changed.reading.contains(&base.file.id().untyped())
+            || scene.is_none_or(|scene| {
+                scene
+                    .files()
+                    .any(|file| changed.iter().any(|path| path == file))
+            })
+    };
+    let bases = shown.bases.values().filter(needs_it);
+    let bases: BTreeMap<UntypedAssetId, AssetPath<'static>> = bases
+        .map(|base| (base.file.id().untyped(), base.path.clone()))
+        .collect();
+    for (file, path) in bases {
+        shown.changed.reading.insert(file);
+        shown.changed.is_any = true;
+        server.reload(path);
+    }
 }
 
 /// Makes the things again whose other scene was read now.
@@ -63,7 +117,11 @@ fn follow_files(world: &mut World, mut seen: Local<MessageCursor<AssetEvent<Scen
         _ => None,
     });
     let read: HashSet<AssetId<ScenePatch>> = events.collect();
-    let bases = &world.resource::<ShownScene>().bases;
+    let mut shown = world.resource_mut::<ShownScene>();
+    let reading = &mut shown.changed.reading;
+    reading.retain(|file| !read.iter().any(|read| read.untyped() == *file));
+    shown.changed.is_due |= shown.changed.is_any;
+    let bases = &shown.bases;
     let things = bases
         .iter()
         .filter(|(_, base)| read.contains(&base.file.id()));
@@ -71,6 +129,29 @@ fn follow_files(world: &mut World, mut seen: Local<MessageCursor<AssetEvent<Scen
     if !things.is_empty() {
         things.sort_unstable();
         make_again(world, &things);
+    }
+}
+
+/// Tells anew what is not in the view, as soon as every scene that changed was read.
+fn tell_again(world: &mut World, mut seen: Local<MessageCursor<AssetLoadFailedEvent<ScenePatch>>>) {
+    let failures = world.resource::<Messages<AssetLoadFailedEvent<ScenePatch>>>();
+    let failed: Vec<UntypedAssetId> = seen.read(failures).map(|it| it.id.untyped()).collect();
+    let now = world.resource::<ShownScene>();
+    if !now.changed.is_due && failed.is_empty() {
+        return;
+    }
+    let mut shown = world.resource_mut::<ShownScene>();
+    let ShownScene { bases, changed, .. } = &mut *shown;
+    let used: HashSet<UntypedAssetId> = bases
+        .values()
+        .map(|base| base.file.id().untyped())
+        .collect();
+    changed
+        .reading
+        .retain(|file| used.contains(file) && !failed.contains(file));
+    if changed.is_due && changed.reading.is_empty() {
+        changed.is_due = false;
+        copy::tell_again(world);
     }
 }
 
@@ -148,7 +229,7 @@ impl ShownScene {
         let mut inside = Inside::default();
         if let Some(scene) = &scene {
             self.size_of_bases = self.size_of_bases.with(size);
-            inside = scene.spawn_inside(world, *entity);
+            inside = scene.spawn_inside(world, *entity, &stays_out());
             // They stand before the things of the document, as in the game.
             let first: Vec<Entity> = children(world, *entity, &inside).collect();
             world.entity_mut(*entity).insert_children(0, &first);
@@ -161,6 +242,23 @@ impl ShownScene {
         };
         self.bases.insert(view.id(), base);
         fits
+    }
+
+    /// Returns the limit that keeps the other scene of a thing out of the view.
+    pub(super) fn limit_of(
+        &self,
+        world: &World,
+        document: &Document,
+        view: &ThingView<'_>,
+    ) -> Option<TooLarge> {
+        let base = self
+            .bases
+            .get(&view.id())
+            .filter(|base| base.scene.is_none())?;
+        let patches = world.resource::<Assets<ScenePatch>>();
+        let scene = patches.get(&base.file).and_then(LoadedScene::of)?;
+        let size = self.size_of_bases.with(scene.size());
+        check(size, depth_of(document, view), scene.depth()).err()
     }
 
     /// Removes what another scene brought into a thing.

@@ -8,6 +8,7 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::Children;
 use bevy::ecs::query::Without;
 use bevy::ecs::system::{Query, SystemParam};
+use bevy::light::Atmosphere;
 use bevy::math::Vec3;
 use bevy::transform::components::GlobalTransform;
 
@@ -18,7 +19,8 @@ use super::Twin;
 pub(crate) struct Bodies<'w, 's> {
     children: Query<'w, 's, &'static Children>,
     boxes: Query<'w, 's, (&'static Aabb, &'static GlobalTransform), Without<Twin>>,
-    places: Query<'w, 's, &'static GlobalTransform>,
+    /// The sky is around everything, and its middle is the one of a planet.
+    places: Query<'w, 's, &'static GlobalTransform, Without<Atmosphere>>,
 }
 
 /// The smallest box along the axes of the world around something.
@@ -48,6 +50,11 @@ impl Body {
 
     pub(crate) fn middle(self) -> Vec3 {
         self.least.midpoint(self.most)
+    }
+
+    /// Returns its lowest and its highest corner.
+    pub(crate) const fn corners(self) -> (Vec3, Vec3) {
+        (self.least, self.most)
     }
 
     /// Returns the radius of the ball around it.

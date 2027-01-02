@@ -11,10 +11,10 @@ use tempfile::TempDir;
 use wrensmith_desk::{Desk, DragView, News, Project as Opened, ProjectNews, Unsaved};
 use wrensmith_link::app::{Engine, Picture};
 use wrensmith_link::message::{
-    Button, CameraMove, CameraStand, ChangeView, EditScene, HandleSpace, HandleTool, Input,
-    InputNumber, ListSteps, ListThings, LoadScene, MoveCamera, MoveThings, OpenProject, Position,
-    SaveScene, SceneAuthor, SceneCommand, SceneEdit, Select, SelectHow, SelectWhat, ThingHolder,
-    ThingMove, ThingNumber, Undo, ViewChange,
+    Button, CameraMove, CameraStand, ChangeView, EditScene, GroupThings, HandleSpace, HandleTool,
+    Input, InputNumber, ListSteps, ListThings, LoadScene, MoveCamera, MoveThings, OpenProject,
+    Position, ReadTree, SaveScene, SceneAuthor, SceneCommand, SceneEdit, Select, SelectHow,
+    SelectWhat, ThingHolder, ThingMove, ThingNumber, Undo, UngroupThings, ViewChange,
 };
 
 use crate::ENGINE;
@@ -236,11 +236,11 @@ pub(crate) const fn button(down: bool) -> Input {
     Input::Button { button, down }
 }
 
-fn is_blue([red, _, blue]: [u8; 3]) -> bool {
+pub(crate) fn is_blue([red, _, blue]: [u8; 3]) -> bool {
     blue > red.saturating_add(20)
 }
 
-fn is_not_blue(colour: [u8; 3]) -> bool {
+pub(crate) fn is_not_blue(colour: [u8; 3]) -> bool {
     !is_blue(colour)
 }
 
@@ -414,5 +414,69 @@ fn an_engine_can_end_at_any_moment() -> Outcome {
     let began = Instant::now();
     app.desk.close().wait()?;
     assert!(began.elapsed() < Duration::from_secs(10));
+    Ok(())
+}
+
+/// The ship is turned a quarter to the left and twice as large, so its own places are others than those of the world.
+#[test]
+fn a_group_in_a_turned_and_larger_thing_moves_nothing() -> Outcome {
+    let at = |x: f32, y: f32, z: f32, more: &str| {
+        format!(
+            "bevy_transform::components::transform::Transform {{ translation: glam::Vec3 \
+             {{ x: {x:?}, y: {y:?}, z: {z:?} }}{more} }}"
+        )
+    };
+    let turned = ", rotation: glam::Quat { x: 0.0, y: 0.70710677, z: 0.0, w: 0.70710677 }, \
+                  scale: glam::Vec3 { x: 2.0, y: 2.0, z: 2.0 }";
+    let children = "bevy_ecs::hierarchy::Children";
+    let text = format!(
+        "#Ship {} {children} [\n#Mast {} {children} [\n#Flag {}\n]\n]\n--\n#Buoy {}\n",
+        at(1.0, 0.0, 0.0, turned),
+        at(1.0, 0.0, 0.0, ""),
+        at(0.0, 1.0, 0.0, ""),
+        at(5.0, 0.0, 0.0, ""),
+    );
+    let app = App::with(&text)?;
+    let _drawing = app.draws()?;
+    app.wait_for_view()?;
+    let question = ReadTree {
+        scene: scene(SCENE),
+    };
+    let rows = app.opened.ask(question).wait()?;
+    let [_, mast, _, buoy] = &rows[..] else {
+        return Err("four things".into());
+    };
+    let (mast, buoy) = (mast.info.thing, buoy.info.thing);
+    let author = SceneAuthor::Person;
+    let group = GroupThings {
+        scene: scene(SCENE),
+        things: vec![mast, buoy],
+        author: author.clone(),
+    };
+    let edited = app.opened.ask(group).wait()?;
+    let saved = app.save()?;
+    let has = |saved: &str, name: &str, place: &str| {
+        let line = saved.split('#').find(|part| part.starts_with(name));
+        line.is_some_and(|line| line.contains(place))
+    };
+    assert!(has(&saved, "Group", "x: 0.5, y: 0.0, z: 1.0"), "{saved}");
+    assert!(has(&saved, "Mast", "x: 0.5, y: 0.0, z: -1.0"), "{saved}");
+    assert!(has(&saved, "Flag", "x: 0.0, y: 1.0, z: 0.0"), "{saved}");
+    let [group] = edited.things[..] else {
+        return Err("one group".into());
+    };
+    let ungroup = UngroupThings {
+        scene: scene(SCENE),
+        group,
+        author,
+    };
+    let edited = app.opened.ask(ungroup).wait()?;
+    assert_eq!((edited.things, edited.note), (vec![mast, buoy], None));
+    let saved = app.save()?;
+    assert!(has(&saved, "Mast", "x: 1.0, y: 0.0, z: 0.0"), "{saved}");
+    assert!(has(&saved, "Buoy", "x: 0.0, y: 0.0, z: 2.0"), "{saved}");
+    app.undo()?;
+    app.undo()?;
+    assert_eq!(app.save()?, text);
     Ok(())
 }

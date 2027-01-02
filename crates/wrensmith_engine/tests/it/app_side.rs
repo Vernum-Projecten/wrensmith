@@ -181,8 +181,10 @@ impl Drop for Process {
         let child = self.child.get_mut();
         drop(child.kill());
         drop(child.wait());
+        // `second_try` reads each line before it comes here, so this waits for the last one.
+        let (lines, _) = self.last_words();
         if thread::panicking() {
-            for line in self.new_lines() {
+            for line in lines {
                 println!("engine: {line}");
             }
         }

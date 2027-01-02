@@ -10,11 +10,16 @@
 use gpui_kit::{
     Bounds, Context, Entity, Hitbox, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton,
     MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, Pixels,
-    ScrollDelta, ScrollEvent, Window,
+    ScrollDelta, ScrollEvent, Window, rems,
 };
 use wrensmith_link::message::{Button, Input, InputNumber, Key, Modifiers, Point, Scroll};
 
+use super::keys::{digit, key};
 use super::view::SceneView;
+use crate::engine::{Needs, in_order};
+
+/// How far the pointer may move during a click, in root sizes.
+const CLICK: f32 = 0.25;
 
 /// What the engine believes about the pointer and the keys.
 #[derive(Debug, Default)]
@@ -24,6 +29,8 @@ pub(super) struct Held {
     buttons: Vec<MouseButton>,
     /// The press of the left button that is down.
     drag: Option<InputNumber>,
+    /// Where the right button went down, as long as that can become a click.
+    right_click: Option<gpui_kit::Point<Pixels>>,
     /// Whether GPUI knows when none is down. On Wayland it forgets the others when one goes up.
     are_buttons_known: bool,
     keys: Vec<Key>,
@@ -37,6 +44,10 @@ impl SceneView {
     }
 
     fn pointer(&mut self, at: gpui_kit::Point<Pixels>, place: Place, cx: &Context<Self>) {
+        // The engine begins to fly with the first move that it hears of.
+        if self.held.right_click.is_some() {
+            return;
+        }
         if !self.held.buttons.is_empty() || (place.is_over && self.is_live(cx)) {
             self.held.is_inside = true;
             if let Some(to) = point_in(at, place.bounds, place.scale) {
@@ -80,6 +91,8 @@ impl SceneView {
             }
         } else if let Some(press) = self.held.drag.take() {
             scenes.drag_ends(press);
+            self.engine
+                .update(cx, |engine, cx| engine.click_goes(&self.scene, cx));
         }
     }
 
@@ -97,11 +110,28 @@ impl SceneView {
             .update(cx, |engine, cx| engine.snap_the_other_way(is_down, cx));
     }
 
-    pub(super) fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    pub(super) fn key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.is_live(cx) {
             return;
         }
-        if let Some(key) = Key::of(&event.keystroke.key) {
+        if let Some(digit) = digit(&event.keystroke, cx)
+            && !self.engine.read(cx).is_busy()
+        {
+            // The digit has the command.
+            window.defer(cx, move |window, cx| {
+                window.dispatch_keystroke(digit, cx);
+            });
+            cx.stop_propagation();
+            return;
+        }
+        // A press with a key is a flight, and no click.
+        self.held.right_click = None;
+        if let Some(key) = key(&event.keystroke.key, cx) {
             if event.is_held && !self.held.keys.contains(&key) {
                 self.release_as(key, cx);
             }
@@ -124,7 +154,7 @@ impl SceneView {
 
     pub(super) fn key_up(&mut self, event: &KeyUpEvent, cx: &mut Context<Self>) {
         self.engine.update(cx, |engine, _| engine.end_gesture());
-        if let Some(key) = Key::of(&event.keystroke.key) {
+        if let Some(key) = key(&event.keystroke.key, cx) {
             if self.held.keys.contains(&key) {
                 self.release(|held| *held == key, cx);
             } else {
@@ -238,6 +268,10 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
                 if event.pressed_button.is_none() {
                     view.lift(cx);
                 }
+                let from = view.held.right_click;
+                if from.is_some_and(|from| is_far(event.position - from, window)) {
+                    view.held.right_click = None;
+                }
                 view.pointer(event.position, place, cx);
             });
         }
@@ -258,7 +292,16 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
                     // The key can have gone down in another window.
                     view.snap(event.modifiers, cx);
                     view.held.modifiers = event.modifiers;
+                    let is_alone = view.held.buttons.is_empty();
+                    let is_click = is_alone && event.button == MouseButton::Right;
+                    view.held.right_click = is_click.then_some(event.position);
                     view.press(event.button, true, cx);
+                } else if event.button == MouseButton::Left {
+                    // The engine never hears of a click on an old picture.
+                    let (engine, scene) = (view.engine.clone(), view.scene.clone());
+                    in_order(&view.engine, Needs::Nothing, cx, move |cx| {
+                        engine.update(cx, |engine, cx| engine.click_is_lost(scene, cx));
+                    });
                 }
             });
         }
@@ -271,7 +314,14 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             if phase.capture() && view.held.buttons.contains(&event.button) {
                 view.pointer(event.position, place, cx);
                 view.press(event.button, false, cx);
+                let click = view.held.right_click.take();
                 view.pointer(event.position, place, cx);
+                if event.button == MouseButton::Right
+                    && let Some(at) = click
+                    && let Some(under) = point_in(at, place.bounds, place.scale)
+                {
+                    view.open_menu(under, at, window, cx);
+                }
             }
         });
     });
@@ -284,6 +334,8 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             let is_live = own.update(cx, |view, cx| {
                 let is_live = view.is_live(cx);
                 if is_live {
+                    // A press with the wheel is a flight, and no click.
+                    view.held.right_click = None;
                     view.give(Input::Wheel { by }, cx);
                 }
                 is_live
@@ -293,6 +345,12 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             }
         }
     });
+}
+
+/// Whether the pointer went so far that a press is no click any more.
+fn is_far(by: gpui_kit::Point<Pixels>, window: &Window) -> bool {
+    let limit = rems(CLICK).to_pixels(window.rem_size());
+    by.x.abs() > limit || by.y.abs() > limit
 }
 
 /// Returns a place in the pixels of the picture.

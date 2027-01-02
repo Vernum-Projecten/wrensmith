@@ -36,13 +36,12 @@ use wrensmith_project::settings::{Setting, Settings, SettingsFiles, ValueText};
 use crate::language::Text;
 use crate::tasks::{EVERY, LastWork};
 use crate::theme::{self, Look};
-use crate::{menus, moments, tools};
+use crate::{bars, menus, moments, tools};
 use job::{Files, Round};
 use seen::Follows;
 use trouble::{Found, Reading, Sorted, Trouble};
-use values::Values;
 
-pub(crate) use values::{Edit, Name, NewKeys};
+pub(crate) use values::{Edit, Name, NewKeys, Values};
 
 /// What the files said before the first window opened.
 pub(crate) struct Before {
@@ -429,6 +428,7 @@ fn show_values(values: &Values, cx: &mut App) {
     if theme::look(cx) != look {
         theme::set_look(look, cx);
     }
+    bars::sides::mark(values.shows_bar_names(), cx);
     language::show(&values.language, cx);
     menus::keys::choose(&values.shortcuts, cx);
     tools::use_places(&values.git, &values.cargo, cx);

@@ -93,6 +93,9 @@ pub enum Why {
     /// The registry of Bevy has no type with this name.
     #[error("the game has no such type, or it lacks `#[derive(Reflect)]`")]
     UnknownType,
+    /// Bevy does not list it, and the feature of this library that adds it is not on.
+    #[error("`wrensmith_loader` in `Cargo.toml` needs the feature `{0}` for it")]
+    Feature(&'static str),
     /// The type cannot be put on a thing.
     #[error("it is no component, or it lacks `#[reflect(Component)]`")]
     NoComponent,

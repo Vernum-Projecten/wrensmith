@@ -7,17 +7,19 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use async_channel::Sender;
+use futures_lite::future::block_on;
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
 use tempfile::TempDir;
 use wrensmith_desk::kept_scenes;
 use wrensmith_link::message::{
-    PathInProject, ProjectFolder, Refusal, SceneFile, SceneState, UnixMillis,
+    EditScene, PathInProject, ProjectFolder, Refusal, SceneAuthor, SceneCommand, SceneEdit,
+    SceneFile, SceneState, ThingHolder, ThingPlace, UnixMillis,
 };
 use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders, ProjectRoot};
 use wrensmith_scene::file::Recovery;
 
-use super::{Desks, NotSaved, OpenScenes, Opened};
+use super::{Desks, NotSaved, OpenScenes, Opened, write_the_rest};
 use crate::tools::{self, Outside};
 
 const LONG: Duration = Duration::from_secs(60);
@@ -31,7 +33,7 @@ pub(crate) fn game(scenes: &[&str]) -> TempDir {
     folder
 }
 
-fn marked(folder: &Path) -> ProjectFolder {
+pub(crate) fn marked(folder: &Path) -> ProjectFolder {
     let root = ProjectRoot::open(folder).unwrap();
     let mark = FolderMark::of(root.folder(), false).unwrap();
     ProjectFolder::new(root.folder(), mark).unwrap()
@@ -39,6 +41,14 @@ fn marked(folder: &Path) -> ProjectFolder {
 
 pub(crate) fn path(name: &str) -> PathInProject {
     PathInProject::try_from(name.to_owned()).unwrap()
+}
+
+/// Returns the project as an agent has it.
+pub(crate) fn agent(scenes: &Entity<OpenScenes>, cx: &TestAppContext) -> wrensmith_desk::Project {
+    scenes.read_with(cx, |scenes, _| {
+        let held = scenes.held.as_ref().unwrap();
+        held.project.as_ref().unwrap().for_agent()
+    })
 }
 
 /// Opens a scene, and returns how it stands when it is open.
@@ -257,4 +267,104 @@ fn a_scene_that_is_open_is_never_one_of_an_earlier_time(cx: &mut TestAppContext)
     scenes.read_with(cx, |scenes, _| {
         assert_eq!(scenes.kept().next(), None, "it is saved");
     });
+}
+
+/// The session of the system ends without a question. The next start names the scene then.
+#[gpui_kit::test]
+fn a_change_that_waits_for_its_file_at_the_end_is_named(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = game(&["a.bsn", "b.bsn"]);
+    let scenes = cx.new(OpenScenes::new);
+    for name in ["a.bsn", "b.bsn"] {
+        load(&scenes, &folder, name, cx).unwrap();
+    }
+    let until = scenes.update(cx, |scenes, _| {
+        drop(scenes.comes_later(path("b.bsn"), "It came.".into()));
+        scenes.comes_later(path("a.bsn"), "It waits.".into())
+    });
+    let rest = cx.update(super::write_the_rest);
+    cx.foreground_executor().block_test(rest.done());
+    let lost = rest.lost();
+    assert_eq!(lost.len(), 1, "{lost:?}");
+    assert!(lost[0].file.ends_with("a.bsn") && lost[0].is_sure);
+    drop(until);
+}
+
+/// An edit can come while the desk still says how the scene stood before. Nobody may read then that everything is saved.
+#[gpui_kit::test]
+fn an_old_answer_hides_no_newer_edit(cx: &mut TestAppContext) {
+    let scenes = cx.new(OpenScenes::new);
+    scenes.update(cx, |scenes, _| {
+        let mut edited = SceneState::new(2);
+        edited.is_unsaved = true;
+        for state in [SceneState::new(0), edited, SceneState::new(1)] {
+            scenes.stands(&path("a.bsn"), state);
+        }
+        assert_eq!(scenes.unsaved_now().count(), 1);
+        // A save changes nothing in the scene, so its number stays.
+        scenes.stands(&path("a.bsn"), SceneState::new(2));
+        assert_eq!(scenes.unsaved_now().count(), 0);
+    });
+}
+
+/// The numbers of a scene begin again when it opens again.
+#[gpui_kit::test]
+fn a_scene_that_opens_again_shows_how_it_stands(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = game(&["a.bsn"]);
+    let scenes = cx.new(OpenScenes::new);
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    scenes.update(cx, |scenes, _| {
+        scenes.stands(&path("a.bsn"), SceneState::new(9));
+    });
+    scenes.update(cx, |scenes, cx| scenes.close(&path("a.bsn"), cx));
+    let again = load(&scenes, &folder, "a.bsn", cx).unwrap();
+    assert!(again.revision < 9, "{again:?}");
+}
+
+/// A failure in one scene holds no other one.
+#[gpui_kit::test]
+fn a_change_that_failed_is_told_for_its_own_scene(cx: &mut TestAppContext) {
+    let scenes = cx.new(OpenScenes::new);
+    scenes.update(cx, |scenes, _| {
+        for _ in 0..2 {
+            scenes.did_not_take(path("a.bsn"), "It failed.".into());
+        }
+        let about = |scenes: &mut OpenScenes, name| {
+            let name = path(name);
+            scenes.take_not_taken(|scene| *scene == name)
+        };
+        assert_eq!(about(scenes, "b.bsn").len(), 0);
+        assert_eq!(about(scenes, "a.bsn"), ["It failed."]);
+    });
+}
+
+/// The disk of the app took nothing, and the person saved a copy. The next start must not call that work lost.
+#[gpui_kit::test]
+fn work_with_a_copy_is_not_lost(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let folder = game(&["a.bsn"]);
+    let scenes = cx.update(|cx| cx.new(OpenScenes::new));
+    load(&scenes, &folder, "a.bsn", cx).unwrap();
+    let edit = EditScene {
+        scene: path("a.bsn"),
+        command: SceneCommand {
+            name: None,
+            author: SceneAuthor::Person,
+            edits: vec![SceneEdit::Add {
+                place: ThingPlace::LastIn(ThingHolder::Top),
+                things: "#New".into(),
+            }],
+            gesture: None,
+        },
+    };
+    let edited = scenes.read_with(cx, |scenes, _| scenes.ask(edit)).unwrap();
+    edited.wait().unwrap();
+    let left = scenes.update(cx, OpenScenes::let_go).unwrap();
+    assert_eq!(block_on(left.copies()).len(), 1);
+    assert_eq!(block_on(left.not_kept()), Some(vec![path("a.bsn")]));
+    let lost = |cx: &mut TestAppContext| cx.update(|cx| write_the_rest(cx).lost().len());
+    assert_eq!(lost(cx), 1);
+    left.is_settled(path("a.bsn"));
+    assert_eq!(lost(cx), 0);
 }

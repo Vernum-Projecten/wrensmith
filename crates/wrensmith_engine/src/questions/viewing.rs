@@ -11,15 +11,15 @@ use bevy::transform::components::Transform;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{
     Amount, CameraMove, CameraPlace, CameraStand, Event, HandleSpace, HandleTool, HelperKind,
-    PathInProject, Point, Position, ReadSelection, Refusal, Select, SelectWhat, Selection, Shading,
-    ThingMove, ThingNumber, ViewChange, ViewSide, ViewState,
+    HideAndLock, PathInProject, Point, Position, ReadSelection, Refusal, Select, SelectWhat,
+    Selection, Shading, ThingMove, ThingNumber, ViewChange, ViewSide, ViewState,
 };
 use wrensmith_scene::ThingId;
 
-use crate::gaze::{Eye, Look, SPEEDS, Speed, UpIsDown, go, go_at_once, now, turn_of};
+use crate::gaze::{Eye, Look, SPEEDS, Speed, UpIsDown, go, go_at_once, go_on, now, turn_of};
 use crate::pace::Redraw;
 use crate::scene::{self, ShownScene};
-use crate::select::{self, Bodies, Selected};
+use crate::select::{self, Bodies, HiddenOrLocked, Selected};
 use crate::show::Shown;
 use crate::tools::{self, Aside, Group, Shift, Tools};
 use crate::view::{self, ViewCamera};
@@ -39,6 +39,7 @@ pub(super) fn state(world: &mut World) -> ViewState {
     state.lights = shown.lights;
     state.cameras = shown.cameras;
     state.empty = shown.empty;
+    state.sky = shown.sky;
     state.up_is_down = world.resource::<UpIsDown>().0;
     state.speed = Amount::new(world.resource::<Speed>().0).unwrap_or_default();
     let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
@@ -49,6 +50,7 @@ pub(super) fn state(world: &mut World) -> ViewState {
             at: position(camera.place.translation),
             target: position(camera.look().target),
         };
+        state.right = position(camera.place.rotation * Vec3::X);
         state.height = Amount::new(camera.look().height).unwrap_or_default();
     }
     state
@@ -108,6 +110,7 @@ pub(crate) fn change(world: &mut World, changes: &[ViewChange]) -> Result<ViewSt
                 HelperKind::Lights => shown.lights = is,
                 HelperKind::Cameras => shown.cameras = is,
                 HelperKind::Empty => shown.empty = is,
+                HelperKind::Sky => shown.sky = is,
                 _ => return Err(Refusal::NotUnderstood),
             },
             ViewChange::UpIsDown(is) => up_is_down = UpIsDown(is),
@@ -163,19 +166,19 @@ pub(crate) fn move_camera(world: &mut World, to: &CameraMove) -> Result<ViewStat
                 return Err(Refusal::NotUnderstood);
             }
             let turn = turned(look.turn, right.get(), up.get());
-            go(world, Look { turn, ..look }, ViewSide::Free);
+            go_on(world, Look { turn, ..look }, ViewSide::Free);
         }
         CameraMove::Pan { right, up } => {
             let unit = look.height / view::height(world);
             let by = look.turn * (Vec3::new(right.get(), up.get(), 0.0) * unit);
             let target = look.target + by;
-            go(world, Look { target, ..look }, side);
+            go_on(world, Look { target, ..look }, side);
         }
         CameraMove::Zoom { factor } => {
             if factor.get() <= 0.0 {
                 return Err(Refusal::NotUnderstood);
             }
-            go(world, look.nearer(look.target, factor.get()), side);
+            go_on(world, look.nearer(look.target, factor.get()), side);
         }
         _ => return Err(Refusal::NotUnderstood),
     }
@@ -321,7 +324,7 @@ pub(crate) fn select(world: &mut World, question: Select) -> Result<Selection, R
             select::select(world, scene, things, question.how);
         }
         SelectWhat::All => {
-            let things = document.all_things();
+            let things = select::all(world, scene, document);
             select::select(world, scene, things, question.how);
         }
         SelectWhat::At(at) => {
@@ -337,6 +340,12 @@ pub(crate) fn select(world: &mut World, question: Select) -> Result<Selection, R
     Ok(world.resource::<Selected>().message(scene))
 }
 
+/// Hides and locks these things of a scene and nothing else in it.
+pub(super) fn hide_and_lock(world: &mut World, question: HideAndLock) {
+    world.resource_mut::<HiddenOrLocked>().set(question);
+    world.resource_mut::<Redraw>().ask();
+}
+
 /// Returns a place in the view in units of the interface.
 fn in_view(world: &mut World, scene: &PathInProject, at: Point) -> Result<Vec2, Refusal> {
     if scene::in_view(world) != Some(scene) {
@@ -350,12 +359,12 @@ pub(super) fn selection(world: &World, question: &ReadSelection) -> Result<Selec
     Ok(world.resource::<Selected>().message(&question.scene))
 }
 
-/// Finds the things that move together, and what happens to them in the world.
-pub(super) fn work_out(
-    world: &mut World,
+/// Finds the things that move together.
+pub(super) fn group_of(
+    world: &World,
     scene: &PathInProject,
-    (things, by, space): (&[ThingNumber], ThingMove, HandleSpace),
-) -> Result<(Group, Shift), Refusal> {
+    things: &[ThingNumber],
+) -> Result<Group, Refusal> {
     let document = scene::document_of(world, scene)?;
     let things = numbered(things);
     if things.is_empty() || things.iter().any(|thing| document.thing(*thing).is_none()) {
@@ -365,8 +374,16 @@ pub(super) fn work_out(
         return Err(Refusal::NotInView);
     }
     // Something without a place cannot move, such as a thing that only holds settings.
-    let group = Group::of(world, &things, &Aside::new());
-    let group = group.ok_or(Refusal::NoSuchThing)?;
+    Group::of(world, &things, &Aside::new()).ok_or(Refusal::NoSuchThing)
+}
+
+/// Finds the same things, and what happens to all of them in the world.
+pub(super) fn work_out(
+    world: &World,
+    scene: &PathInProject,
+    (things, by, space): (&[ThingNumber], ThingMove, HandleSpace),
+) -> Result<(Group, Shift), Refusal> {
+    let group = group_of(world, scene, things)?;
     let space = match space {
         HandleSpace::World => Quat::IDENTITY,
         HandleSpace::Local => group.turn,

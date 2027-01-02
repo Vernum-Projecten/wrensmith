@@ -4,8 +4,11 @@
 //! The view follows each edit, and then has the same as a view that was made anew.
 
 mod bases;
+mod changed;
 mod games;
+mod parts;
 mod places;
+mod unknown;
 
 use std::any::TypeId;
 use std::collections::BTreeMap;

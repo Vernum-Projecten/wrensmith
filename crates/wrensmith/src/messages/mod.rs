@@ -37,6 +37,8 @@ pub(crate) enum Topic {
     LayoutNotSaved,
     /// A scene did not take an edit.
     NotChanged,
+    /// The file of a scene went to the trash, or did not do what a person wanted.
+    SceneFile,
     /// A part of the app stopped, and the rest goes on.
     PartStopped,
     /// No other program can start, so nothing can be checked or built.
@@ -97,6 +99,8 @@ struct Board {
     open: BTreeMap<Topic, Rc<Message>>,
     /// The message that is there now, and its window.
     shown: Option<Shown>,
+    /// The window in which the app asks about unsaved work.
+    asks: Option<WindowId>,
 }
 
 /// The message that a person sees.
@@ -195,6 +199,13 @@ pub(crate) fn withdraw(topic: Topic, cx: &mut App) {
     }
 }
 
+/// Lets the messages wait while this window asks about unsaved work, or not any more. In a small window a card would cover
+/// the buttons that keep the work.
+pub(crate) fn wait_for_the_question(asks: Option<WindowId>, cx: &mut App) {
+    cx.default_global::<Board>().asks = asks;
+    cx.defer(refresh);
+}
+
 /// Moves the message to another window when its own one closed.
 pub(crate) fn look_for_a_window(cx: &mut App) {
     if cx.has_global::<Board>() {
@@ -280,7 +291,9 @@ fn refresh(cx: &mut App) {
     let card = place.card.clone();
     let (work, home) = (place.work.clone(), place.home.clone());
     let is_beside = place.beside.is_some();
-    let first = board.open.values().next().cloned();
+    // A window that closed took its question with it.
+    let is_asked = board.asks.is_some_and(|asks| open.contains(&asks));
+    let first = board.open.values().next().filter(|_| !is_asked).cloned();
     let before = board.shown.take();
     let is_same = |before: &Shown, first: &Rc<Message>| {
         before.window == id && Rc::ptr_eq(&before.message, first)

@@ -2,19 +2,25 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Lets the real app update itself, with the keys as a person can, and looks whether the settings and the project stay.
-#   update.ps1 <folder for the pictures> <folder with the project "played"> <older .msi> <version it becomes> <log of the server>
-# crates/wrensmith_project/examples/new_project.rs makes the project and the settings, and gives "Check for updates" F6.
+#   update.ps1 <folder for the pictures> <folder with the projects> <older .msi> <version it becomes> <log of the server>
+# crates/wrensmith_project/examples/new_project.rs makes the projects and the settings, and gives "Check for updates" F6
+# and "Go to the next part" F7.
 # It needs a computer that is thrown away.
 param([Parameter(Mandatory)] [string] $Pictures, [Parameter(Mandatory)] [string] $Projects, [Parameter(Mandatory)] [string] $Package,
   [Parameter(Mandatory)] [string] $Version, [Parameter(Mandatory)] [string] $Log)
 $ErrorActionPreference = 'Stop'
 $app = Join-Path $env:LOCALAPPDATA 'Programs\Wrensmith\wrensmith.exe'
 $project = Join-Path (Resolve-Path $Projects).Path 'played'
+$second = Join-Path (Resolve-Path $Projects).Path 'second'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 $Pictures = (New-Item -ItemType Directory -Force $Pictures).FullName
 Add-Type -Namespace Trial -Name Front -MemberDefinition @'
 [DllImport("user32.dll")] static extern System.IntPtr GetForegroundWindow();
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int size);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern System.IntPtr FindWindow(System.IntPtr kind, string title);
+[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
+public static bool IsOf(uint process) { uint own; GetWindowThreadProcessId(GetForegroundWindow(), out own); return own == process; }
+public static bool Exists(string title) { return FindWindow(System.IntPtr.Zero, title) != System.IntPtr.Zero; }
 public static string Title() {
   var text = new System.Text.StringBuilder(256);
   GetWindowText(GetForegroundWindow(), text, text.Capacity);
@@ -40,7 +46,8 @@ function Wait-App {
   Stop-Here 'the app has no window after 90 seconds'
 }
 function Send-Keys([string[]] $Each) {
-  if (-not $keys.AppActivate($running.Id)) { Write-Host 'the app did not come to the front' }
+  # With two windows it could take the other one, so it only helps when another app is in front.
+  if (-not [Trial.Front]::IsOf($running.Id) -and -not $keys.AppActivate($running.Id)) { Write-Host 'the app did not come to the front' }
   foreach ($key in $Each) { Start-Sleep 1; $keys.SendKeys($key) }
 }
 function Get-Files { Get-ChildItem $project -Recurse -File -Force | Get-FileHash | ForEach-Object { "$($_.Hash) $($_.Path)" } | Sort-Object }
@@ -64,13 +71,18 @@ if ($installer.ExitCode -ne 0) { throw "msiexec ended with $($installer.ExitCode
 $old = Get-Version
 Write-Host "before: $old"
 if ($old -eq "wrensmith $Version") { throw 'the app has the new version already' }
-$null = Start-Process $app -ArgumentList "`"$project`""
+foreach ($one in $second, $project) {
+  $null = Start-Process $app -ArgumentList "`"$one`""
+  $running = Wait-App
+  Start-Sleep 15
+  # The focus stands on "Cancel". Behind it comes "Open without trust".
+  Send-Keys '{TAB}', '{ENTER}'
+  Start-Sleep 10
+}
 $running = Wait-App
-Start-Sleep 15
-# The focus stands on "Cancel". Behind it comes "Open without trust".
-Send-Keys '{TAB}', '{ENTER}'
-Start-Sleep 10
-$running = Wait-App
+# The bar at the left, the list of scenes, its search, and then the only scene.
+Send-Keys '{F7}', '{F7}', '{TAB}', '{DOWN}', '{ENTER}'
+Start-Sleep 5
 $recent = Join-Path $env:LOCALAPPDATA 'Wrensmith\data\recent.toml'
 function Test-Listed { (Test-Path $recent) -and (Select-String -Path $recent -Pattern 'played' -SimpleMatch -Quiet) }
 if (-not (Test-Listed)) { Stop-Here 'the app does not remember the project' }
@@ -96,11 +108,21 @@ $now = Get-Version
 Write-Host "after: $now"
 if ($now -ne "wrensmith $Version") { Stop-Here "the app is still $now" }
 # Nobody helps it to the front.
-for ($i = 0; $i -lt 90 -and [Trial.Front]::Title() -ne 'Played - Wrensmith'; $i++) { Start-Sleep 1 }
+for ($i = 0; $i -lt 90 -and [Trial.Front]::Title() -notlike 'Played*'; $i++) { Start-Sleep 1 }
 Save-Screen after
 $front = [Trial.Front]::Title()
-if ($front -ne 'Played - Wrensmith') { throw "in front is `"$front`", and not the project of before" }
+if ($front -notlike 'Played*') { throw "in front is `"$front`", and not the project of before" }
+if (-not [Trial.Front]::Exists('Second - Wrensmith')) { Stop-Here 'the second project is not open again' }
+# This closes a scene in the middle, and the whole project when none is there.
+$running = Wait-App
+Send-Keys '{F7}', '{F7}', '{F7}', '^w'
+Start-Sleep 5
+Save-Screen scene
+if ([Trial.Front]::Title() -notlike 'Played*') { Stop-Here 'the scene is not open again' }
+Send-Keys '^w'
+Start-Sleep 5
+if ([Trial.Front]::Title() -like 'Played*') { Stop-Here 'nothing tells whether the scene was open' }
 if ((Get-FileHash $settings).Hash -ne $had.Hash) { throw 'the settings are others' }
 if (-not (Test-Listed)) { throw 'the project is not in the list any more' }
 if (Compare-Object $before @(Get-Files)) { throw 'a file of the project changed' }
-Write-Host "the real app became $Version, with its settings, and the project is open again"
+Write-Host "the real app became $Version, with its settings, and both projects and the scene are open again"

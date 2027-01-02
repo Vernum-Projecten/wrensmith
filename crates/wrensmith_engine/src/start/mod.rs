@@ -109,7 +109,7 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    info!(app = %link.app(), protocol = link.protocol(), "joined Wrensmith");
+    info!(app = %link.app(), "joined Wrensmith");
     end_with_the_app(link.handle());
     let files = Files::default();
     let ended = work(&link, graphics, &files, more);
@@ -209,15 +209,22 @@ fn work(
             let trouble = Trouble::new(ReasonCode::SystemRefused, problem);
             return Ended::Broken(trouble.with(&error.to_string()));
         }
+        // It stays until the app heard what broke. With it the open questions go, and the app would take their end for
+        // an answer of an engine that goes on.
+        let mut app = None;
         let worked = panic::catch_unwind(AssertUnwindSafe(|| {
             let software = graphics.is_software();
             let longest_side = graphics.longest_side();
             let is_of_qualcomm = graphics.is_of_qualcomm();
-            let mut app = plugins::app(graphics.into_creation(), copied, files.clone());
+            let app = app.insert(plugins::app(
+                graphics.into_creation(),
+                copied,
+                files.clone(),
+            ));
             if is_of_qualcomm {
                 app.add_plugins(ByTheProcessor);
             }
-            more(&mut app);
+            more(app);
             files.tell_main_loop(link.handle());
             files.tell_longest_side(longest_side);
             if software {
@@ -234,9 +241,13 @@ fn work(
             app.cleanup();
             let main_loop = link.handle();
             card.start(move || main_loop.wake());
-            pace::work(&mut app, link, card)
+            pace::work(app, link, card)
         }));
-        worked.unwrap_or_else(|_| stop())
+        match worked {
+            Ok(Ended::Broken(why)) => crash(link, why, shown()),
+            Ok(ended) => ended,
+            Err(_) => stop(),
+        }
     })
 }
 

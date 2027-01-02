@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use gpui_kit::base::TestSupportExt;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::{ActiveTheme, Theme, h_flex, v_flex};
 use gpui_kit::{
     Action, AnyView, App, AppContext, Bounds, Context, Entity, FocusHandle, InteractiveElement,
@@ -14,15 +14,16 @@ use wrensmith_project::ProjectRoot;
 use wrensmith_project::layout::LayoutOwner;
 
 use crate::bars::Bars;
+use crate::bars::sides::SideBar;
 use crate::home::{self, Home};
 use crate::layouts::{self, Known};
 use crate::menus::{Menus, SYSTEM, WINDOW_CONTEXT};
 use crate::palette::{self, OpenPalette};
-use crate::panels::{self, PanelKind};
+use crate::panels::{self, PanelKind, Side};
 use crate::process::again;
 use crate::project::{self, Project};
 use crate::projects::{self, Projects};
-use crate::scenes::{self, add, commands};
+use crate::scenes::{self, add, commands, parts};
 use crate::theme::{self, TextSizes, top_bar_height};
 use crate::window::menu_row::MenuRow;
 use crate::window::places::{self, Remembered, Which};
@@ -51,7 +52,11 @@ pub struct MainWindow {
 /// What stands between the bars.
 #[derive(Debug)]
 enum Body {
-    Panels(Entity<Workspace>),
+    Panels {
+        workspace: Entity<Workspace>,
+        /// At the left and the right.
+        bars: [Entity<SideBar>; 2],
+    },
     /// The start screen.
     Start(AnyView),
 }
@@ -184,12 +189,16 @@ impl MainWindow {
         let project = project.map(|project| Shown::new(project, window, cx));
         let body = if project.is_some() {
             let start = Start::build(cx);
-            Body::Panels(cx.new(|cx| Workspace::new(kinds, owner, known, start, window, cx)))
+            let workspace = cx.new(|cx| Workspace::new(kinds, owner, known, start, window, cx));
+            let bars = [Side::Left, Side::Right];
+            let bars =
+                bars.map(|side| cx.new(|cx| SideBar::new(workspace.clone(), side, window, cx)));
+            Body::Panels { workspace, bars }
         } else {
             Body::Start(Home::build(window, cx).view)
         };
         let workspace = match &body {
-            Body::Panels(workspace) => Some(workspace),
+            Body::Panels { workspace, .. } => Some(workspace),
             Body::Start(_) => None,
         };
         let bars = Bars::new(workspace, project.is_some(), window, cx);
@@ -302,7 +311,7 @@ impl Render for MainWindow {
         let home = self.focus.clone();
         let project = self.project.as_ref().map(|shown| shown.project.clone());
         let workspace = match &self.body {
-            Body::Panels(workspace) => Some(workspace.clone()),
+            Body::Panels { workspace, .. } => Some(workspace.clone()),
             Body::Start(_) => None,
         };
         let why_not = move |action: &dyn Action, cx: &App| {
@@ -310,6 +319,8 @@ impl Render for MainWindow {
                 let why = it.read(cx).why_not(action);
                 why.or_else(|| commands::why_not(action, it, cx))
                     .or_else(|| add::why_not(action, it, cx))
+                    .or_else(|| parts::why_not(action, it, cx))
+                    .or_else(|| scenes::manage::why_not(action, it, cx))
             });
             of_project.or_else(|| workspace.as_ref()?.read(cx).why_not(action, cx))
         };
@@ -357,19 +368,25 @@ impl Render for MainWindow {
             ),
         };
         let (window, body) = match &self.body {
-            Body::Panels(workspace) => {
+            Body::Panels { workspace, bars } => {
                 let window = workspace::handle(workspace, window, cx);
-                (window, AnyView::from(workspace.clone()))
+                let has_bars = workspace.read(cx).has_bars();
+                let [left, right] = bars.clone().map(|bar| has_bars.then_some(bar));
+                let panels = div().flex_1().min_w_0().h_full().child(workspace.clone());
+                let row = h_flex().flex_row_dir(cx).size_full();
+                (window, row.children(left).child(panels).children(right))
             }
-            Body::Start(page) => (window, page.clone()),
+            Body::Start(page) => (window, div().size_full().child(page.clone())),
         };
         let window = match &self.project {
             Some(shown) => {
                 let window = project::handle(window, &shown.project, cx);
                 let window = commands::handle(window, &shown.project, cx);
                 let window = add::handle(window, &shown.project, cx);
+                let window = scenes::manage::handle(window, &shown.project, cx);
                 let window = scenes::tools::handle(window, &shown.project, cx);
-                scenes::things::handle(window, &shown.project, cx)
+                let window = scenes::things::handle(window, &shown.project, cx);
+                parts::handle(window, &shown.project, cx)
             }
             None => window,
         };

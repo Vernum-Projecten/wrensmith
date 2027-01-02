@@ -15,12 +15,18 @@
 //! of a game, with `settings` only
 //! the editor settings, with `contrast` the app with what the system asks for, with `updates` only those about a new
 //! version, with `inspector` only that panel, with `background` only the list of work in the background, with `project-menu` only the menu of projects, with `scenes` only those with the 3D view, and
-//! with `work` only those of adding and saving. These need the engine:
-//! `cargo build -p wrensmith_engine`.
+//! with `work` only those of adding and saving, with `tree` those of the tree, with `unsaved` the question before something closes,
+//! with `files` those about making and renaming scenes, with `gone` those of a file that went, with
+//! `folders` those of a folder that went or was replaced and with
+//! `circle` those of scenes inside each other.
+//! These need the engine: `cargo build -p wrensmith_engine`.
+//!
+//! Only `disks` connects a test disk to this computer, on macOS, and nothing else draws those pictures.
 
 mod contrast;
 mod desk;
 mod editor_settings;
+mod folders;
 mod frame;
 mod gallery;
 mod inspector;
@@ -90,19 +96,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let folder = PathBuf::from(wanted);
     std::fs::create_dir_all(&folder)?;
-    match std::env::args().nth(2).as_deref() {
-        Some("projects") => return projects::draw_all(&folder),
-        Some("library") => return projects::library(&folder),
-        Some("project-menu") => return projects::menu(&folder),
-        Some("scenes") => return scenes::draw_all(&folder),
-        Some("work") => return scenes::work(&folder),
-        Some("tree") => return scenes::tree(&folder),
-        Some("inspector") => return inspector::draw_all(&folder),
-        Some("settings") => return editor_settings::draw_all(&folder),
-        Some("contrast") => return contrast::draw_all(&folder),
-        Some("updates") => return updates::draw_all(&folder),
-        Some("background") => return work::draw_all(&folder),
-        _ => {}
+    let one = std::env::args().nth(2);
+    if let Some(drawn) = one.and_then(|name| draw_only(&name, &folder)) {
+        return drawn;
     }
     let text = platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(
@@ -175,6 +171,35 @@ fn main() -> Result<(), Box<dyn Error>> {
     updates::draw_all(&folder)?;
     work::draw_all(&folder)?;
     projects::draw_all(&folder)
+}
+
+/// Draws the pictures with this name, or nothing when there are none.
+fn draw_only(name: &str, folder: &Path) -> Option<Result<(), Box<dyn Error>>> {
+    Some(match name {
+        "projects" => projects::draw_all(folder),
+        "library" => projects::library(folder),
+        "project-menu" => projects::menu(folder),
+        "places" => scenes::places(folder),
+        "scenes" => scenes::draw_all(folder),
+        "work" => scenes::work(folder),
+        "unsaved" => scenes::unsaved(folder),
+        "gone" => scenes::gone(folder),
+        "folders" => folders::folders(folder),
+        "files" => scenes::files(folder),
+        "circle" => scenes::circle(folder),
+        #[cfg(target_os = "macos")]
+        "disks" => folders::disks(folder),
+        "coming" => scenes::coming(folder),
+        "tree" => scenes::tree(folder),
+        "add-component" => inspector::add_component(folder),
+        "sky" => inspector::sky(folder),
+        "inspector" => inspector::draw_all(folder),
+        "settings" => editor_settings::draw_all(folder),
+        "contrast" => contrast::draw_all(folder),
+        "updates" => updates::draw_all(folder),
+        "background" => work::draw_all(folder),
+        _ => return None,
+    })
 }
 
 /// Draws About at the size with which it opens for a person with the largest text, and returns a

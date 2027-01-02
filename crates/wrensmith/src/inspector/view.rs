@@ -8,7 +8,9 @@ use gpui_kit::base::actions::Cancel;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::accordion::Accordion;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Escape, Input, NumberInput, Redo, Textarea, Undo};
+use gpui_kit::component::input::{
+    Escape, IndentInline, Input, OutdentInline, Redo, Textarea, Undo,
+};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::select::Select;
@@ -18,30 +20,35 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, h_flex, v_flex}
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
-    Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, rems,
+    Pixels, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, rems,
 };
-use wrensmith_link::message::PathInProject;
 use wrensmith_project::Foreign;
 
 use super::colour_field::colour_field;
 use super::content::{Field, MATERIAL, Note, Part, Row, Shown as Words, Why};
 use super::editing::{Editor, Key};
+use super::fields::Choice;
+use super::live::with_drag;
+use super::number_field::Beside;
+use super::typed::Way;
 use super::{CONTEXT, Inspector, Shown, Shows, texts};
 use crate::language::Text;
-use crate::pieces::{Flat, WithTip, mark, muted, text, tip};
+use crate::pieces::{Flat, WithTip, button_with_icon, mark, muted, text, tip};
 use crate::scenes::commands::{self, Save};
-use crate::scenes::open::{OpenScenes, Opened};
+use crate::scenes::open::Opened;
+use crate::scenes::parts::AddComponent;
 use crate::theme::TextSizes;
 use crate::window::reading;
 
-/// The room for the names of the values, in root sizes.
-const NAMES: f32 = 5.5;
+/// The room for the names of the values, in root sizes. "Thickness" fits on one line, and three numbers such as -156.01 fit
+/// beside it in an inspector of the usual width.
+const NAMES: f32 = 5.75;
 
 /// The least room for a field. With less, it goes below its name.
 const FIELD: f32 = 9.;
 
 /// The least room for one of several numbers beside each other.
-const NUMBER: f32 = 4.;
+pub(super) const NUMBER: f32 = 4.;
 
 /// The room between parts of a line.
 const GAP: f32 = 0.25;
@@ -49,8 +56,15 @@ const GAP: f32 = 0.25;
 /// The room for the button that brings a value back. It is always there, so nothing moves when the button comes.
 const BACK: f32 = 1.5;
 
+/// The width of a list with long lines, which is wider than its field.
+const LIST: f32 = 20.;
+
 /// How far a value stands behind the one that it is in.
 const STEP: f32 = 0.75;
+
+/// The room behind the last value, with the line in it. It always has this size, so no value moves when the line comes or
+/// goes.
+const ROOM: f32 = 10.;
 
 impl Render for Inspector {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -59,6 +73,12 @@ impl Render for Inspector {
             .test_support()
             .track_focus(&self.focus)
             .key_context(CONTEXT)
+            .capture_action(cx.listener(|this, _: &Undo, window, cx| {
+                this.goes_through_typing(Way::Back, window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &Redo, window, cx| {
+                this.goes_through_typing(Way::On, window, cx);
+            }))
             .size_full()
             .min_h_0()
             .bg(cx.theme().sidebar)
@@ -86,28 +106,54 @@ impl Render for Inspector {
                     .child(muted("what", Text::new("inspector.reading"), cx)),
             ),
             Shows::Thing(shown) => {
+                let line = self.unseen.update(cx, |unseen, cx| {
+                    unseen.line(window, cx).map(IntoElement::into_any_element)
+                });
+                let mut room = rems(ROOM).to_pixels(window.rem_size());
+                if line.is_some() {
+                    room = (room - self.unseen.read(cx).height()).max(Pixels::ZERO);
+                }
                 let parts = shown
                     .content
                     .parts
                     .iter()
-                    .map(|part| self.draw_part(part, cx));
+                    .map(|part| self.draw_part(part, window, cx));
                 let parts = v_flex()
-                    .id("parts")
+                    .id(if shown.is_coming {
+                        "parts-coming"
+                    } else {
+                        "parts"
+                    })
                     .test_support()
                     // Here the bar for scrolling has its place.
                     .pr(rems(0.5))
                     .children(notes(shown, cx))
                     .children(parts)
-                    .children(misfits(&shown.content.misfits, cx));
-                panel.child(self.top(shown, cx)).child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .child(reading::page(parts, window, cx)),
-                )
+                    .children(misfits(&shown.content.misfits, cx))
+                    .children(shown.has_engine.then(|| add_component(cx)))
+                    .child(div().flex_shrink_0().h(room));
+                let page = reading::page(parts, window, cx);
+                panel
+                    .child(self.top(shown, cx))
+                    .child(div().flex_1().min_h_0().child(page))
+                    // It takes the bottom of the page, so what gets the focus is never under it.
+                    .children(line)
             }
         }
     }
+}
+
+fn add_component(cx: &App) -> impl IntoElement {
+    div().p_2().child(
+        button_with_icon(
+            "add-component-button",
+            IconName::Plus,
+            Text::new("add_component.command"),
+            cx,
+        )
+        .w_full()
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(AddComponent), cx)),
+    )
 }
 
 /// Says why there is nothing to see.
@@ -165,19 +211,25 @@ impl Inspector {
         let Some(Opened::IsOpen(state)) = scenes.read(cx).get(&shown.scene) else {
             return panel;
         };
-        let act = |what: fn(&mut OpenScenes, &PathInProject, &mut Context<OpenScenes>)| {
-            let (scenes, scene) = (scenes.clone(), shown.scene.clone());
-            move |cx: &mut App| scenes.update(cx, |scenes, cx| what(scenes, &scene, cx))
-        };
         let (of_save, scene) = (scenes.clone(), shown.scene.clone());
-        let (undo, redo) = (act(OpenScenes::undo), act(OpenScenes::redo));
+        let engine = self.project.read(cx).engine();
+        let (of_undo, of_redo) = (
+            (engine.clone(), scene.clone()),
+            (engine.clone(), scene.clone()),
+        );
         panel
             .on_action(move |_: &Save, window, cx| commands::save(&of_save, &scene, window, cx))
             .when(state.undo.is_some(), |panel| {
-                panel.on_action(move |_: &Undo, _, cx| undo(cx))
+                panel.on_action(move |_: &Undo, _, cx| {
+                    let (engine, scene) = &of_undo;
+                    commands::travel(engine, scene.clone(), commands::Way::Back, cx);
+                })
             })
             .when(state.redo.is_some(), |panel| {
-                panel.on_action(move |_: &Redo, _, cx| redo(cx))
+                panel.on_action(move |_: &Redo, _, cx| {
+                    let (engine, scene) = &of_redo;
+                    commands::travel(engine, scene.clone(), commands::Way::On, cx);
+                })
             })
     }
 
@@ -204,14 +256,10 @@ impl Inspector {
             .children(self.refusal(&key, cx))
     }
 
-    fn draw_part(&self, part: &Part, cx: &Context<Self>) -> AnyElement {
-        let kind = part.kind.clone();
-        let is_open = !self.folded.contains(&kind);
-        let title = foreign(&part.title);
-        let rows = part.rows.iter().map(|row| self.draw_row(part, row, cx));
-        let is_long = self.unfolded.contains(&kind);
+    /// The line that shows the other values of a part, or hides them.
+    fn more_of(part: &Part, is_long: bool, cx: &Context<Self>) -> Option<Button> {
         let count = u64::try_from(part.more.len()).unwrap_or(u64::MAX);
-        let more = (count > 0).then(|| {
+        (count > 0).then(|| {
             let words = if is_long {
                 Text::new("inspector.fewer").into()
             } else {
@@ -222,7 +270,7 @@ impl Inspector {
             } else {
                 IconName::ChevronRight
             };
-            let kind = kind.clone();
+            let kind = part.kind.clone();
             let unfold = cx.listener(move |this, _, _, cx| {
                 if !this.unfolded.remove(&kind) {
                     this.unfolded.insert(kind.clone());
@@ -236,14 +284,44 @@ impl Inspector {
                 .accessibility_label(words.clone())
                 .child(div().text_normal().child(words))
                 .on_click(unfold)
+        })
+    }
+
+    fn draw_part(&self, part: &Part, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let kind = part.kind.clone();
+        let is_open = !self.folded.contains(&kind);
+        let title = foreign(&part.title);
+        let rows = part
+            .rows
+            .iter()
+            .map(|row| self.draw_row(part, row, window, cx));
+        let is_long = self.unfolded.contains(&kind);
+        let more = Self::more_of(part, is_long, cx);
+        let others = is_long.then(|| {
+            part.more
+                .iter()
+                .map(|row| self.draw_row(part, row, window, cx))
         });
-        let others = is_long.then(|| part.more.iter().map(|row| self.draw_row(part, row, cx)));
         let help = part.help.clone();
+        let does_nothing = part
+            .belongs_on
+            .map(|thing| Text::new("inspector.note.belongs_on").with(&[("thing", thing)]));
+        // Nobody hears the mark, and a folded part has no other words.
+        let hears = match &does_nothing {
+            Some(words) => format!("{title}. {words}").into(),
+            None => title.clone(),
+        };
         let content = v_flex()
             .gap_1()
             // The part cuts off the ring around its first field without it.
             .pt_1()
-            .children(part.note.map(|note| muted("note", words_of(note), cx)))
+            .children(does_nothing.clone().map(|words| text("belongs-on", words)))
+            // "Being there is what it does" would be wrong beside it.
+            .children(
+                part.note
+                    .filter(|_| part.belongs_on.is_none())
+                    .map(|note| muted("note", words_of(note), cx)),
+            )
             .children(rows)
             .children(more.map(|more| h_flex().flex_row_dir(cx).child(more)))
             .children(others.into_iter().flatten());
@@ -267,14 +345,21 @@ impl Inspector {
                     .small()
                     .item(|item| {
                         item.open(is_open)
-                            .accessibility_label(title.clone())
+                            .accessibility_label(hears)
                             .title(
                                 div()
                                     .id("title")
                                     .min_w_0()
                                     .text_normal()
                                     .font_semibold()
-                                    .child(title)
+                                    .flex()
+                                    .flex_row_dir(cx)
+                                    .items_center()
+                                    .gap_2()
+                                    .child(div().min_w_0().child(title))
+                                    // The title has the whole room without it. Only another component brings it,
+                                    // and its sentence comes below the title then.
+                                    .children(part.belongs_on.map(|_| warning_mark(cx)))
                                     .when_some(help, |title, help| {
                                         title.tooltip(move |window, cx| {
                                             tip(foreign(&help)).build(window, cx)
@@ -288,14 +373,14 @@ impl Inspector {
             .into_any_element()
     }
 
-    fn draw_row(&self, part: &Part, row: &Row, cx: &Context<Self>) -> AnyElement {
+    fn draw_row(&self, part: &Part, row: &Row, window: &Window, cx: &Context<Self>) -> AnyElement {
         let key = Key::of(row, 0);
         let of = if row.part == part.kind {
             ""
         } else {
             row.part.as_str()
         };
-        let id = ElementId::from(SharedString::from(format!("value-{}{of}", row.way)));
+        let id = ElementId::from(SharedString::from(format!("value-{}{of}", row.whole_way())));
         // A part that is one value itself has no name of its own for that.
         let name = if row.label.is_empty() {
             foreign(&part.title)
@@ -320,12 +405,21 @@ impl Inspector {
             .when_some(help, |label, help| {
                 label.tooltip(move |window, cx| tip(foreign(&help)).build(window, cx))
             });
+        let label = match &row.field {
+            Field::Number(_) => with_drag(&key, label, cx),
+            _ => label.into_any_element(),
+        };
         let inside = f32::from(u8::try_from(row.depth).unwrap_or(u8::MAX)) * STEP;
-        let line = div().id(id).test_support().w_full().ps(rems(inside), cx);
-        if row.field == Field::Heading {
-            return line.child(label).into_any_element();
+        // Only the name moves in, so that all fields begin at the same line.
+        let line = div().id(id).test_support().w_full();
+        let switch = row
+            .optional
+            .as_ref()
+            .map(|it| Self::switch_of(&key, &name, it.begins.is_none(), cx));
+        if row.field == Field::Heading && switch.is_none() {
+            return line.ps(rems(inside), cx).child(label).into_any_element();
         }
-        let field = self.field(&key, row, &name, cx);
+        let field = self.field(&key, row, &name, window, cx);
         // Three numbers need the whole line in a narrow panel.
         let has_three = match &row.field {
             Field::Turn(_) => true,
@@ -334,7 +428,8 @@ impl Inspector {
         };
         // A part that is one value itself needs no name beside it.
         let has_name = !row.label.is_empty();
-        let back = (!matches!(row.field, Field::Locked { .. })).then(|| {
+        let is_locked = matches!(row.field, Field::Locked { .. }) && switch.is_none();
+        let back = (!is_locked).then(|| {
             div()
                 .size(rems(BACK))
                 .flex_shrink_0()
@@ -359,6 +454,7 @@ impl Inspector {
                     h_flex()
                         .flex_row_dir(cx)
                         .w(rems(NAMES))
+                        .ps(rems(inside), cx)
                         .flex_shrink_0()
                         .child(label)
                         .children(beside_name)
@@ -372,6 +468,7 @@ impl Inspector {
                         .flex_basis(rems(least))
                         .gap_1()
                         .child(div().flex_1().min_w_0().child(field))
+                        .children(switch)
                         .children(behind),
                 ),
         )
@@ -384,9 +481,19 @@ impl Inspector {
         .into_any_element()
     }
 
-    fn field(&self, key: &Key, row: &Row, name: &SharedString, cx: &Context<Self>) -> AnyElement {
+    fn field(
+        &self,
+        key: &Key,
+        row: &Row,
+        name: &SharedString,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         match &row.field {
             Field::Heading => div().into_any_element(),
+            Field::NotSet => {
+                muted("not-set", Text::new("inspector.not_set"), cx).into_any_element()
+            }
             Field::Locked { shown, why } => locked(shown, *why, cx),
             Field::Switch(is_on) => {
                 let key = key.clone();
@@ -403,26 +510,43 @@ impl Inspector {
                     )
                     .into_any_element()
             }
-            Field::Number(_) => self.number(key, name.clone(), None, row.unit.as_deref(), cx),
+            Field::Number(_) => {
+                let beside = Beside {
+                    letter: None,
+                    unit: row.unit.as_deref(),
+                    is_narrow: false,
+                };
+                self.number(key, name.clone(), beside, window, cx)
+            }
             Field::Numbers(all) => {
-                let all = all.iter().map(|(letter, _)| letter.to_uppercase());
-                self.numbers(key, row, name, all, cx)
+                let unit = row.unit.as_deref();
+                let all = all.iter().map(|(name, _)| texts::letter_of(name, unit));
+                self.numbers(key, row, name, all, (window, cx))
+            }
+            Field::Range(..) => {
+                let all = [Text::new("inspector.from"), Text::new("inspector.to")];
+                let all = all.map(|word| SharedString::from(word).to_string());
+                self.numbers(key, row, name, all.into_iter(), (window, cx))
             }
             Field::Turn(_) => {
                 let all = ["X", "Y", "Z"].map(ToOwned::to_owned).into_iter();
-                self.numbers(key, row, name, all, cx)
+                self.numbers(key, row, name, all, (window, cx))
             }
             Field::Text(_) | Field::Choice { .. } | Field::Colour(_) => {
                 let field = match self.editors.get(key) {
-                    Some(Editor::Text { input, .. }) => Textarea::new(input)
-                        .bg_field(cx)
-                        .h(rems(3.5))
-                        .aria_label(name.clone())
-                        .into_any_element(),
-                    Some(Editor::Choice { select, .. }) => Select::new(select)
+                    Some(Editor::Text { input, .. }) => left_with_tab(
+                        Textarea::new(input)
+                            .bg_field(cx)
+                            .h(rems(3.5))
+                            .aria_label(name.clone()),
+                    ),
+                    Some(Editor::Choice { select, all, .. }) => Select::new(select)
                         .id("choice")
                         .small()
                         .bg_field(cx)
+                        .when(all.iter().any(Choice::says_more), |select| {
+                            select.menu_width(rems(LIST))
+                        })
                         .accessibility_label(name.clone())
                         .into_any_element(),
                     Some(Editor::Colour { picker, .. }) => {
@@ -437,70 +561,21 @@ impl Inspector {
         }
     }
 
-    /// Puts numbers beside each other, or below when there is no room.
-    fn numbers(
-        &self,
+    /// The switch beside a value that can be missing.
+    fn switch_of(
         key: &Key,
-        row: &Row,
         name: &SharedString,
-        letters: impl Iterator<Item = String>,
+        is_on: bool,
         cx: &Context<Self>,
-    ) -> AnyElement {
-        let fields = letters.enumerate().map(|(at, letter)| {
-            let key = Key { at, ..key.clone() };
-            let name = SharedString::from(format!("{name} {letter}"));
-            // Only an angle says its unit, because three units beside each other take the room of the numbers.
-            let unit = row.unit.as_deref().filter(|unit| *unit == "deg");
-            div().flex_1().min_w(rems(NUMBER)).child(self.number(
-                &key,
-                name,
-                Some(letter),
-                unit,
-                cx,
-            ))
-        });
-        h_flex()
-            .flex_row_dir(cx)
-            .flex_wrap()
-            .w_full()
-            .gap_1()
-            .children(fields)
-            .into_any_element()
-    }
-
-    fn number(
-        &self,
-        key: &Key,
-        name: SharedString,
-        letter: Option<String>,
-        unit: Option<&str>,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        let Some(Editor::Line { input, .. }) = self.editors.get(key) else {
-            return div().into_any_element();
-        };
-        let colour = match letter.as_deref() {
-            Some("X") => cx.theme().red,
-            Some("Y") => cx.theme().green,
-            Some("Z") => cx.theme().blue,
-            _ => cx.theme().muted_foreground,
-        };
-        let has_letter = letter.is_some();
-        let letter = letter.map(|letter| div().text_color(colour).child(letter));
-        let sign = unit.map(|unit| texts::sign_of(unit).to_owned());
-        let sign = sign.filter(|_| !has_letter);
-        let field = NumberInput::new(input)
-            .small()
-            .bg_field(cx)
-            .font_family(cx.theme().mono_font_family.clone())
-            .stepper(false)
-            .accessibility_label(name)
-            .when_some(letter, NumberInput::prefix)
-            .when_some(sign, |field, sign| {
-                field.suffix(div().text_color(cx.theme().muted_foreground).child(sign))
-            });
-        let id = ElementId::from(("number", key.at));
-        with_escape(key, div().id(id).w_full().child(field), cx)
+    ) -> impl IntoElement + use<> {
+        let key = key.clone();
+        let turn = cx.listener(move |this, _: &bool, window, cx| this.switch(&key, window, cx));
+        div().id("is-set").test_support().flex_shrink_0().child(
+            Switch::new("switch")
+                .checked(is_on)
+                .accessibility_label(Text::new("inspector.is_set").with(&[("name", name)]))
+                .on_change(move |is_on, window, cx| turn(is_on, window, cx)),
+        )
     }
 
     /// Says why the last change of a field did not work.
@@ -533,15 +608,31 @@ fn back(key: &Key, name: &SharedString, cx: &Context<Inspector>) -> impl IntoEle
         .on_click(reset)
 }
 
+/// Lets Tab and Shift+Tab leave a text with more than one line, as every other field. GPUI Kit types a tab there.
+fn left_with_tab(field: impl IntoElement) -> AnyElement {
+    div()
+        .w_full()
+        .child(field)
+        .capture_action(|_: &IndentInline, window, cx| {
+            window.focus_next(cx);
+            cx.stop_propagation();
+        })
+        .capture_action(|_: &OutdentInline, window, cx| {
+            window.focus_prev(cx);
+            cx.stop_propagation();
+        })
+        .into_any_element()
+}
+
 /// Lets Escape bring the value back that was there before somebody typed.
-fn with_escape(key: &Key, field: Stateful<Div>, cx: &Context<Inspector>) -> AnyElement {
+pub(super) fn with_escape(key: &Key, field: Stateful<Div>, cx: &Context<Inspector>) -> AnyElement {
     let key = key.clone();
     field
         .test_support()
         .on_action(
             cx.listener(move |this: &mut Inspector, _: &Escape, window, cx| {
                 this.refused = None;
-                if !this.put_back(&key, window, cx) {
+                if !this.live_is_called_off(&key, window, cx) && !this.put_back(&key, window, cx) {
                     cx.propagate();
                 }
                 cx.notify();
@@ -591,7 +682,10 @@ fn notes(shown: &Shown, cx: &App) -> Option<impl IntoElement + use<>> {
                     .min_w_0(),
             )
     });
-    let has_notes = several.is_some() || no_engine.is_some();
+    // Another scene brings all of it, so no part says this.
+    let is_coming = shown.is_coming && shown.content.parts.is_empty();
+    let coming = is_coming.then(|| muted("coming", words_of(Note::Coming), cx));
+    let has_notes = several.is_some() || no_engine.is_some() || coming.is_some();
     has_notes.then(|| {
         v_flex()
             .gap_2()
@@ -599,6 +693,7 @@ fn notes(shown: &Shown, cx: &App) -> Option<impl IntoElement + use<>> {
             .pt_0()
             .children(several)
             .children(no_engine)
+            .children(coming)
     })
 }
 
@@ -612,6 +707,7 @@ fn locked(shown: &Words, why: Why, cx: &App) -> AnyElement {
     };
     let reason = match why {
         Why::NoField => Text::new("inspector.locked.no_field"),
+        Why::Air => Text::new("inspector.locked.air"),
         Why::List => Text::new("inspector.locked.list"),
         Why::Colour => Text::new("inspector.locked.colour"),
         Why::Material => Text::new("inspector.locked.material"),
@@ -648,7 +744,9 @@ fn locked(shown: &Words, why: Why, cx: &App) -> AnyElement {
 fn words_of(note: Note) -> Text {
     match note {
         Note::NoValues => Text::new("inspector.note.no_values"),
+        Note::Coming => Text::new("inspector.note.coming"),
         Note::UnknownType => Text::new("inspector.note.unknown_type"),
+        Note::OnlyInGame => Text::new("inspector.note.only_in_game"),
         Note::NoPart => Text::new("inspector.note.no_part"),
         Note::Template => Text::new("inspector.note.template"),
         Note::Unknown => Text::new("inspector.note.unknown"),
@@ -658,4 +756,9 @@ fn words_of(note: Note) -> Text {
 /// Makes a text of the game safe for the screen.
 fn foreign(text: &str) -> SharedString {
     Foreign::<String>::from(text).to_string().into()
+}
+
+fn warning_mark(cx: &App) -> Icon {
+    let mark = Icon::new(IconName::TriangleAlert).small().flex_shrink_0();
+    mark.text_color(cx.theme().warning)
 }

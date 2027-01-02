@@ -187,7 +187,7 @@ struct Random {
 fn random() -> impl Strategy<Value = Random> {
     let things = prop::collection::vec(any::<Index>(), 1..4);
     (
-        0_u8..12,
+        0_u8..13,
         things,
         any::<Index>(),
         0_u8..6,
@@ -332,6 +332,11 @@ fn make_edit(document: &Document, random: &Random) -> Option<Edit> {
             }
         }
         10 => Edit::AddPart { things, part: new },
+        12 => Edit::Gather {
+            things,
+            into: "#Group /* new */ Place { x: 1 }".to_owned(),
+            relationship: "Children".to_owned(),
+        },
         _ if random.where_to < 3 => Edit::RemovePart {
             things: vec![first],
             part: key,
@@ -722,6 +727,28 @@ fn the_newest_step_stays_in_a_small_list() {
     // The file has a text that no step leads to any more.
     assert!(scene.has_unsaved_edits());
     assert!(scene.unsaved_edits().and_older);
+}
+
+/// The step that took the file is part of the scene for good, and the save that has it is no work of somebody else.
+#[test]
+fn a_full_list_during_a_save_asks_nothing() {
+    let mut scene = OpenScene::from_file("#A Size(1)\n").unwrap();
+    scene.limits.steps = 2;
+    scene.read_again("#A Size(2)\n").unwrap();
+    let save = scene.to_save();
+    for size in ["3", "4"] {
+        let edit = Edit::SetValue {
+            things: scene.document.all_things(),
+            part: "Size".to_owned(),
+            field: "0".parse().unwrap(),
+            value: size.to_owned(),
+        };
+        scene
+            .run(&Command::new(Author::Person, vec![edit]))
+            .unwrap();
+    }
+    scene.was_saved(save.saved);
+    assert!(!scene.lacks_work_of_others());
 }
 
 /// Another program can write the file with other line ends, and undo brings the old ones back.

@@ -7,6 +7,11 @@
 # The name of this language in this language, for the list of languages.
 language_name: "English"
 
+# Joins names in a sentence, such as "Evolution, Farm and Island". It begins with the first one, and adds one each time.
+names:
+  next: "%{names}, %{name}"
+  last: "%{names} and %{name}"
+
 menu:
   file:
     title: "File"
@@ -36,6 +41,8 @@ menu:
     left_side: "Left side"
     right_side: "Right side"
     bottom: "Bottom"
+    # Names below the icons of the bars at the left and the right.
+    show_names: "Show names"
     # Why nobody can open that side now.
     no_panel_there: "There is no panel on this side."
     # A layout is where all panels are.
@@ -76,6 +83,7 @@ menu:
   help:
     title: "Help"
     guide: "Guide"
+    first_scene: "Your first scene"
     report_problem: "Report a problem…"
     website: "Website"
   app:
@@ -110,7 +118,11 @@ panel:
   move_down: "Move this panel to the bottom"
   move_to_middle: "Move this panel to the middle"
   hide: "Hide this panel"
-  more: "What you can do with %{name}"
+  # The tip of the minus at the top of a panel, and its name for a screen reader.
+  hide_tip: "Hide"
+  hide_name: "Hide %{name}"
+  # The x in the tab of a file, for a screen reader.
+  close_name: "Close %{name}"
   wider: "Make this panel wider"
   narrower: "Make this panel narrower"
   taller: "Make this panel taller"
@@ -158,12 +170,20 @@ layout:
 bar:
   all_projects: "Show all projects"
   find: "Find a command"
-  # %{name} is the name of a layout, such as Default.
-  layout: "Layout: %{name}"
-  # The headings in the menu of that button.
-  layouts: "Layouts"
-  panels: "Panels"
-  sides: "Sides"
+  cog: "Settings"
+  # The menus inside the menu of that button.
+  theme: "Theme"
+  text_size: "Text size"
+  layout: "Layout"
+
+# The bars at the left and the right, with the places for each kind of work and the panels.
+places:
+  scene: "Scene"
+  # A screen reader says it, and the tip. %{name} is a place, such as Scene.
+  unsaved: "%{name}, not saved yet"
+  # A screen reader says these for the whole bar.
+  left_bar: "Places and panels"
+  right_bar: "Panels at the right"
 
 # The button with the name of the project at the top left, and its menu.
 project_menu:
@@ -352,6 +372,9 @@ editor_settings:
   size: "%{percent}%"
   language: "Language"
   language_what: "The menus and buttons"
+  # The camera of the 3D view, while the right mouse button is down.
+  up_is_down: "Invert up and down in the 3D view"
+  up_is_down_what: "When you look around and move the mouse up, the camera looks down"
   privacy: "Privacy"
   usage_data: "Usage data"
   usage_data_what: "Wrensmith does not collect any"
@@ -596,6 +619,10 @@ work:
     saving: "Saving %{name}"
     saved: "%{name} is saved"
     not_saved: "%{name} was not saved"
+    # Something new or a colour first needs a file in the game.
+    changing: "Changing %{name}"
+    changed: "%{name} is changed"
+    not_changed: "%{name} was not changed"
   update:
     title: "Getting Wrensmith %{version} ready"
     preparing: "Checking the download"
@@ -951,6 +978,18 @@ trust:
     # A build or a game works with the name of the folder, and Wrensmith looks every two seconds.
     folder_ran: "Wrensmith stopped everything as soon as it saw this. A build or a game that ran can have used the new folder until then."
     look_at_folder: "Look at the new folder…"
+    # Above the scenes of the old folder that are not saved.
+    your_work: "Your work is still here"
+    work_kept: "Wrensmith keeps this work too, for when you open your own project again. To be sure of it, save a copy."
+    work_not_kept: "Wrensmith could not keep this work for later. Save a copy, or it is lost when this closes."
+    work_not_known: "It is not known whether Wrensmith can keep this work for later. Save a copy of it."
+    # The disk does not tell one folder from another for good.
+    work_stays_here: "Save a copy of this work, because Wrensmith may not find it again after the project moved."
+    save_first: "Save a copy of your work first, or close without saving."
+    moved_title: "This project is open at its new place"
+    moved: "Some of its work could not go along. It is only here."
+    moved_whole: "Nothing of its work is lost when you close this window."
+    nothing_known: "It is not known whether there is work here that is not saved. The disk may be slow, so wait a moment before you close this."
     programs_changed: "The programs that this project can start have changed since you trusted it. Look at them, and decide again."
     git_changed: "What Git starts in this project has changed since you agreed. Look at it, and decide again."
     no_answers: "The file with your answers cannot be read, so nothing of the project runs. Look again to give a new answer."
@@ -1114,6 +1153,7 @@ build:
   step:
     preparing: "Cargo works out what the game needs"
     waiting: "Another build works in this folder. This one goes on after it."
+    waiting_for_packages: "Waiting for another Cargo on this computer. This goes on by itself."
     downloading: "Getting packages from the internet"
     building: "%{done} of %{total} parts"
     building_without_total:
@@ -1188,8 +1228,15 @@ reason:
   view_has_to_run: "The 3D view has to run for this. Try again when it runs."
   view_too_busy: "The 3D view was too busy for this. Try again in a moment."
   into_itself: "A thing cannot move into itself."
+  # %{first} and %{second} are the files of two scenes.
+  scenes_in_circle: "%{first} and %{second} are inside each other, so a game shows nothing of this scene."
+  scene_is_in_itself: "%{first} is inside itself, so a game shows nothing of it."
+  # The same, when this scene only has one of them in it.
+  circle_further_in: "%{first} and %{second} are inside each other, so a game shows nothing of this scene either. You can repair it in one of those two."
+  scene_further_in_is_in_itself: "%{first} is inside itself, so a game shows nothing of this scene either. You can repair it there."
   scene_in_itself: "The scene %{value} would be inside itself, and a game shows nothing of it then."
   shape_changed: "It looks different in there, because the thing around it is scaled unevenly. Undo takes it back."
+  not_a_group: "This is no group. Only a thing that does nothing but hold others can be ungrouped."
   no_place_inside: "It cannot stay where it is in there, because one of the two is scaled to nothing."
   name_is_taken: "Another thing has this name already."
   name_is_needed: "Another thing points to this one by its name, so it needs one."
@@ -1207,6 +1254,7 @@ reason:
   picture_too_large: "This picture needs more than %{value} MB, so the 3D view leaves it out."
   picture_too_long: "A side of this picture is longer than %{value} pixels, which is the most that the graphics card takes."
   picture_of_wrong_shape: "This picture has another form than %{value} needs."
+  picture_without_six_sides: "%{value} needs a picture with the six sides of a cube, such as a KTX2 file that was made as a cube map. This one does not have them, and a game would stop with it."
   file_takes_long: "This file takes longer than %{value} seconds. The rest of the scene is there already."
   file_never_ends: "The 3D view could not stop reading %{value}, so it stopped."
   world_of_bevy: "This file is a world of Bevy, which the 3D view does not show."
@@ -1259,6 +1307,19 @@ scene_tree:
   no_match: "Nothing here has this name."
   # A thing without a name that says nothing about itself.
   no_name: "Thing"
+  # The eye and the lock of a row. They change only what a person sees and clicks while they work.
+  hide: "Hide this in the 3D view. Players still see it"
+  hidden: "Hidden here. Players still see it"
+  lock: "Lock this, so a click in the 3D view goes past it"
+  locked: "Locked. A click in the 3D view goes past it"
+  # The same for a screen reader.
+  hide_it: "Hide %{name} in the 3D view. Players still see it"
+  hidden_it: "%{name} is hidden here. Players still see it"
+  lock_it: "Lock %{name}, so a click in the 3D view goes past it"
+  locked_it: "%{name} is locked. A click in the 3D view goes past it"
+  row_hidden: "%{name}, hidden"
+  row_locked: "%{name}, locked"
+  row_both: "%{name}, hidden and locked"
   move_up: "Move up in the scene"
   move_down: "Move down in the scene"
   move_in: "Move into the thing above"
@@ -1267,16 +1328,28 @@ scene_tree:
 # The commands for the selected things of a scene, in the menu Edit and in the tree.
 things:
   find: "Find in this scene"
+  one_is_hidden: "Something that is selected is hidden here. Show it first."
+  hidden_is_gone: "Something hidden was in it and is gone too."
+  one_is_locked: "Something that is selected is locked here. Unlock it first."
+  group: "Group"
+  ungroup: "Ungroup"
+  hide_or_show: "Hide or show"
+  lock_or_unlock: "Lock or unlock"
   duplicate: "Duplicate"
   rename: "Rename"
   delete: "Delete"
   # Why one of these commands can do nothing now.
   why_not: "Choose a thing in the scene first."
+  why_no_ungroup: "Choose one group in the scene first."
 
 # The panel with the values of the selected thing.
 inspector:
   reading: "Reading the values…"
   name: "Name of the thing"
+  # The three numbers of a colour. The field shows the first letter in English, and a screen reader says the word.
+  red: "Red"
+  green: "Green"
+  blue: "Blue"
   no_name: "This thing has no name."
   no_scene:
     title: "No scene is open"
@@ -1300,6 +1373,14 @@ inspector:
     other: "%{count} values"
   another_thing: "Another thing of the scene"
   no_value: "No value"
+  # The choice that a whole component is, such as the kind of lens of a camera.
+  kind: "Kind"
+  # A value that can be missing, and the switch beside it. %{name} is the value.
+  not_set: "Not set"
+  is_set: "%{name} has a value"
+  # Both ends of a range.
+  from: "From"
+  to: "To"
   misfits: "The file has values that do not fit. They stay in the file, and the game does not use them."
   mesh_and_material: "Mesh and material"
   # In the question before something closes. %{name} is the value, such as Position X.
@@ -1326,11 +1407,16 @@ inspector:
     no_colour: "This has to be the code of a colour, such as #FF8800."
     no_number: "This has to be a number, such as 1.5."
     no_whole_number: "This has to be a whole number, such as 3."
+    no_share: "Both numbers have to be from 0 to 1, with the smaller one first."
+  # For a value without a name in the code, such as "Value 1".
+  value_at: "Value %{number}"
   # Why a person can read a value and not change it.
+  air_of_earth: "Of the earth"
   locked:
     # A material has more than a colour, such as its shine and its pictures.
     material: "This material belongs to a model or to the game, so it stays as it is here."
     no_field: "You can see this value here. To change it, use the file of the scene."
+    air: "Bevy has no file for another air, so only the code of a game can change it."
     list: "A scene file has no way to write a list, so you can only see how long it is."
     colour: "This colour is brighter than white or of a kind that the colour field does not have. To change it, use the file of the scene."
     no_text: "Bevy has no way to write this value in a file."
@@ -1339,8 +1425,13 @@ inspector:
     too_much: "This value is too large to show here."
   # What a part says that shows no values.
   note:
+    # %{thing} is "a lamp" or "a shape", from data/bevy/parts.toml.
+    belongs_on: "It does nothing here, because only %{thing} can use it."
     no_values: "This part has no values. Being there is what it does."
+    # It stands in place of the values, until the 3D view answers.
+    coming: "The 3D view is busy. The values come when it is done."
     unknown_type: "Not known now. The code has no part with this name. Its values stay in the scene as they are."
+    only_in_game: "This shows in the game and not in the 3D view. Its values stay in the scene as they are."
     no_part: "The code has a type with this name, and it is no part of a thing. It stays in the scene as it is."
     template: "Only the game can use this template. It stays in the scene as it is."
     unknown: "This part stays in the scene as it is."
@@ -1350,7 +1441,15 @@ scenes:
   search: "Search scenes"
   loading: "Looking for scenes…"
   no_match: "No scene has this name."
+  # Only a screen reader says the next two, after "Look again".
+  looks: "Wrensmith looks for the scenes again."
+  complete: "Wrensmith found all scenes."
   incomplete: "A folder could not be read, so a scene can be missing here."
+  too_long: "Wrensmith did not finish its look at the scenes, because this computer was busy or its disk is slow. One can be missing here."
+  too_much: "There is too much in the folder assets to look at all of it, so a scene can be missing here."
+  # Below the name of the scene that the game opens first.
+  first: "The game starts here"
+  open: "Open"
   # Below the name of a scene that only the app still has.
   gone: "Not on the disk"
   # Below one that the app has newer than the disk.
@@ -1358,8 +1457,66 @@ scenes:
   # Below one with kept changes, when its disk does not tell which project was in this folder then.
   perhaps_of_another: "Not saved yet. Perhaps from another project"
   none:
-    title: "This game has no scenes yet"
-    text: "A scene is a file that ends in .bsn, in the folder assets of the game. It stands here as soon as there is one."
+    title: "No scenes yet"
+    text: "A scene is a part of your game, such as a level."
+
+# Making, renaming, copying and deleting the files of scenes.
+scene_file:
+  new: "New scene…"
+  new_title: "New scene"
+  name: "Name"
+  folder: "Folder in assets"
+  # Below the fields: the path of the file in the project.
+  place: "The file is %{place}."
+  make: "Make the scene"
+  start:
+    deep: "3D, with a camera, the sun and a ground"
+    flat: "2D, with a camera"
+    empty: "Empty"
+  perhaps_used: "Not every scene could be read, so others can use it too."
+  perhaps_in_code: "Not all of your code could be read, so it can have the name too."
+  rename:
+    title: "Rename “%{name}” to “%{new}”?"
+    # %{names} are one or more scenes that have this one in them.
+    follow: "Change the name in the scenes that use it too: %{names}"
+    # %{names} are one or more scenes that are open.
+    unsaved: "These have unsaved work, and their files get the new name when you save them: %{names}"
+    # %{files} are files such as src/lib.rs.
+    code: "Your code has the old name, in %{files}. Wrensmith does not change your code, so write the new name there."
+    back: "To go back, give the scene its old name again. What follows now follows then too."
+    failed: "“%{name}” was not renamed"
+  copy_failed: "“%{name}” was not copied"
+  try_again: "It did not work, and the file is as it was. Try again."
+  works: "The disk is working."
+  still_changes: "A change in this scene still waits for its file. Try again in a moment."
+  not_trusted: "Wrensmith writes in this project when you trust it."
+  no_folder: "Wrensmith cannot use the folder of this project now. Check that it is there, and that you trust the project."
+  problem:
+    empty: "Give the scene a name."
+    too_long: "This name is too long. Take at most 80 letters."
+    sign: "A name has no / \\ : * ? \" < > | or #, and no dot or space at its start or end."
+    windows: "Windows keeps this name for itself. Take another one."
+    folder: "This folder does not work. Write it as in levels/caves."
+    taken: "There is a scene with this name already."
+  delete:
+    title: "Delete “%{name}”?"
+    used: "These scenes use it, and show nothing in its place then: %{names}."
+    first: "The game starts with this scene, and finds nothing then."
+    code: "Your code has its name, in %{files}, and finds nothing then."
+    done: "“%{name}” is in the Trash"
+    done_windows: "“%{name}” is in the Recycle Bin"
+    back: "You can put it back from there."
+    back_windows: "You can restore it from there."
+    failed: "“%{name}” was not deleted"
+    gone: "“%{name}” was deleted for good"
+    gone_why: "It was to go to the Trash, and the system deleted it without that."
+    gone_why_windows: "It was to go to the Recycle Bin, and Windows deleted it without that."
+    # The file is gone, and the system did not say that it has it.
+    away: "“%{name}” is not in its place any more"
+    look_there: "Look in the Trash."
+    look_there_windows: "Look in the Recycle Bin."
+    no_trash: "It could not go to the Trash, so it is still there. The system said: %{reason}"
+    no_trash_windows: "It could not go to the Recycle Bin, so it is still there. The system said: %{reason}"
 
 # The window with what a person can put into a scene.
 add:
@@ -1371,7 +1528,11 @@ add:
   # The models and scenes in the folder of the game.
   from_project: "From this project"
   looks: "Wrensmith still looks for the files of this project."
+  # Only a screen reader says this, after "Look again".
+  complete: "Wrensmith found all files."
   incomplete: "A folder could not be read, so a file can be missing."
+  too_long: "Wrensmith did not finish its look at the files, because this computer was busy or its disk is slow. One can be missing."
+  too_much: "There is too much in the folder assets to look at all of it, so a file can be missing."
   cube: "Cube"
   ball: "Ball"
   capsule: "Capsule"
@@ -1380,6 +1541,7 @@ add:
   ring: "Ring"
   floor: "Floor"
   stairs: "Stairs"
+  sky: "Sky"
   sun: "Sun"
   lamp: "Lamp"
   spotlight: "Spotlight"
@@ -1392,6 +1554,96 @@ add:
     title: "Nothing was added"
     file: "The file with the shapes could not be saved in the folder of the project. Check that the disk has room, and that you may write there."
     scene: "The scene did not take it. Try again."
+
+# The window with every component that the selected thing can get. The names of the components and groups are in
+# data/bevy/parts.toml.
+add_component:
+  command: "Add component…"
+  nothing_selected: "Select a thing in the scene first."
+  asks: "What should %{name} get?"
+  asks_nameless: "What should this thing get?"
+  asks_several:
+    one: "What should this %{count} thing get?"
+    other: "What should these %{count} things get?"
+  # More than one thing is selected, and not all of them get it.
+  have_it:
+    one: "%{count} of them has it already and stays as it is."
+    other: "%{count} of them have it already and stay as they are."
+  no_cameras:
+    one: "%{count} of them is no camera and does not get it."
+    other: "%{count} of them are no cameras and do not get it."
+  nothing: "No component has this name."
+  found:
+    one: "%{count} component"
+    other: "%{count} components"
+  enter: "Enter adds it"
+  search: "Type to search, also by the name in Bevy"
+  # It stands below the list, for the chosen component.
+  brings: "Brings along: %{parts}"
+  for_camera: "It belongs on a camera, so the app asks which one gets it."
+  # %{thing} is "a lamp" or "a shape", from data/bevy/parts.toml.
+  belongs_on: "Only %{thing} can use it."
+  belongs_on_others:
+    one: "Only %{thing} can use it, and %{count} of these things is something else."
+    other: "Only %{thing} can use it, and %{count} of these things are something else."
+  only_in_game: "It shows in the game and not in the 3D view."
+  needs_more: "Your game needs more of Bevy for it. The app shows what."
+  needs_computer: "Not every computer can show it."
+  is_there: "The thing has this already."
+  are_there: "They have this already."
+  # The command came, and the thing went in the meantime.
+  gone:
+    title: "There is nothing to add to"
+    why: "Nothing is selected in the scene any more. Select a thing and try again."
+  not_read: "The 3D view cannot read this component yet, so you can only add it in the code of the game."
+  # Such as DLSS of NVIDIA.
+  not_built: "A game with this builds only with an SDK from its maker, and Wrensmith cannot set that up yet."
+  # It stands once above a whole group, and on the card of a component that was searched for.
+  later:
+    menus: "These come when Wrensmith can show the menus of a game."
+    sound: "These come when Wrensmith can play sound."
+    states: "These come when Wrensmith knows the code of your game."
+  lately: "Used lately"
+  needs_value: "It needs a value first that the app cannot give here yet: %{values}"
+  ask:
+    title: "Add “%{name}”?"
+    add: "Add it"
+    # %{parts} is "a cube", or our names of components.
+    add_missing: "Also add what is missing: %{parts}"
+    cube: "a cube"
+    missing_first: "Add this first: %{parts}"
+    which_camera: "Which camera gets it?"
+    why_camera: "Only a camera can use it, and you selected none."
+    no_camera: "This scene has no camera yet, and only a camera can get this."
+    cameras_have_it: "Every camera of this scene has this already."
+    add_camera: "Add a camera"
+    no_name: "Camera without a name"
+    computer: "Not every computer can show it"
+    first: "Do this first"
+    # The line that the file gets stands below it.
+    feature: "Your game needs more of Bevy, so the app changes this in its Cargo.toml. The next build takes longer. These lines stay when you undo."
+    feature_by_hand: "Your game needs more of Bevy. Run this in the folder of the game. The next build takes longer."
+    # The line in Cargo.toml is a fork, a branch, a newer version or something else that the person chose.
+    library_by_hand: "Your game also reads this with wrensmith_loader, and its line in Cargo.toml is your own, so the app does not change it. Turn on %{features} there. The line for this Wrensmith is:"
+    # It stands below the words about the older library of the game.
+    library_first: "This component needs it. Use the newer library first, and then add the component."
+    line_by_hand: "The app cannot read the features of %{crate} in Cargo.toml. Turn on %{features} there yourself."
+    code: "Your game needs this too. Add it to your own code."
+  # The sky is one thing for the whole scene, also when a person wanted to give it to another thing.
+  sky:
+    comes: "The sky is a thing of its own for the whole scene. The 3D cameras of this scene show it, and the sun lights it. A scene without a sun gets one."
+    is_there: "This scene has a sky already"
+    # The sky is there already, and the cameras or the game still need something for it.
+    needs: "The sky of this scene needs this to show in the game."
+    is_selected: "A scene has one sky. It is selected now."
+    is_inside: "It is in another scene that stands in this one. A scene has one sky, so no second one comes."
+    not_seen: "No camera shows the sky yet"
+    no_camera: "No 3D camera of this scene shows it in the game. Add one here. In a camera of another scene, add \"Quality of the real sky\"."
+  # The line in Cargo.toml that belongs to a component.
+  manifest:
+    title: "Cargo.toml stays as it is"
+    changed: "It changed in the meantime, so the component was not added. Add it again."
+    not_written: "It could not be written, so the component was not added."
 
 # The tools for the handles in the 3D view.
 tools:
@@ -1425,23 +1677,126 @@ tools:
   steps_for_turning: "Steps for turning: %{now}"
   world_axes: "Use the axes of the world"
   own_axes: "Use the axes of the thing"
+  to_the_ground: "Put on the ground"
+  lit: "Lit"
+  unlit: "Unlit"
+  wireframe: "Wireframe"
+  # The same on the button, which is short.
+  wire: "Wire"
+  # %{now} is "Lit", "Unlit" or "Wireframe".
+  surfaces: "How the surfaces look: %{now}"
+  show: "Show"
+  show_what: "What the view shows"
+  grid: "Grid"
+  lights: "Lights"
+  cameras: "Cameras"
+  # The marks of things without anything to show.
+  empty: "Empty things"
+  sky: "Sky"
+  # One button for a small view. Its menu has the sides, the surfaces, what shows, and the speed.
+  view: "View"
+  view_what: "How the view shows the scene"
+  # The short names stand in the button and its menu.
+  perspective: "Perspective"
+  top: "Top"
+  bottom: "Bottom"
+  front: "Front"
+  back: "Back"
+  right: "Right"
+  left: "Left"
+  # %{now} is one of them.
+  side: "Side of the view: %{now}"
+  sides: "Side of the view"
+  look_in_perspective: "Look in perspective"
+  look_from_top: "Look from the top"
+  look_from_bottom: "Look from the bottom"
+  look_from_front: "Look from the front"
+  look_from_back: "Look from the back"
+  look_from_right: "Look from the right"
+  look_from_left: "Look from the left"
+  turn_camera_left: "Turn the view left"
+  turn_camera_right: "Turn the view right"
+  turn_camera_up: "Turn the view up"
+  turn_camera_down: "Turn the view down"
+  slide_camera_left: "Slide the view left"
+  slide_camera_right: "Slide the view right"
+  slide_camera_up: "Slide the view up"
+  slide_camera_down: "Slide the view down"
+  camera_nearer: "Zoom in"
+  camera_farther: "Zoom out"
+  # %{now} is such as "4 m/s".
+  speed: "Speed of the camera: %{now}"
+  speeds: "Speed of the camera"
+  metres_in_a_second: "%{count} m/s"
+  fly_at: "Fly at %{name} m/s"
+  why_no_side: "Open a scene in 3D first. A flat scene has no sides, and its camera does not fly."
+  why_no_wireframe: "The graphics card of this computer cannot draw it."
+  why_not_to_the_ground: "Select a thing in a 3D scene first."
   why_no_tool: "Open a scene in 3D first. A flat scene has no handles."
   why_no_step: "Select a thing in a 3D scene first, and choose Move, Turn or Scale."
 
 # The question before a tab, a project or the app closes with work that is not saved.
 unsaved:
   title: "Save before you close?"
+  # Before one scene goes to the trash.
+  title_delete: "Save before you delete?"
   title_quit: "Save before you quit?"
   title_restart: "Save before Wrensmith restarts?"
   save: "Save and close"
+  save_delete: "Save and delete"
   save_quit: "Save and quit"
   save_restart: "Save and restart"
   without: "Close without saving"
+  without_delete: "Delete without saving"
+  # Below the scene in the question before it is deleted.
+  trash: "“Save and delete” puts the scene into the Trash with all your work. Without saving, the Trash gets it as it was saved last, and what you did since then is gone."
+  trash_windows: "“Save and delete” puts the scene into the Recycle Bin with all your work. Without saving, the Recycle Bin gets it as it was saved last, and what you did since then is gone."
+  # The same, once the work is in a copy elsewhere.
+  trash_with_copy: "Your work is in the copy. The scene itself goes to the Trash as it was saved last."
+  trash_with_copy_windows: "Your work is in the copy. The scene itself goes to the Recycle Bin as it was saved last."
   without_quit: "Quit without saving"
   without_restart: "Restart without saving"
+  # When nothing can get lost.
+  close: "Close"
+  quit: "Quit"
+  restart: "Restart"
   cancel: "Cancel"
   in_project: "%{project}, %{folder}"
   ends_game: "The game still runs, and it stops too."
+  # Nothing is unsaved, and only a game runs.
+  game:
+    title: "Stop the game and close?"
+    title_quit: "Stop the game and quit?"
+    title_restart: "Stop the game and restart?"
+    stop: "Stop and close"
+    stop_quit: "Stop and quit"
+    stop_restart: "Stop and restart"
+    runs:
+      one: "“%{names}” still runs. It stops when you close the project."
+      other: "%{names} still run. They stop when you close the projects."
+    runs_quit:
+      one: "“%{names}” still runs. It stops when you quit."
+      other: "%{names} still run. They stop when you quit."
+    runs_restart:
+      one: "“%{names}” still runs. It stops when Wrensmith restarts."
+      other: "%{names} still run. They stop when Wrensmith restarts."
+  # For a scene that could not be saved in its own place.
+  copy:
+    save: "Save a copy elsewhere…"
+    is_elsewhere: "Your work is in %{file}. The file in the project is as it was."
+    is_in: "Your work is in %{file}."
+    failed: "The copy could not be saved. %{reason}"
+    taken: "This file has the copy of another scene already. Choose another name."
+    unsure: "Wrensmith cannot tell whether this file has the copy of another scene. Choose another name."
+    no_window: "The system did not open its window for choosing a place."
+  copies: "A copy is being saved."
+  # While the window of the system for choosing a place is open.
+  chooses: "Choose a place for the copy first. \"Save a copy elsewhere…\" brings that window to the front."
+  # After everything was saved.
+  ends: "Everything is safe, and it closes now."
+  safe: "Everything is safe now."
+  # What was on its way arrived, and nothing is unsaved.
+  all_saved: "There is nothing to save now."
   # Below a scene that only the app still has.
   gone: "Its file is gone from the disk. Without saving, the whole scene is lost."
   is_saving: "Saving…"
@@ -1450,21 +1805,71 @@ unsaved:
   goes: "The work is being thrown away."
   not_all: "Not everything was saved, so nothing closed."
   # An edit has not reached its scene yet.
-  on_its_way: "A change is still on its way into its scene, because the 3D view or the disk is busy. Choose Cancel and try again in a moment. Without saving, this change is lost."
-  still_busy: "The change is still on its way, so nothing closed."
-  not_taken: "The scene did not take the change, so nothing closed."
+  on_its_way: "Without saving, your last change is lost. It is still on its way into its scene, because the 3D view or the disk is busy. Saving waits a moment for it."
+  # The same for a change that needs a file in the game first. %{name} is the file of its scene.
+  coming:
+    colour: "Without saving, the new colour in %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
+    thing: "Without saving, what you added to %{name} is lost. It still waits for its file, because the disk is busy. Saving waits a moment for it."
+    component: "Without saving, the component that you added in %{name} is lost. It still waits for Cargo.toml, because the disk is busy. Saving waits a moment for it."
+    repair: "Without saving, your last change in %{name} is lost. It is still on its way, because the disk is busy. Saving waits a moment for it."
+  still_busy: "Nothing closed, because the change is still on its way. Try again in a moment."
+  not_taken: "Nothing closed, because a change did not work."
+  # %{reason} is one or more whole sentences, which can name something that only works after Cancel.
+  did_not_work: "%{reason} Choose Cancel to try it again. It is lost when this closes."
   # A change that is not one of a field with a name.
   change_not_taken: "The scene did not take the last change. Choose Cancel and try it again. It is lost when this closes."
   newer: "There is newer work now. Decide about it too."
   changed_outside: "Another program changed its file. Choose Cancel, and decide above the scene which one counts."
 
 # The tab of one scene, with its 3D view.
+# One line over the inspector, for the thing that is selected.
+unseen:
+  # With the eye in the tree, which the game does not know.
+  hidden_here: "This is hidden here. Players still see it."
+  hidden: "You cannot see this, because it is hidden."
+  # %{name} is the name of a thing, or the words of "something".
+  hidden_by: "You cannot see this, because %{name} is hidden."
+  no_size: "You cannot see this, because its size is zero."
+  no_size_by: "You cannot see this, because the size of %{name} is zero."
+  something: "something around it"
+  file: "You cannot see this, because the file %{file} is missing or broken."
+  some_file: "You cannot see this, because a file that it needs is missing or broken."
+  no_mesh: "You cannot see this, because it has no shape."
+  no_material: "You cannot see this, because it has no material."
+  out_of_view: "This is outside of the view."
+  too_far: "This is too far away or too small to see."
+  # Transform is the name of the part in the inspector.
+  no_place: "You cannot move this, because it has no Transform."
+  no_place_by: "You cannot move this, because %{name} has no Transform."
+  give_place: "Give it a Transform"
+  some_reason: "You cannot see this now."
+  show: "Show it"
+  usual_size: "Reset the size"
+  give_cube: "Give it a cube"
+  give_material: "Give it a material"
+  look: "Look at it"
+  show_problems: "Show the problems"
+  another: "Choose another file…"
+  # The list of the models in the project.
+  which: "Which model do you want here?"
+  enter: "Enter uses it"
+  no_model: "This project has no other model with this name."
+  file_elsewhere: "This scene only borrows the thing. Open the scene that it comes from, and choose the file there."
+
 scene:
   view: "3D view of %{name}"
   save: "Save"
+  # Below the words that two scenes are inside each other. %{name} is the file of the one in this scene that leads there.
+  take_out: "Take %{name} out"
+  # While everything in a scene is hidden. Players see it all.
+  all_hidden:
+    text: "Everything in this scene is hidden here. Players still see it."
+    show: "Show everything"
   not_changed:
     title: "Nothing was changed"
     try_again: "The scene did not take it. Try again."
+    # After a key that came right behind a click.
+    click_unclear: "The 3D view was too busy to say what you clicked on. Click on it again."
   save_all: "Save all"
   # Why a command can do nothing now.
   no_scene: "Open a scene first."

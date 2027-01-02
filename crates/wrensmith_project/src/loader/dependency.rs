@@ -3,6 +3,8 @@
 
 //! The line in the `Cargo.toml` of a game.
 
+use std::cmp::Ordering;
+
 use semver::{Version, VersionReq};
 use toml_edit::{InlineTable, Item, Table, TableLike, Value};
 
@@ -69,7 +71,7 @@ pub(super) fn add(old: &str, source: &LoaderSource) -> Result<Option<String>, Fi
             key.leaf_decor_mut().set_prefix(COMMENT);
         }
     }
-    Ok(Some(write(style, &document, old)))
+    Ok(Some(write(&style, &document, old)))
 }
 
 /// Changes a value of an entry. The space and the comment around it stay.
@@ -104,7 +106,7 @@ pub(super) fn remove(old: &str) -> Result<Option<String>, FileProblemKind> {
         // Tables such as `[dependencies.bevy]` need no line for the one around them.
         table.set_implicit(true);
     }
-    Ok(Some(write(style, &document, old)))
+    Ok(Some(write(&style, &document, old)))
 }
 
 /// Returns the name of the library in the code of a game.
@@ -138,6 +140,46 @@ pub(super) fn version(text: &str) -> Result<Option<Version>, FileProblemKind> {
     Ok(found)
 }
 
+/// Who decides about the line of the library.
+#[derive(Debug, PartialEq)]
+pub(crate) enum LoaderLine {
+    /// It names the library of this Wrensmith.
+    OfThis,
+    /// It names this older version.
+    Older(Version),
+    /// A fork, a branch, a commit, a folder or a newer version is the choice of the person.
+    Own,
+}
+
+pub(crate) fn loader_line(key: &str, entry: &Item, source: &LoaderSource) -> LoaderLine {
+    if let (LoaderSource::Release(new), Some(old)) =
+        (source, tag_of(key, entry).and_then(version_of))
+    {
+        return match old.cmp(new) {
+            Ordering::Less => LoaderLine::Older(old),
+            Ordering::Equal => LoaderLine::OfThis,
+            Ordering::Greater => LoaderLine::Own,
+        };
+    }
+    let whole = source.value();
+    let words = ["git", "tag", "branch", "rev", "path"];
+    let word =
+        |table: &dyn TableLike, name| table.get(name).and_then(Item::as_str).map(str::to_owned);
+    let is_same = entry.as_table_like().is_some_and(|entry| {
+        let whole = whole.as_inline_table();
+        whole.is_some_and(|whole| {
+            words
+                .iter()
+                .all(|name| word(entry, name) == word(whole, name))
+        })
+    });
+    if is_same && key == CRATE {
+        LoaderLine::OfThis
+    } else {
+        LoaderLine::Own
+    }
+}
+
 /// Returns the tag of an entry from our repository. One with another name in the code is the choice of the person.
 fn tag_of<'a>(key: &str, entry: &'a Item) -> Option<&'a str> {
     let table = entry.as_table_like().filter(|_| key == CRATE)?;
@@ -168,6 +210,13 @@ pub(crate) fn parse(old: &str) -> Result<(toml_edit::DocumentMut, Text), FilePro
     })
 }
 
+pub(crate) fn problem_of(text: &str, error: &toml_edit::TomlError) -> FileProblemKind {
+    FileProblemKind::Syntax {
+        line: text::line(text, error.span().map_or(0, |span| span.start)),
+        message: error.message().to_owned().into(),
+    }
+}
+
 fn no_table() -> FileProblemKind {
     FileProblemKind::Syntax {
         line: 1,
@@ -175,7 +224,7 @@ fn no_table() -> FileProblemKind {
     }
 }
 
-pub(crate) fn write(style: Text, document: &toml_edit::DocumentMut, old: &str) -> String {
+pub(crate) fn write(style: &Text, document: &toml_edit::DocumentMut, old: &str) -> String {
     let mut new = String::from_utf8(style.write(document)).unwrap_or_default();
     // The writer ends the last line, also when the person did not.
     if !old.ends_with('\n') {

@@ -8,10 +8,12 @@ use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
+use gpui_kit::{App, Global};
 use jiff::tz::TimeZone;
-use wrensmith::{Disk, NewUpdater, Outside, Writing};
+use wrensmith::{Disk, NewUpdater, Outside, Trash, Writing};
 use wrensmith_build::computer::Places;
 use wrensmith_moment::Wishes;
 use wrensmith_process::{Environment, Setup};
@@ -20,9 +22,30 @@ use wrensmith_project::{Build, Folders, Surroundings, System, readable};
 /// Longer than the shell of this computer needs. It only runs out when something is wrong.
 pub(crate) const LONG: Duration = Duration::from_secs(180);
 
+/// The folder of a desk. It goes away when the desk and the app are both gone.
+struct Around(tempfile::TempDir);
+
+impl Drop for Around {
+    fn drop(&mut self) {
+        // A program that is just ended can still write and remove files, and that disturbs this.
+        for _ in 0..200 {
+            let _removed = fs::remove_dir_all(self.0.path());
+            if !self.0.path().exists() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
+/// Keeps the folder of the desk as long as the app.
+struct Used(#[expect(dead_code, reason = "it only has to live")] Arc<Around>);
+
+impl Global for Used {}
+
 pub(crate) struct Desk {
     real: PathBuf,
-    _folder: tempfile::TempDir,
+    around: Arc<Around>,
     /// A program that begins as the app does, and so can start others.
     helper: PathBuf,
     variables: Vec<(OsString, OsString)>,
@@ -43,7 +66,7 @@ impl Desk {
             // The system names a folder in this way, and macOS has a link here. No variable of
             // Windows has the sign that it puts before it.
             real: readable(&fs::canonicalize(folder.path())?).into_owned(),
-            _folder: folder,
+            around: Arc::new(Around(folder)),
             helper,
             variables: Vec::new(),
             system: System::current(),
@@ -113,6 +136,11 @@ impl Desk {
         put(engine, "wrensmith_engine").map(drop)
     }
 
+    /// Keeps the folder until the app is gone too, because the app writes there until then.
+    pub(crate) fn is_used_by(&self, cx: &mut App) {
+        cx.set_global(Used(Arc::clone(&self.around)));
+    }
+
     pub(crate) fn set(&mut self, name: &str, value: impl Into<OsString>) {
         self.variables.retain(|(known, _)| known != name);
         self.variables.push((name.into(), value.into()));
@@ -169,6 +197,17 @@ impl Desk {
                 std::thread::sleep(Duration::from_millis(5));
             }
         });
+        // No check may fill the trash of the person. It fails while the folder is not there, and with `no-answer` in it, it
+        // does not say that it has the file.
+        let folder = self.path("trash");
+        let trash = Trash::that(move |file| {
+            let name = file.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+            fs::rename(file, folder.join(name))?;
+            if folder.join("no-answer").exists() {
+                return Err(io::ErrorKind::Other.into());
+            }
+            Ok(())
+        });
         Outside {
             setup,
             places,
@@ -177,6 +216,7 @@ impl Desk {
             updater: self.updater.clone(),
             writing: Some(self.writing.clone()),
             disk,
+            trash,
         }
     }
 

@@ -24,7 +24,7 @@ pub(crate) const EVERY: Duration = Duration::from_secs(2);
 /// too. A busy computer makes a look longer as well, so more than this makes the answer late.
 const REST: u32 = 5;
 
-/// The pause is never longer than this.
+/// The pause is never longer than this, or than the look itself.
 const LONGEST_REST: Duration = Duration::from_secs(60);
 
 /// Looks when somebody asks, until it is dropped.
@@ -38,11 +38,12 @@ pub(crate) struct Look {
 impl Look {
     /// Looks now, and tells what it finds each time when that is different.
     ///
-    /// `find` gets what the last look found. `is_cut_off` says whether a look stopped before its end, because it
+    /// `find` gets what the last look found, and a question that says no when nobody waits for its answer any more.
+    /// `is_cut_off` says whether a look stopped before its end, because it
     /// took too long.
     pub(crate) fn begin<T: Clone + PartialEq + Send + 'static>(
         name: &str,
-        find: impl FnMut(Option<&T>) -> T + Send + 'static,
+        find: impl FnMut(Option<&T>, &dyn Fn() -> bool) -> T + Send + 'static,
         is_cut_off: fn(&T) -> bool,
         cx: &App,
     ) -> (Self, Receiver<T>) {
@@ -81,7 +82,7 @@ impl Look {
 /// A computer that was only busy answers soon, so the first pause is short. Each next one is twice as long, until a
 /// disk that stays slow has as much rest as after any other look.
 fn pause(took: Duration, cut_off: u32) -> Duration {
-    let rest = took.saturating_mul(REST).min(LONGEST_REST);
+    let rest = took.saturating_mul(REST).min(LONGEST_REST.max(took));
     match cut_off.checked_sub(1) {
         Some(before) => EVERY.saturating_mul(2_u32.saturating_pow(before)).min(rest),
         None => rest,
@@ -89,7 +90,7 @@ fn pause(took: Duration, cut_off: u32) -> Duration {
 }
 
 fn run<T: Clone + PartialEq>(
-    mut find: impl FnMut(Option<&T>) -> T,
+    mut find: impl FnMut(Option<&T>, &dyn Fn() -> bool) -> T,
     is_cut_off: fn(&T) -> bool,
     asked: &Receiver<()>,
     woken: &mpsc::Receiver<()>,
@@ -100,7 +101,7 @@ fn run<T: Clone + PartialEq>(
     let mut cut_off: u32 = 0;
     while asked.recv_blocking().is_ok() {
         let start = Instant::now();
-        let found = find(last.as_ref());
+        let found = find(last.as_ref(), &|| !tells.is_closed());
         let took = start.elapsed();
         cut_off = if is_cut_off(&found) {
             cut_off.saturating_add(1)
@@ -135,7 +136,7 @@ mod tests {
         let (_wakes, woken) = mpsc::sync_channel(1);
         let mut disk = ["a", "a", "b", "a"].into_iter();
         // What stands there now, and how many differences there were.
-        let find = move |last: Option<&(&'static str, u32)>| {
+        let find = move |last: Option<&(&'static str, u32)>, _: &dyn Fn() -> bool| {
             let now = disk.next().unwrap();
             match last {
                 Some((before, count)) if *before != now => (now, count + 1),
@@ -173,7 +174,7 @@ mod tests {
         // Slow for seven looks, then fine, and slow once more.
         let mut disk = [true, true, true, true, true, true, true, false, true].into_iter();
         let looks = disk.len();
-        let find = move |_: Option<&bool>| disk.next().unwrap();
+        let find = move |_: Option<&bool>, _: &dyn Fn() -> bool| disk.next().unwrap();
         thread::scope(|scope| {
             scope.spawn(move || {
                 let note = |_, cut_off| {
@@ -192,9 +193,35 @@ mod tests {
         // What is right again is told at once.
         let all: Vec<_> = std::iter::from_fn(|| told.try_recv().ok()).collect();
         assert_eq!(all, [true, false, true]);
+        // A disk that never gets to the end has rest for half of the time.
+        let long = Duration::from_secs(120);
+        assert_eq!(pause(long, 9), long);
         // One that was cut off early, because there was too much, never waits longer than any other.
         let quick = Duration::from_millis(100);
         assert_eq!(pause(quick, 1), pause(quick, 0));
+    }
+
+    /// A look can take minutes, and nobody hears its answer when its window closed.
+    #[test]
+    fn a_look_ends_when_nobody_waits_for_it() {
+        let (asks, asked) = async_channel::bounded(1);
+        let (tells, told) = async_channel::bounded(1);
+        let (_wakes, woken) = mpsc::sync_channel(1);
+        let (begins, begun) = mpsc::channel();
+        thread::scope(|scope| {
+            let find = move |_: Option<&u32>, goes_on: &dyn Fn() -> bool| {
+                begins.send(()).unwrap();
+                while goes_on() {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                0
+            };
+            let pause = |_, _| Duration::ZERO;
+            scope.spawn(move || run(find, |_| false, &asked, &woken, &tells, pause));
+            asks.send_blocking(()).unwrap();
+            begun.recv().unwrap();
+            drop(told);
+        });
     }
 
     #[test]
@@ -205,7 +232,7 @@ mod tests {
         let (wakes, woken) = mpsc::sync_channel(1);
         let start = Instant::now();
         thread::scope(|scope| {
-            let find = |last: Option<&u32>| last.map_or(0, |last| last + 1);
+            let find = |last: Option<&u32>, _: &dyn Fn() -> bool| last.map_or(0, |last| last + 1);
             scope.spawn(move || run(find, |_| false, &asked, &woken, &tells, |_, _| PAUSE));
             asks.send_blocking(()).unwrap();
             assert_eq!(told.recv_blocking(), Ok(0));

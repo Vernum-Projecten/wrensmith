@@ -23,9 +23,6 @@ struct Sealed<T> {
 }
 
 /// Reads a small file of the store, or finds none.
-///
-/// The first versions of the app wrote the content alone. Nothing tells whether such a one changed, and the
-/// next write gives it a hash.
 pub(crate) fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
@@ -33,16 +30,12 @@ pub(crate) fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreE
         Err(source) => return Err(StoreError::at(path, source)),
     };
     let damaged = || StoreError::Damaged(path.to_owned());
-    let content = match serde_json::from_slice::<Sealed<&RawValue>>(&bytes) {
-        Ok(Sealed { sha256, content }) => {
-            let content = content.get().as_bytes();
-            if Hash::of(content) != sha256 {
-                return Err(damaged());
-            }
-            content
-        }
-        Err(_) => &bytes,
-    };
+    let Sealed { sha256, content } =
+        serde_json::from_slice::<Sealed<&RawValue>>(&bytes).map_err(|_broken| damaged())?;
+    let content = content.get().as_bytes();
+    if Hash::of(content) != sha256 {
+        return Err(damaged());
+    }
     serde_json::from_slice(content)
         .map(Some)
         .map_err(|_broken| damaged())

@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Amount, CameraStand, HandleSpace, HandleTool, SnapSteps, ViewSide};
+use super::{Amount, CameraStand, HandleSpace, HandleTool, Position, SnapSteps, ViewSide};
 
 /// Asks how the view stands.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -34,7 +34,7 @@ pub enum ViewChange {
     Steps(SnapSteps),
     /// How the surfaces look.
     Shading(Shading),
-    /// Shows or hides what helps to edit.
+    /// Shows or hides what helps to edit, or the sky.
     Helper {
         /// What.
         kind: HelperKind,
@@ -64,7 +64,7 @@ pub enum Shading {
     Unknown,
 }
 
-/// Something that shows only in the editor.
+/// Something that the view shows or not, whatever the game does.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -77,6 +77,8 @@ pub enum HelperKind {
     Cameras,
     /// A mark at each thing that has nothing to show, such as one that only holds a place.
     Empty,
+    /// The sky of the scene and its light. The game has it either way.
+    Sky,
     /// Something that this version does not know.
     #[serde(other)]
     Unknown,
@@ -92,6 +94,9 @@ pub enum HelperKind {
 pub struct ViewState {
     /// Where the camera stands, and what it looks at.
     pub camera: CameraStand,
+    /// The direction in the scene that goes to the right in the view. A camera that looks straight down says with this
+    /// how it is turned.
+    pub right: Position,
     /// The side from which it looks.
     pub side: ViewSide,
     /// The units of the scene from the top of the view to the bottom, at what the camera looks at.
@@ -119,6 +124,8 @@ pub struct ViewState {
     pub cameras: bool,
     /// Whether the marks of the things that have nothing to show do.
     pub empty: bool,
+    /// Whether the sky of the scene shows.
+    pub sky: bool,
     /// How fast the camera flies, in units of the scene in a second.
     pub speed: Amount,
     /// Whether it looks down when the pointer goes up.
@@ -130,6 +137,7 @@ impl Default for ViewState {
     fn default() -> Self {
         Self {
             camera: CameraStand::default(),
+            right: Position::default(),
             side: ViewSide::Free,
             height: Amount::default(),
             is_flat: false,
@@ -143,6 +151,7 @@ impl Default for ViewState {
             lights: true,
             cameras: true,
             empty: true,
+            sky: true,
             speed: Amount::new(4.0).unwrap_or_default(),
             up_is_down: false,
         }

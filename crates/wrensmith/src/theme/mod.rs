@@ -35,9 +35,9 @@ use crate::menus;
 use crate::window::has_menu_row;
 use chosen::Strength;
 
-#[cfg(test)]
-pub(crate) use commands::{Dark, Larger, Light, NormalSize, Smaller, StrongContrast};
-pub(crate) use commands::{add_items, why_not};
+pub(crate) use commands::{
+    Dark, FollowSystem, Larger, Light, NormalSize, Smaller, StrongContrast, add_items, why_not,
+};
 pub use look::{Brightness, Contrast, InterfaceSize, Look};
 pub(crate) use system::follow;
 pub(crate) use tints::{TINTS, tint};
@@ -64,9 +64,8 @@ const TOP_BAR_SPACE: f32 = 16.;
 const TOP_BAR_SPACE_WITH_BUTTONS: f32 = 24.;
 /// The bar at the bottom of the main window, in root sizes. It is 26 pixels at 100 percent.
 const BOTTOM_BAR: f32 = 1.75;
-/// The tabs of a panel, in root sizes, and those with a line below the open one.
-const TAB_BAR: f32 = 2.;
-const TAB_BAR_WITH_LINE: f32 = 2.25;
+/// The tabs or the title of a panel, in pixels at 100 percent.
+const TAB_BAR: f32 = 32.;
 /// Between a message and the edge of the window, in pixels at 100 percent.
 const MESSAGE_MARGIN: f32 = 16.;
 
@@ -336,13 +335,9 @@ fn main_bars(theme: &Theme, has_menu_row: bool) -> Pixels {
     menus + top_bar(theme, has_menu_row)
 }
 
-/// Returns the height of the tabs of a panel, as GPUI Kit draws them.
+/// Returns the height of the tabs or the title of a panel.
 pub(crate) fn tab_bar_height(cx: &App) -> Pixels {
-    let height = match tab_variant(cx) {
-        TabVariant::Underline => TAB_BAR_WITH_LINE,
-        _ => TAB_BAR,
-    };
-    cx.theme().font_size * height
+    scaled(TAB_BAR, cx)
 }
 
 /// Returns the edge of a card that a person can choose. The colour of the focus says only where the keyboard is.

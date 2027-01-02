@@ -11,6 +11,7 @@ use wrensmith_project::ProjectPath;
 use wrensmith_scene::file::SceneName;
 use wrensmith_scene::{Changes, OpenScene, StepId, ThingId};
 
+use crate::copy::SceneCopy;
 use crate::project::UnsavedScene;
 
 /// The most things that one event names. After more, the app reads the scene again.
@@ -51,6 +52,24 @@ impl Opened {
         })
     }
 
+    /// Returns what is known of its file. Undo can take out what another program wrote, and then it has changed.
+    pub(crate) fn file(&self) -> SceneFile {
+        if self.file == SceneFile::Known && self.scene.lacks_work_of_others() {
+            SceneFile::Changed
+        } else {
+            self.file
+        }
+    }
+
+    /// Takes the scene with its unsaved edits, to write it somewhere else. Nothing when it has none.
+    pub(crate) fn copy(&self) -> Option<SceneCopy> {
+        Some(SceneCopy {
+            of: self.unsaved()?,
+            text: self.scene.document().write(),
+            goes_along: self.kept_as.goes_along(),
+        })
+    }
+
     pub(crate) fn state(&self) -> SceneState {
         let number = |step: StepId| StepNumber(step.number());
         let mut state = SceneState::new(self.scene.revision());
@@ -59,7 +78,7 @@ impl Opened {
         state.is_unsaved = self.scene.has_unsaved_edits();
         state.undo = self.scene.next_undo().map(number);
         state.redo = self.scene.next_redo().map(number);
-        state.file = self.file;
+        state.file = self.file();
         state.came_back = self.came_back;
         state.saved_at = self.saved_at;
         state
@@ -108,6 +127,22 @@ impl Scenes {
             self.front = Some(path.clone());
         }
         is_open
+    }
+
+    /// Gives an open scene another path, at its place among the others.
+    pub(crate) fn rename(
+        &mut self,
+        from: &PathInProject,
+        to: &PathInProject,
+        change: impl FnOnce(&mut Opened),
+    ) {
+        if let Some(opened) = self.get_mut(from) {
+            opened.path = to.clone();
+            change(opened);
+        }
+        if self.front.as_ref() == Some(from) {
+            self.front = Some(to.clone());
+        }
     }
 
     /// Closes a scene with its unsaved edits, and returns it.

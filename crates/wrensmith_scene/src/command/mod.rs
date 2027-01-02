@@ -3,6 +3,7 @@
 
 //! What an editor does to a scene. Every edit is one of these, whoever makes it.
 
+mod pictures;
 mod run;
 
 use std::collections::BTreeSet;
@@ -105,6 +106,10 @@ pub enum CommandName {
     Rename,
     /// Things moved to another place in the tree.
     Move,
+    /// Things went into a new group.
+    Group,
+    /// The things of a group came out of it, and the group went.
+    Ungroup,
     /// A value changed.
     SetValue,
     /// A value was left out, so that the default counts.
@@ -122,7 +127,7 @@ pub enum CommandName {
 }
 
 impl CommandName {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 16] = [
         Self::Add,
         Self::Remove,
         Self::Cut,
@@ -130,6 +135,8 @@ impl CommandName {
         Self::Duplicate,
         Self::Rename,
         Self::Move,
+        Self::Group,
+        Self::Ungroup,
         Self::SetValue,
         Self::ResetValue,
         Self::AddPart,
@@ -150,6 +157,8 @@ impl CommandName {
             Self::Duplicate => "duplicate",
             Self::Rename => "rename",
             Self::Move => "move",
+            Self::Group => "group",
+            Self::Ungroup => "ungroup",
             Self::SetValue => "set-value",
             Self::ResetValue => "reset-value",
             Self::AddPart => "add-part",
@@ -213,6 +222,15 @@ pub enum Edit {
         things: Vec<ThingId>,
         /// Where they go.
         place: Place,
+    },
+    /// Puts things into a new one that comes in the place of the first of them. They keep the order of the file.
+    Gather {
+        /// The things.
+        things: Vec<ThingId>,
+        /// The new thing, as in [`Edit::Add`].
+        into: String,
+        /// The type of the relationship, such as `Children`.
+        relationship: String,
     },
     /// Sets a value in a component or a template of each thing.
     SetValue {
@@ -281,6 +299,7 @@ impl Edit {
             Self::Duplicate { .. } => CommandName::Duplicate,
             Self::Rename { .. } => CommandName::Rename,
             Self::Move { .. } => CommandName::Move,
+            Self::Gather { .. } => CommandName::Group,
             Self::SetValue { .. } => CommandName::SetValue,
             Self::ResetValue { .. } => CommandName::ResetValue,
             Self::AddPart { .. } => CommandName::AddPart,

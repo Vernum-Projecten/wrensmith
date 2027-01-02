@@ -68,6 +68,7 @@ pub(crate) fn start_with(desk: &Desk, outside: io::Result<Outside>, cx: &mut Tes
     cx.update(wrensmith::start);
     let folders = desk.folders().unwrap();
     cx.update(|cx| {
+        desk.is_used_by(cx);
         cx.set_reduce_motion(true);
         wrensmith::open_with(&folders, outside, cx);
     });

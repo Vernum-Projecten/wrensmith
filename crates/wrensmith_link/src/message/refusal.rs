@@ -57,7 +57,6 @@ pub enum Refusal {
         /// What is wrong with it.
         problem: Text,
         /// The line, counted from 1, when it is known.
-        #[serde(default)]
         line: Option<u32>,
         /// What is wrong, for an app that speaks another language.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,7 +83,6 @@ pub enum Refusal {
         /// Why, in English.
         problem: Text,
         /// The line in the text that was given, when that text is wrong.
-        #[serde(default)]
         line: Option<u32>,
         /// Why, for an app that speaks another language and for an agent.
         #[serde(default, skip_serializing_if = "Option::is_none")]

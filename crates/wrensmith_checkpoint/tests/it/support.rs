@@ -3,12 +3,14 @@
 
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use sha2::{Digest as _, Sha256};
 use wrensmith_checkpoint::{
     Cause, Checkpoint, CheckpointId, Checkpoints, Choice, Found, NewCheckpoint, Opened, Restored,
     StoreError, Stores, Work,
@@ -29,7 +31,8 @@ pub(crate) enum There {
 pub(crate) struct World {
     around: PathBuf,
     /// Removes the folder, unless another program made it.
-    _folder: Option<tempfile::TempDir>,
+    #[cfg_attr(windows, expect(dead_code, reason = "it only has to live"))]
+    own: Option<tempfile::TempDir>,
 }
 
 /// Goes on to the end, and tells nobody.
@@ -93,22 +96,40 @@ pub(crate) fn has_time(start: Instant) -> bool {
     has_time
 }
 
+/// Some tests close a folder, and nobody can remove what is in a closed one.
+#[cfg(unix)]
+impl Drop for World {
+    fn drop(&mut self) {
+        if self.own.is_some() {
+            open_all(&self.around);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn open_all(folder: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let _opened = fs::set_permissions(folder, fs::Permissions::from_mode(0o700));
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            open_all(&entry.path());
+        }
+    }
+}
+
 impl World {
     pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
         let folder = tempfile::tempdir()?;
         fs::create_dir_all(folder.path().join("game"))?;
         Ok(Self {
             around: folder.path().to_owned(),
-            _folder: Some(folder),
+            own: Some(folder),
         })
     }
 
     /// Uses the folder of a world that another program made.
     pub(crate) fn of(around: PathBuf) -> Self {
-        Self {
-            around,
-            _folder: None,
-        }
+        Self { around, own: None }
     }
 
     pub(crate) fn around(&self) -> &Path {
@@ -192,12 +213,22 @@ impl World {
     }
 }
 
-/// Reads a small file of a store without its hash, as the first versions of the app wrote it. A test can
-/// change that and write it back.
-pub(crate) fn without_hash(file: &Path) -> Result<serde_json::Value, Box<dyn Error>> {
+/// Reads the content of a small file of a store. A test can change it and [`seal`] it again.
+pub(crate) fn content(file: &Path) -> Result<serde_json::Value, Box<dyn Error>> {
     let mut text: serde_json::Value = serde_json::from_slice(&fs::read(file)?)?;
     let content = text.get_mut("content").map(serde_json::Value::take);
-    Ok(content.unwrap_or(text))
+    content.ok_or_else(|| "no content".into())
+}
+
+/// Writes a small file of a store with the hash of its content, as the app does.
+pub(crate) fn seal(file: &Path, content: &serde_json::Value) -> Result<(), Box<dyn Error>> {
+    let content = content.to_string();
+    let mut hash = String::new();
+    for byte in Sha256::digest(&content) {
+        write!(hash, "{byte:02x}")?;
+    }
+    let text = format!("{{\"sha256\":\"{hash}\",\"content\":{content}}}");
+    Ok(fs::write(file, text)?)
 }
 
 /// Reads everything in a folder. The names have `/` on every system.

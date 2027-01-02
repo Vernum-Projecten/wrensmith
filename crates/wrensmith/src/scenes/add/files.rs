@@ -3,24 +3,29 @@
 
 //! The models and scenes of the project that can stand in a scene.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use gpui_kit::SharedString;
 use gpui_kit::assets::IconName;
+use gpui_kit::{Context, SharedString};
 use wrensmith_link::message::{PathInProject, SceneText};
 use wrensmith_project::{Foreign, ProjectRoot, scenes, shapes};
 use wrensmith_scene::is_name;
 
+use super::super::look::{Missing, Patience};
 use super::things::Ground;
+use crate::language::Text;
+use crate::tasks;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Kind {
     Model,
     Scene,
 }
 
 /// One file that a person can add.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct File {
     /// Seen from the folder `assets`, as a scene names it.
     path: String,
@@ -28,22 +33,99 @@ pub(super) struct File {
 }
 
 /// What a look at the disk found.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Files {
     pub(super) all: Vec<File>,
-    /// Something could not be read, so a file can be missing.
-    pub(super) is_incomplete: bool,
+    pub(super) missing: Option<Missing>,
 }
 
-/// Finds what can stand in this scene, which is every model and every other scene. Call it in a background task.
-pub(super) fn find(game: &Path, scene: &PathInProject) -> Files {
+/// The files of a game for one scene, as far as the app knows them.
+pub(super) struct Shelf {
+    game: Option<PathBuf>,
+    scene: PathInProject,
+    /// Nothing before the first look ended. Another look leaves it here until its own end.
+    pub(super) found: Option<Files>,
+    pub(super) patience: Patience,
+    pub(super) looks: bool,
+    /// What a screen reader hears, once the person asked for another look.
+    pub(super) news: Option<Text>,
+    /// A look ends with this, because nobody waits for it any more.
+    is_open: Arc<()>,
+}
+
+impl Shelf {
+    pub(super) fn new(game: Option<PathBuf>, scene: PathInProject) -> Self {
+        Self {
+            game,
+            scene,
+            found: None,
+            patience: Patience::default(),
+            looks: false,
+            news: None,
+            is_open: Arc::default(),
+        }
+    }
+
+    pub(super) fn look(&mut self, cx: &mut Context<Self>) {
+        let Some(game) = self.game.clone().filter(|_| !self.looks) else {
+            return;
+        };
+        self.looks = true;
+        self.news = self.found.is_some().then(|| Text::new("add.looks"));
+        cx.notify();
+        let (scene, before) = (self.scene.clone(), self.found.clone());
+        let (mut patience, is_open) = (self.patience, Arc::downgrade(&self.is_open));
+        let look = move || {
+            let goes_on = || is_open.strong_count() > 0;
+            let found = find(&game, &scene, before, &mut patience, &goes_on);
+            (found, patience)
+        };
+        let look = tasks::on_own_thread("files to add", look, cx);
+        cx.spawn(async move |this, cx| {
+            let (found, patience) = look.await;
+            // Fails when the list closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                this.looks = false;
+                this.patience = patience;
+                this.news = this.news.map(|_| about(found.missing));
+                this.found = Some(found);
+                cx.notify();
+            }));
+        })
+        .detach();
+    }
+}
+
+/// Says what a look found out about the files.
+pub(super) const fn about(missing: Option<Missing>) -> Text {
+    match missing {
+        None => Text::new("add.complete"),
+        Some(Missing::TookTooLong { .. }) => Text::new("add.too_long"),
+        Some(Missing::TooMuch) => Text::new("add.too_much"),
+        Some(Missing::NotRead) => Text::new("add.incomplete"),
+    }
+}
+
+/// Finds what can stand in this scene, which is every model and every other scene.
+fn find(
+    game: &Path,
+    scene: &PathInProject,
+    before: Option<Files>,
+    patience: &mut Patience,
+    goes_on: &dyn Fn() -> bool,
+) -> Files {
+    let before = before.unwrap_or_default();
     let Ok(game) = ProjectRoot::open(game) else {
         return Files {
-            is_incomplete: true,
-            ..Files::default()
+            missing: Some(Missing::NotRead),
+            ..before
         };
     };
-    let found = scenes::find(&game);
+    let Some(found) = scenes::find_while(&game, patience.time(), goes_on) else {
+        // Nobody hears this answer.
+        return before;
+    };
+    let missing = patience.judge(&found);
     let of = |paths: Vec<PathBuf>, kind| {
         let paths = paths.into_iter().filter_map(|path| {
             let path = PathInProject::new(&game.resolve(path).ok()?).ok()?;
@@ -52,12 +134,16 @@ pub(super) fn find(game: &Path, scene: &PathInProject) -> Files {
         });
         paths.collect::<Vec<_>>()
     };
-    let mut all = of(found.models, Kind::Model);
-    all.extend(of(found.scenes, Kind::Scene));
-    Files {
-        all,
-        is_incomplete: found.incomplete,
-    }
+    let mut new = of(found.models, Kind::Model);
+    new.extend(of(found.scenes, Kind::Scene));
+    // The files of before keep their places, because the person can have chosen one of them.
+    let mut all = before.all;
+    let found: BTreeSet<_> = new.iter().cloned().collect();
+    let is_whole = missing.is_none();
+    all.retain(|file| found.contains(file) || (!is_whole && file.is_in(&game)));
+    let known: BTreeSet<_> = all.iter().cloned().collect();
+    all.extend(new.into_iter().filter(|file| !known.contains(file)));
+    Files { all, missing }
 }
 
 impl File {
@@ -72,6 +158,25 @@ impl File {
         })
     }
 
+    /// Whether it is still on the disk.
+    fn is_in(&self, game: &ProjectRoot) -> bool {
+        let file = game.resolve(Path::new(scenes::ASSETS).join(&self.path));
+        file.is_ok_and(|file| file.absolute().is_file())
+    }
+
+    pub(super) const fn is_model(&self) -> bool {
+        matches!(self.kind, Kind::Model)
+    }
+
+    pub(super) fn is_at(&self, path: &str) -> bool {
+        self.path == path
+    }
+
+    /// Writes the value for one thing in this file, such as a mesh.
+    pub(super) fn with(&self, label: &str) -> SceneText {
+        format!("\"{}{label}\"", self.path).into()
+    }
+
     /// Returns the path, which also tells two files with one name apart.
     pub(super) fn label(&self) -> SharedString {
         Foreign::<String>::from(self.path.as_str())
@@ -82,7 +187,7 @@ impl File {
     pub(super) const fn icon(&self) -> IconName {
         match self.kind {
             Kind::Model => IconName::Box,
-            Kind::Scene => IconName::Clapperboard,
+            Kind::Scene => IconName::Mountain,
         }
     }
 
@@ -118,10 +223,11 @@ impl File {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::time::Duration;
 
     use wrensmith_link::message::PathInProject;
 
-    use super::{File, Ground, find};
+    use super::{File, Files, Ground, Missing, Patience, find};
 
     #[test]
     fn every_model_and_every_other_scene_can_be_added() {
@@ -138,8 +244,14 @@ mod tests {
             fs::write(file, "").unwrap();
         }
         let scene = PathInProject::try_from("assets/island.bsn".to_owned()).unwrap();
-        let found = find(around.path(), &scene);
-        assert!(!found.is_incomplete);
+        let found = find(
+            around.path(),
+            &scene,
+            None,
+            &mut Patience::default(),
+            &|| true,
+        );
+        assert_eq!(found.missing, None);
         let written = |file: &File| file.written(Ground::default()).into_string();
         let place = "bevy_transform::components::transform::Transform \
                      { translation: glam::Vec3 { x: 0.0, y: 0.0, z: 0.0 } }";
@@ -153,5 +265,34 @@ mod tests {
                 format!(":\"levels/tree.bsn\" #tree {place}"),
             ]
         );
+    }
+
+    /// A person can have chosen one of the files while another look runs.
+    #[test]
+    fn a_look_that_took_too_long_takes_no_file_away_and_moves_none() {
+        let around = tempfile::tempdir().unwrap();
+        fs::create_dir_all(around.path().join("assets")).unwrap();
+        for file in ["a.glb", "b.glb"] {
+            fs::write(around.path().join("assets").join(file), "").unwrap();
+        }
+        let scene = PathInProject::try_from("assets/island.bsn".to_owned()).unwrap();
+        let mut patience = Patience::default();
+        patience.first = Duration::ZERO;
+        let file = |name| {
+            let path = PathInProject::try_from(format!("assets/{name}")).unwrap();
+            File::new(&path, super::Kind::Model).unwrap()
+        };
+        let before = Files {
+            all: vec![file("gone.glb"), file("b.glb")],
+            missing: None,
+        };
+        let mut look = |before| find(around.path(), &scene, Some(before), &mut patience, &|| true);
+        let found = look(before);
+        assert_eq!(found.missing, Some(Missing::TookTooLong { looks: 1 }));
+        assert_eq!(found.all, [file("b.glb")]);
+        patience.first = Duration::from_secs(60);
+        let found = find(around.path(), &scene, Some(found), &mut patience, &|| true);
+        assert_eq!(found.missing, None);
+        assert_eq!(found.all, [file("b.glb"), file("a.glb")]);
     }
 }

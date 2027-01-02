@@ -14,10 +14,10 @@ bevy_transform::components::transform::Transform {
 --
 #Ground
 bevy_mesh::components::Mesh3d("models/start.gltf#Mesh0/Primitive0")
-bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/start.gltf#Material0/std")
+bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("materials/46484e.gltf#Material0/std")
 bevy_transform::components::transform::Transform
 --
 #Cube
 bevy_mesh::components::Mesh3d("models/start.gltf#Mesh1/Primitive0")
-bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("models/start.gltf#Material1/std")
+bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>("materials/c8bca4.gltf#Material0/std")
 bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 0.0, y: 0.5, z: 0.0 } }

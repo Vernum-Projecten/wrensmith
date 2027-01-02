@@ -8,6 +8,10 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use bevy::asset::io::AssetSourceId;
+use bevy::camera::Camera;
+use bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator;
+use bevy::camera_controller::pan_orbit_camera::prelude::PanOrbitCamera;
+use bevy::core_pipeline::oit::OrderIndependentTransparencySettings;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::name::Name;
@@ -15,6 +19,7 @@ use bevy::ecs::observer::On;
 use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::system::{Query, Res, ResMut};
 use bevy::ecs::world::World;
+use bevy::pbr::AtmosphereSettings;
 use bevy::reflect::{
     FromReflect as _, PartialReflect, TypePath as _, TypeRegistration, TypeRegistry,
 };
@@ -22,12 +27,15 @@ use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstanceSpawner};
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
 use wrensmith_loader::host::{self, LoadedScene, Nowhere};
+use wrensmith_loader::parts::camera::{free::FreeCamera, pan::PanCamera};
+use wrensmith_loader::parts::light::AtmosphereEnvironmentMapLight;
 use wrensmith_loader::values::{Files, Maker, find_type, is_part_of_a_thing};
 use wrensmith_project::Foreign;
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
 use super::left_out::LeftOut;
+use crate::show::{IsOnInGame, SkyInGame, SkyLightInGame};
 
 /// Makes the components of things, and collects what is left out.
 pub(super) struct Builder<'a> {
@@ -101,6 +109,22 @@ impl<'a> Builder<'a> {
         }
         shown.note_place(world, thing);
         name(world, shown, &view);
+    }
+
+    /// Notes what the view leaves out of a thing, and changes nothing.
+    pub(super) fn look_at(&mut self, world: &mut World, shown: &ShownScene, thing: ThingId) {
+        let Some(view) = self.document.thing(thing) else {
+            return;
+        };
+        if let Some(limit) = shown.limit_of(world, self.document, &view) {
+            self.left_out.add_limit(&view, limit);
+        }
+        if let Some(scene) = shown.scene_of(thing) {
+            self.left_out.add_scene(scene);
+        }
+        for (kind, parts) in self.components(world, shown, &view, Wanted::All) {
+            self.value(shown, thing, kind, &parts, &mut Vec::new());
+        }
     }
 
     /// Makes the components of a thing again that have changed parts.
@@ -282,13 +306,17 @@ impl<'a> Builder<'a> {
             shown.places.insert(thing, place);
         }
         let entity = shown.things.get(&thing);
-        if let Some(component) = kind.data::<ReflectComponent>()
+        if !stays_out().contains(&kind.type_id())
+            && let Some(component) = kind.data::<ReflectComponent>()
             && let Some(entity) = entity
             && let Ok(mut entity) = world.get_entity_mut(*entity)
         {
             component.insert(&mut entity, &*made, self.registry);
             let entity = entity.id();
             host::note_written_place(world, entity, kind.type_id());
+        }
+        if let Some(entity) = entity {
+            keep_sky(world, *entity, kind.type_id(), &*made);
         }
         true
     }
@@ -317,6 +345,43 @@ impl<'a> Builder<'a> {
         self.left_out.misfits.extend(maker.misfits.into_keys());
         made
     }
+}
+
+/// Notes how a camera shows the sky in the game, for the camera of the view.
+fn keep_sky(world: &mut World, entity: Entity, kind: TypeId, made: &dyn PartialReflect) {
+    if kind == TypeId::of::<AtmosphereSettings>() {
+        let sky = AtmosphereSettings::from_reflect(made).map(SkyInGame);
+        if let (Some(sky), Ok(mut entity)) = (sky, world.get_entity_mut(entity)) {
+            entity.insert(sky);
+        }
+    } else if kind == TypeId::of::<AtmosphereEnvironmentMapLight>() {
+        let light = AtmosphereEnvironmentMapLight::from_reflect(made);
+        let light = light.map(|light| SkyLightInGame(light.in_bevy(world)));
+        if let (Some(light), Ok(mut entity)) = (light, world.get_entity_mut(entity)) {
+            entity.insert(light);
+        }
+    } else if kind == TypeId::of::<Camera>() {
+        let camera = Camera::from_reflect(made);
+        if let (Some(camera), Ok(mut entity)) = (camera, world.get_entity_mut(entity)) {
+            entity.insert(IsOnInGame(camera.is_active));
+        }
+    }
+}
+
+/// The parts that the view goes without. The inspector has their values from the scene, and the game has them.
+pub(super) fn stays_out() -> [TypeId; 7] {
+    [
+        // Bevy panics for it on a camera with smooth edges, and every new camera has those.
+        TypeId::of::<OrderIndependentTransparencySettings>(),
+        // A camera of the scene never draws here. The one of the view shows the sky, see `show/sky.rs`.
+        TypeId::of::<AtmosphereSettings>(),
+        TypeId::of::<AtmosphereEnvironmentMapLight>(),
+        // These would move the camera of the scene like the one of the view.
+        TypeId::of::<PanOrbitCamera>(),
+        TypeId::of::<AnchorIndicator>(),
+        TypeId::of::<FreeCamera>(),
+        TypeId::of::<PanCamera>(),
+    ]
 }
 
 /// Removes what a model brought into a thing. Bevy forgets that it belongs together when the

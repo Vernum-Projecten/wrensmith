@@ -228,9 +228,9 @@ Background, light from everywhere, sound, time and values of the game that belon
 
 ### Add a component
 
-All 189 parts you can add to a thing, in groups, with the name in Bevy beside ours. Requirements: SCN-8, SCN-53.
+All 188 parts you can add to a thing, in groups, with the name in Bevy beside ours. Requirements: SCN-8, SCN-53.
 
-![Add a component screen: all 189 parts you can add to a thing, in groups, with the name in Bevy beside ours](add-a-component.jpg)
+![Add a component screen: all 188 parts you can add to a thing, in groups, with the name in Bevy beside ours](add-a-component.jpg)
 
 ### A component that needs more
 
@@ -820,7 +820,7 @@ view has this form there. Requirements: SCN-11.
 
 ### Another folder in the place of a project
 
-Somebody moved the project that you have open, and another folder has its name now. The app stops as soon as it sees that. Each scene with work that is not saved has a button that saves a copy elsewhere, and Wrensmith keeps the work too. When a build or a game ran, the window says that they can have used the new folder until then. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
+Somebody moved the project that you have open, and another folder has its name now. The app stops as soon as it sees that. Each scene with work that is not saved has a button that saves a copy elsewhere, and Wrensmith also keeps the work for when you open your own folder again. When a build or a game ran, the window says that they can have used the new folder until then. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
 
 ![A question that says that the folder is not the one you trusted, with two scenes that are not saved](folder-replaced.jpg)
 

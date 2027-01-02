@@ -7,10 +7,11 @@ use std::error::Error;
 use std::path::Path;
 
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
-use gpui_kit::{MouseButton, Role};
+use gpui_kit::{AnyWindowHandle, MouseButton, Role, Window, point, rems};
 use wrensmith_project::{ProjectRoot, colours};
 
 use crate::desk;
+use crate::frame::type_keys;
 use crate::projects::Scene;
 use crate::sample;
 use crate::scenes::{game, open, show, wait_for_the_picture};
@@ -97,6 +98,9 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.draw("inspector-changed", to)?;
     drop(scene);
     colour(to)?;
+    unseen(to)?;
+    choices(to)?;
+    add_component(to)?;
     others(to)
 }
 
@@ -136,7 +140,34 @@ fn colour(to: &Path) -> Made {
     })?;
     scene.settle()?;
     scene.draw("inspector-colour", to)?;
+    drag(&mut scene, window, to)?;
     troubles(&mut scene, &assets.join("materials/d8593b.gltf"), to)
+}
+
+/// Drags the cube up by the letter of its height. The view has the new place while the button is still down.
+fn drag(scene: &mut Scene, window: AnyWindowHandle, to: &Path) -> Made {
+    let at = scene.cx.update_window(window, |_, window, _| {
+        let all = window.elements();
+        let field = all.iter().rfind(|it| it.label() == Some("Position Y"))?;
+        Some((field.bounds(), rems(0.6).to_pixels(window.rem_size())))
+    })?;
+    let (field, way) = at.ok_or("no Position Y")?;
+    let mut at = point(field.left() + way, field.center().y);
+    scene.cx.update_window(window, |_, window, cx| {
+        window.pointer_down(at, MouseButton::Left, cx);
+    })?;
+    for _ in 0..13 {
+        at.x += way;
+        scene.cx.update_window(window, |_, window, cx| {
+            window.pointer_move(at, Some(MouseButton::Left), cx);
+        })?;
+        scene.settle()?;
+    }
+    scene.draw("inspector-drag", to)?;
+    scene.cx.update_window(window, |_, window, cx| {
+        window.pointer_up(at, MouseButton::Left, cx);
+    })?;
+    Ok(())
 }
 
 /// Another program takes the file of the colour away and changes it, and a text that is no value meets the end.
@@ -177,6 +208,289 @@ fn troubles(scene: &mut Scene, file: &Path, to: &Path) -> Made {
     })??;
     scene.wait_for("unsaved-question")?;
     scene.draw("inspector-question", to)
+}
+
+/// Each reason why nobody can see a chosen thing. Another program writes them into the file, one after the other.
+fn unseen(to: &Path) -> Made {
+    const MESH: &str = "bevy_mesh::components::Mesh3d(\"models/shapes.gltf#Mesh0/Primitive0\")";
+    const MATERIAL: &str = "bevy_pbr::mesh_material::MeshMaterial3d<bevy_pbr::pbr_material::StandardMaterial>(\"models/shapes.gltf#Material0/std\")";
+    const HIDDEN: &str = "bevy_camera::visibility::Visibility::Hidden";
+    let text = |group: &str, mesh: &str, material: &str, place: &str| {
+        let transform = "bevy_transform::components::transform::Transform";
+        format!(
+            "#Camera bevy_camera::components::Camera3d {transform} {{ translation: glam::Vec3 {{ z: 5.0 }} }}\n\
+             --\n#Creatures {transform} {group}\nbevy_ecs::hierarchy::Children [\n    \
+             #Kestrel {mesh} {material} {transform} {{ {place} }}\n]\n"
+        )
+    };
+    let (desk, folder) = game(
+        "wrensmith_engine",
+        &[("island.bsn", &text("", MESH, MATERIAL, ""))],
+    )?;
+    let assets = folder.join("assets");
+    wrensmith_project::shapes::bring(&ProjectRoot::open(&folder)?, &assets)?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    let gone = MESH.replace("shapes", "kestrel");
+    for (name, file) in [
+        (
+            "hidden",
+            text("", MESH, &format!("{MATERIAL} {HIDDEN}"), ""),
+        ),
+        ("inside", text(HIDDEN, MESH, MATERIAL, "")),
+        (
+            "size",
+            text(
+                "",
+                MESH,
+                MATERIAL,
+                "scale: glam::Vec3 { x: 0.0, y: 0.0, z: 0.0 }",
+            ),
+        ),
+        ("file", text("", &gone, MATERIAL, "")),
+        ("mesh", text("", "", MATERIAL, "")),
+        ("material", text("", MESH, "", "")),
+        (
+            "view",
+            text("", MESH, MATERIAL, "translation: glam::Vec3 { x: 90.0 }"),
+        ),
+        (
+            "far",
+            text("", MESH, MATERIAL, "translation: glam::Vec3 { z: -9000.0 }"),
+        ),
+    ] {
+        desk::write(&assets.join("island.bsn"), &file)?;
+        // Nothing else on the screen says that the new file is there.
+        scene.settle()?;
+        scene.wait_for("unseen")?;
+        scene.draw(&format!("unseen-{name}"), to)?;
+    }
+    Ok(())
+}
+
+/// Gives a game the library of this version.
+fn loads_its_scenes(folder: &Path) -> Made {
+    let manifest = folder.join("Cargo.toml");
+    let now = env!("CARGO_PKG_VERSION");
+    let git = "git = \"https://github.com/Vernum-Projecten/wrensmith\"";
+    let loader = format!("[dependencies]\nwrensmith_loader = {{ {git}, tag = \"v{now}\" }}\n");
+    let text = std::fs::read_to_string(&manifest)?.replace("[dependencies]\n", &loader);
+    desk::write(&manifest, &text)?;
+    Ok(())
+}
+
+/// Waits until the engine drew what it loads in the background.
+fn drawn(scene: &mut Scene) -> Made {
+    for _ in 0..8 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        scene.settle()?;
+    }
+    Ok(())
+}
+
+/// A scene before its sky, the way to it, and the sky in the 3D view.
+pub(crate) fn sky(to: &Path) -> Made {
+    let cubes = CUBE.replace("materials/cbcbcb", "models/cube");
+    // The view begins where the camera stands.
+    let text = format!(
+        "{cubes}--\n#Viewer bevy_camera::components::Camera3d {} {{ translation: glam::Vec3 {{ x: 1.0, y: 1.4, z: 6.0 }} }}",
+        sample::TRANSFORM
+    );
+    let (desk, folder) = game("wrensmith_engine", &[("island.bsn", &text)])?;
+    std::fs::create_dir_all(folder.join("assets/models"))?;
+    sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+    loads_its_scenes(&folder)?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    drawn(&mut scene)?;
+    scene.draw("sky-before", to)?;
+    let window = scene.window().ok_or("no window")?;
+    scene.run("scene::Add", None)?;
+    scene.wait_for("add")?;
+    type_keys(&mut scene.cx, window, "s k y");
+    scene.draw("sky-add", to)?;
+    type_keys(&mut scene.cx, window, "enter");
+    scene.wait_for("add-component-question")?;
+    scene.draw("sky-asks", to)?;
+    // The app takes no Enter in a window that just came to the front.
+    scene
+        .cx
+        .update_window(window, |_, window, _| window.activate_window())?;
+    scene.settle()?;
+    type_keys(&mut scene.cx, window, "enter");
+    drawn(&mut scene)?;
+    scene.draw("sky-after", to)
+}
+
+/// The window with every component, and the question before one that needs more than itself.
+pub(crate) fn add_component(to: &Path) -> Made {
+    let text = format!(
+        "{} -- #Viewer bevy_camera::components::Camera3d -- #Map bevy_camera::components::Camera3d \
+        bevy_camera::camera::Camera {{ is_active: false }}",
+        sample::deep_scene(1)?
+    );
+    let (desk, folder) = game("wrensmith_engine", &[("island.bsn", &text)])?;
+    std::fs::create_dir_all(folder.join("assets/models"))?;
+    sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+    loads_its_scenes(&folder)?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    scene.settle()?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    let window = scene.window().ok_or("no window")?;
+    let ask = |scene: &mut Scene| -> Made {
+        scene.run("scene::AddComponent", None)?;
+        scene.wait_for("add-component")
+    };
+    ask(&mut scene)?;
+    scene.draw("add-component", to)?;
+    type_keys(&mut scene.cx, window, "r e a l space a i r");
+    scene.draw("add-component-sky", to)?;
+    type_keys(&mut scene.cx, window, "enter");
+    scene.wait_for("add-component-question")?;
+    scene.draw("add-component-asks-sky", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    ask(&mut scene)?;
+    type_keys(&mut scene.cx, window, "c a m e r a space t h a t");
+    scene.draw("add-component-cameras", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    type_keys(&mut scene.cx, window, "f l i e s enter");
+    scene.wait_for("add-component-question")?;
+    scene.draw("add-component-asks-flying", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    ask(&mut scene)?;
+    type_keys(&mut scene.cx, window, "f o g");
+    scene.draw("add-component-search", to)?;
+    type_keys(&mut scene.cx, window, "x x");
+    scene.draw("add-component-nothing", to)?;
+    type_keys(&mut scene.cx, window, "escape escape");
+    // The next time, this one stands below "Used lately".
+    ask(&mut scene)?;
+    type_keys(&mut scene.cx, window, "f o g enter");
+    scene.settle()?;
+    ask(&mut scene)?;
+    scene.draw("add-component-lately", to)?;
+    // The app takes no Enter in a window that just came to the front.
+    scene
+        .cx
+        .update_window(window, |_, window, _| window.activate_window())?;
+    type_keys(&mut scene.cx, window, "shift-tab end up up");
+    type_keys(&mut scene.cx, window, "enter");
+    scene.draw("add-component-later", to)?;
+    type_keys(&mut scene.cx, window, "e y e s enter");
+    scene.wait_for("add-component-question")?;
+    scene.draw("add-component-asks-camera", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    ask(&mut scene)?;
+    type_keys(
+        &mut scene.cx,
+        window,
+        "s h o w space t h e space t r i a n g l e s",
+    );
+    scene.draw("add-component-belongs-on", to)?;
+    type_keys(&mut scene.cx, window, "enter");
+    scene.wait_for("add-missing")?;
+    scene.draw("add-component-asks-missing", to)?;
+    // Without it, the inspector says that the component does nothing.
+    scene.click("add-missing")?;
+    scene.click("add-it")?;
+    scene.settle()?;
+    scene.draw("inspector-does-nothing", to)?;
+    drop(scene);
+    // The engine of this build has no light with rays, and the one that stands in says that it has.
+    let (desk, folder) = game("wrensmith_stand_in", &[("valued.bsn", INN)])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "valued.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.click("view")?;
+    scene.wait_for("parts")?;
+    ask(&mut scene)?;
+    let window = scene.window().ok_or("no window")?;
+    type_keys(&mut scene.cx, window, "b o u n c e s enter");
+    scene.wait_for("add-component-question")?;
+    scene.draw("add-component-asks-rays", to)
+}
+
+/// Choices with values of their own, values that can be missing, and a camera with its lens and fog.
+fn choices(to: &Path) -> Made {
+    const GARDEN: &str = "#Inn
+village::Garden { pond: Some(village::Pond { fish: 3, is_deep: false }), gate: village::Gate::Wooden { width: 1.5 } }
+village::Weather::Rain(0.5)
+";
+    // The middle of the view has the mark of this thing.
+    let lens = sample::deep_scene(1)?.replace(
+        "#Sun",
+        "#Lens bevy_camera::components::Camera3d bevy_camera::camera::Camera { is_active: false } \
+         bevy_pbr::fog::DistanceFog",
+    );
+    for (engine, file, text) in [
+        ("wrensmith_stand_in", "garden.bsn", GARDEN),
+        ("wrensmith_engine", "lens.bsn", lens.as_str()),
+    ] {
+        let (desk, folder) = game(engine, &[(file, text)])?;
+        std::fs::create_dir_all(folder.join("assets/models"))?;
+        sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+        loads_its_scenes(&folder)?;
+        let mut scene = open(desk, &folder)?;
+        show(&mut scene, file)?;
+        wait_for_the_picture(&mut scene)?;
+        scene.settle()?;
+        scene.click("view")?;
+        scene.wait_for("parts")?;
+        scene.draw(&format!("inspector-{}", file.trim_end_matches(".bsn")), to)?;
+        if file == "lens.bsn" {
+            open_menu(&mut scene, to)?;
+        }
+    }
+    Ok(())
+}
+
+/// Opens the menu of the lens as a person without a mouse does, also where its field is out of sight at first.
+fn open_menu(scene: &mut Scene, to: &Path) -> Made {
+    let window = scene.window().ok_or("no window")?;
+    for is_small in [false, true] {
+        if is_small {
+            scene.make_smallest_at_200()?;
+        }
+        scene.cx.update_window(window, |_, window, cx| {
+            let place = window.find_by_label("Name of the thing").bounds().center();
+            window.pointer_down(place, MouseButton::Left, cx);
+            window.pointer_up(place, MouseButton::Left, cx);
+        })?;
+        // The lens stands above the other parts that are a choice.
+        let is_there = |window: &Window| {
+            let all = window.elements();
+            let mut kinds = all.iter().filter(|it| it.label() == Some("Kind"));
+            kinds.any(|it| it.focused() == Some(true))
+        };
+        for _ in 0..40 {
+            if scene
+                .cx
+                .update_window(window, |_, window, _| is_there(window))?
+            {
+                break;
+            }
+            type_keys(&mut scene.cx, window, "tab");
+        }
+        type_keys(&mut scene.cx, window, "enter");
+        if is_small {
+            scene.draw_now("inspector-choice-light-smallest-200", to)?;
+        } else {
+            scene.draw_usual("inspector-choice", to)?;
+            type_keys(&mut scene.cx, window, "escape");
+        }
+    }
+    Ok(())
 }
 
 /// Several things, then no engine, and a language from right to left.

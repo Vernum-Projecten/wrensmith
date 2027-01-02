@@ -31,10 +31,8 @@ pub(crate) struct Arrangement {
     #[serde(flatten)]
     pub(crate) panels: DockAreaState,
     /// The left side opened after the right one, so it stays in a narrow window.
-    #[serde(default)]
     pub(crate) left_first: bool,
     /// A person opened the bottom although there was little room.
-    #[serde(default)]
     pub(crate) bottom_first: bool,
 }
 
@@ -42,7 +40,7 @@ pub(crate) struct Arrangement {
 pub(crate) fn usual_size(side: Side) -> Pixels {
     pixels(match side {
         Side::Left => 280.,
-        Side::Right => 320.,
+        Side::Right => 328.,
         Side::Bottom | Side::Middle => 220.,
     })
 }

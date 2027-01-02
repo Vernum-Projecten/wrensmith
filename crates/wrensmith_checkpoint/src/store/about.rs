@@ -30,15 +30,12 @@ pub(super) struct About {
     id: Option<String>,
     /// Whether no other folder can have that number. Two disks with FAT or exFAT have the same one for
     /// their first folder. In a store it says this about the moment when the project was last open.
-    #[serde(default)]
     pub(super) is_sure: bool,
     /// The number of the last checkpoint, so that none gets the number of a deleted one.
     pub(super) last: u64,
     /// Whether the project uses another store, so that this one only counts when somebody chooses it.
-    #[serde(default)]
     is_set_aside: bool,
     /// The stores of which the user said that they belong to another project.
-    #[serde(default)]
     pub(super) refused: BTreeSet<String>,
 }
 

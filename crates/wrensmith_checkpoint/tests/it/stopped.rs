@@ -7,7 +7,7 @@ use std::time::SystemTime;
 
 use wrensmith_checkpoint::{Progress, RestoreError, Rule, Step, StoreError, Way, Work};
 
-use crate::support::{Answer, There, World, differences, later, link, quiet, without_hash};
+use crate::support::{Answer, There, World, content, differences, later, link, quiet, seal};
 
 const FOLDER: &str = "WRENSMITH_TEST_FOLDER";
 const AT: &str = "WRENSMITH_TEST_AT";
@@ -422,14 +422,15 @@ pub(crate) fn lies_on_a_disk(world: &World, disk: &str) -> Answer {
     let place = world.game().join(disk);
     std::fs::rename(world.game().join(&ours), place.join(&ours))?;
     let note = world.store()?.join("restoring.json");
-    let mut text: serde_json::Value = without_hash(&note)?;
+    let mut text: serde_json::Value = content(&note)?;
     let mark = Marks::of(&ProjectRoot::open(&place)?).folder;
     let folder = serde_json::json!({
         "path": [disk, ours],
         "disk": { "at": [disk], "mark": mark },
+        "is_done": false,
     });
     *text.pointer_mut("/tries/0/folders").ok_or("no folders")? = serde_json::json!([folder]);
-    Ok(std::fs::write(note, serde_json::to_vec(&text)?)?)
+    seal(&note, &text)
 }
 
 /// No step may look for `b/c` below a file, and none may leave the project half done.
@@ -625,12 +626,12 @@ fn a_disk_that_comes_back_while_fetching_is_looked_at_the_next_time() -> Answer 
         checkpoints.finish(Way::Back, SystemTime::now(), &quiet())?;
         // A second folder of ours, which is there, so that there is something to look at.
         let waiting = world.store()?.join("waiting.json");
-        let mut text: serde_json::Value = without_hash(&waiting)?;
+        let mut text: serde_json::Value = content(&waiting)?;
         let folders = text.pointer_mut("/0/tries/0/folders").ok_or("no folders")?;
         let folders = folders.as_array_mut().ok_or("no list")?;
         let ours = format!("{OURS}second");
-        folders.push(serde_json::json!({ "path": [ours], "disk": null }));
-        std::fs::write(&waiting, serde_json::to_vec(&text)?)?;
+        folders.push(serde_json::json!({ "path": [ours], "disk": null, "is_done": false }));
+        seal(&waiting, &text)?;
         world.write(&format!("{ours}/0-old"), "text of its own")?;
         let asked = AtomicU64::new(0);
         let goes_on = || {

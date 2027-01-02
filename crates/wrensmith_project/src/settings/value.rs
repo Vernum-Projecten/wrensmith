@@ -38,8 +38,6 @@ impl Theme {
 }
 
 /// How far text and edges stand out from what is behind them.
-///
-/// Version 0.1.0 had no `System`, and wrote `Normal` only for a person who turned the strong one off again.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Contrast {
     /// Follows the system, also when that changes.
@@ -187,6 +185,69 @@ pub(super) fn read_snap(item: &Item) -> Result<Snap, ValueProblem> {
         centimetres: number(CENTIMETRES, usual.centimetres),
         degrees: number(DEGREES, usual.degrees),
         percent: number(PERCENT, usual.percent),
+    })
+}
+
+/// What the 3D view shows to help with the work. None of it is in the scene.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[expect(clippy::exhaustive_structs, reason = "the app makes changed ones")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is on or off by itself"
+)]
+pub struct Show {
+    /// The grid on the ground.
+    pub grid: bool,
+    /// The marks of the lights.
+    pub lights: bool,
+    /// The marks of the cameras.
+    pub cameras: bool,
+    /// The marks of things without anything to show.
+    pub empty: bool,
+    /// The sky of the scene.
+    pub sky: bool,
+}
+
+impl Default for Show {
+    fn default() -> Self {
+        Self {
+            grid: true,
+            lights: true,
+            cameras: true,
+            empty: true,
+            sky: true,
+        }
+    }
+}
+
+impl Show {
+    pub(super) fn write(self) -> Value {
+        let mut table = InlineTable::new();
+        for (name, is_on) in [
+            ("grid", self.grid),
+            ("lights", self.lights),
+            ("cameras", self.cameras),
+            ("empty", self.empty),
+            ("sky", self.sky),
+        ] {
+            table.insert(name, is_on.into());
+        }
+        table.into()
+    }
+}
+
+/// Reads what is there. A part that is missing or wrong shows.
+pub(super) fn read_show(item: &Item) -> Result<Show, ValueProblem> {
+    let table = item
+        .as_table_like()
+        .ok_or(ValueProblem::WrongKind(Kind::Table))?;
+    let is_on = |name| table.get(name).and_then(Item::as_bool).unwrap_or(true);
+    Ok(Show {
+        grid: is_on("grid"),
+        lights: is_on("lights"),
+        cameras: is_on("cameras"),
+        empty: is_on("empty"),
+        sky: is_on("sky"),
     })
 }
 

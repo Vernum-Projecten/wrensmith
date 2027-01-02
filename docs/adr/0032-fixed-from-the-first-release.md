@@ -3,7 +3,9 @@
 
 # 0032: Names, folders and formats that are fixed from the first release
 
-Status: accepted, 2026-12-29. The answers under point 10 are from 2026-12-31.
+Status: accepted, 2026-12-29. The answers under point 10 are from 2026-12-31, and point 6 from
+2027-01-01. [ADR 0058](0058-no-old-versions-before-stable.md) changes point 1: old names and formats count from
+1.0.0 on.
 
 ## Context
 
@@ -16,8 +18,8 @@ and comparing with Unity, Unreal Engine, Godot and VS Code showed which ones wer
 ### Names
 
 1. Actions, key contexts, panels and settings have permanent names, such as
-   `scene::Duplicate`. A shortcut file and a saved layout refer to them. A new name keeps the
-   old one working.
+   `scene::Duplicate`. A shortcut file and a saved layout refer to them. From 1.0.0 on a new name
+   keeps the old one working.
 2. A project gets an id in `wrensmith.toml`. Together with the folder it finds the layout,
    checkpoints and trust of that project. A copy or a clone in another folder has to be
    trusted again. [ADR 0038](0038-open-trust-and-create.md) says which changes ask again.
@@ -69,7 +71,10 @@ file stays, and the app can list the files whose project is gone.
 5. **What the engine does not understand stays in the file.** A value of an unknown type is
    shown as unknown, and saving writes it back unchanged. Types become unknown when the game
    does not compile, an add-on is gone or a type got a new name.
-6. A scene has a place for old names with their new names, so a renamed type can be repaired.
+6. A type that got a new name is repaired in the scenes themselves
+   ([#467](https://github.com/Vernum-Projecten/wrensmith/issues/467)): the person says what the unknown part is called
+   now, and every scene with the old name gets the new one. A scene has no list of old names, because a `.bsn` file is
+   Bevy's own format, and the game would still lack the part.
 7. Bevy's own `.meta` files are allowed beside assets, because the game reads them itself.
    They hold how an asset is loaded and processed. Processed assets are a cache, and Git
    ignores them.
@@ -108,8 +113,8 @@ file stays, and the app can list the files whose project is gone.
 ## Consequences
 
 - Each point gets a test before the first release. Issues carry the work.
-- Points 5 and 6 depend on how the scene library reads files. If it drops unknown values, we
-  keep them ourselves.
+- Point 5 holds because `wrensmith_bsn` keeps the text of everything in a file, and an edit changes only its own
+  piece. Bevy's own reader of worlds refuses a whole file for one unknown type.
 
 ## Sources
 

@@ -29,6 +29,8 @@ pub enum Phase {
     Preparing,
     /// Another Cargo works in the same folder, and this one waits for it.
     Waiting,
+    /// Another Cargo on this computer uses the packages that all projects share, and this one waits for it.
+    WaitingForPackages,
     /// It gets crates from the internet.
     Downloading,
     /// It builds.
@@ -61,6 +63,11 @@ pub(super) fn read(line: &str) -> Line {
     }
     let mut words = line.split_whitespace();
     let phase = match (words.next(), words.next()) {
+        // NOTE: Cargo 1.101 `src/util/flock.rs` writes it. The locks of a folder are "build directory" and "artifact
+        // directory". Those of `src/util/cache_lock.rs` all have "package cache" in their name.
+        (Some("Blocking"), Some("waiting")) if line.contains("package cache") => {
+            Phase::WaitingForPackages
+        }
         (Some("Blocking"), Some("waiting")) => Phase::Waiting,
         (Some("Updating" | "Locking" | "Adding"), Some(_)) => Phase::Preparing,
         (Some("Downloading" | "Downloaded"), Some(_)) => Phase::Downloading,
@@ -134,6 +141,18 @@ mod tests {
             (
                 "    Blocking waiting for file lock on build directory",
                 Phase::Waiting,
+            ),
+            (
+                "    Blocking waiting for file lock on artifact directory",
+                Phase::Waiting,
+            ),
+            (
+                "    Blocking waiting for file lock on package cache",
+                Phase::WaitingForPackages,
+            ),
+            (
+                "    Blocking waiting for file lock on shared package cache",
+                Phase::WaitingForPackages,
             ),
             (
                 " Downloading 8 crates, remaining bytes: 826.7KiB",

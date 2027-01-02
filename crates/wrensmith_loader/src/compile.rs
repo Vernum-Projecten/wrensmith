@@ -13,6 +13,7 @@ use bevy::reflect::{TypeRegistration, TypeRegistry};
 use wrensmith_bsn::{Fields, Mistake, PartKind, Path, Thing, ValueKind};
 
 use crate::left_out::{LeftOut, Notes, Why};
+use crate::parts::missing_feature;
 use crate::relation::Relation;
 use crate::size::Size;
 use crate::values::Files;
@@ -202,7 +203,14 @@ impl Reader<'_> {
         text: Text,
     ) {
         let name = path.type_path();
-        let Some((kind, _)) = find_type(self.registry, &name) else {
+        let kind = find_type(self.registry, &name).map(|(kind, _)| kind);
+        // A game can list the part itself, and then it needs no feature.
+        if kind.is_none_or(|kind| kind.data::<ReflectComponent>().is_none())
+            && let Some(feature) = missing_feature(&name)
+        {
+            return self.leave_out(path.start, &name, Why::Feature(feature));
+        }
+        let Some(kind) = kind else {
             return self.leave_out(path.start, &name, Why::UnknownType);
         };
         if kind.type_id() == TypeId::of::<Name>() {
