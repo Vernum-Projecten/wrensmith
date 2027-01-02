@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "wrensmith_game"
+description = "Shows the scenes of a game made with Bevy 0.20 in Wrensmith, with its own components and plugins"
+version.workspace = true
+edition.workspace = true
+# A game builds this with the oldest Rust that its Bevy takes, and the rest of Wrensmith needs a newer one.
+rust-version = "1.97.1"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+readme = "README.md"
+
+[features]
+# A game with sound turns this on too, and Wrensmith writes it. A plugin can then load a sound, and nothing plays.
+bevy_audio = ["wrensmith_engine/bevy_audio"]
+
+# This goes into the games of other people, and only while somebody makes one (ADR 0046).
+[dependencies]
+wrensmith_engine.workspace = true
+
+# Any 0.20 of the game does.
+[dependencies.bevy]
+version = "0.20.1"
+default-features = false
+
+[lints]
+workspace = true

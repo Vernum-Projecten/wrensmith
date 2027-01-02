@@ -36,7 +36,7 @@ slow-timeout = { period = "5m", terminate-after = 8 }
 
 # These build and play a whole game for each template. It took 43 minutes on Windows.
 [[profile.default.overrides]]
-filter = "package(wrensmith_build) and test(/^slow::/)"
+filter = "(package(wrensmith_build) and test(/^slow::/)) or (package(wrensmith_engine) and test(/^game::/))"
 slow-timeout = { period = "5m", terminate-after = 16 }
 
 # https://nexte.st/docs/features/retries/

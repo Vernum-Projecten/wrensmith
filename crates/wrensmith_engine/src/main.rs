@@ -19,5 +19,5 @@ fn main() -> ExitCode {
         );
         return ExitCode::SUCCESS;
     }
-    wrensmith_engine::run(|_| {})
+    wrensmith_engine::run(|_| {}).code().into()
 }

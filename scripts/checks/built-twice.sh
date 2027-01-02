@@ -101,13 +101,13 @@ echo 'fn main() {}' > "$folder/game/src/main.rs"
 touch "$folder/game/src/lib.rs"
 cp "$here/rust-toolchain.toml" "$folder/game/"
 cp "$lock" "$folder/game/Cargo.lock"
-bevy="$(sed -n 's/^bevy = { version = "=\([0-9.]*\)".*/\1/p' "$here/Cargo.toml")"
-engine="wrensmith_engine = { path = \"$here/crates/wrensmith_engine\", default-features = false, optional = true }"
-# A new game as the app makes it, with the engine behind a feature.
+bevy="$(sed -n 's/^bevy = { version = "=*\([0-9.]*\)".*/\1/p' "$here/Cargo.toml")"
+library="wrensmith_game = { path = \"$here/crates/wrensmith_game\", optional = true }"
+# A new game as the app makes it, with our library behind a feature.
 sed -e 's/{{name}}/a-game/; s/{{crate}}/a_game/; s/{{title in TOML}}/"A game"/' -e "s/{{bevy}}/$bevy/" \
   -e '/^rust-version/d' -e "s#{{loader}}#{ path = \"$here/crates/wrensmith_loader\" }\\
-$engine#" -e 's/^\[features\]$/[features]\
-wrensmith = ["dep:wrensmith_engine"]/' \
+$library#" -e 's|^\[features\]$|[features]\
+wrensmith = ["dep:wrensmith_game", "wrensmith_game/bevy_audio"]|' \
   "$here/crates/wrensmith_project/templates/every/Cargo.toml.template" > "$folder/game/Cargo.toml"
 
 if [[ "${1:-}" = "--update" ]]; then

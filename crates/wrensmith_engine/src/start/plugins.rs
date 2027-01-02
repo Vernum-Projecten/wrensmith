@@ -12,6 +12,7 @@ use bevy::render::RenderPlugin;
 use bevy::render::error_handler::{RenderError, RenderErrorHandler, RenderErrorPolicy};
 use bevy::render::settings::RenderCreation;
 use bevy::tasks::{IoTaskPool, TaskPoolBuilder};
+use bevy::time::{Time, Virtual};
 use bevy::utils::default;
 use bevy::window::{ExitCondition, Window, WindowPlugin};
 use tracing::error;
@@ -87,8 +88,21 @@ impl PluginGroup for OfBevy {
             .add(bevy::animation::AnimationPlugin)
             .add(bevy::gizmos::GizmoPlugin)
             .add(bevy::gizmos_render::GizmoRenderPlugin)
+            .add(bevy_state::app::StatesPlugin)
             .add_group(bevy::picking::DefaultPickingPlugins)
     }
+}
+
+/// What a plugin of a game needs to load a sound. Without the type of it, loading one is a panic. Nothing plays.
+#[cfg(feature = "bevy_audio")]
+fn know_sounds(app: &mut App) {
+    use bevy::asset::AssetApp as _;
+    use bevy::audio::{AudioLoader, AudioSource, GlobalVolume, Pitch};
+
+    app.init_asset::<AudioSource>()
+        .init_asset::<Pitch>()
+        .init_asset_loader::<AudioLoader>()
+        .init_resource::<GlobalVolume>();
 }
 
 /// Builds the Bevy app of the engine.
@@ -126,6 +140,10 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
     ));
     #[cfg(feature = "own")]
     app.add_plugins(SmallPlugin);
+    #[cfg(feature = "bevy_audio")]
+    app.add_plugins(know_sounds);
+    // Nobody plays here. No step of a physics runs, and an animation gets no time. The cameras follow the real time.
+    app.world_mut().resource_mut::<Time<Virtual>>().pause();
     app.insert_resource(FallbackErrorHandler(go_on))
         .insert_resource(RenderErrorHandler(stop_drawing));
     app

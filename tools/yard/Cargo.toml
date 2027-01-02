@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# A small game as a person makes it, with parts of its own and three add-ons. `game.rs` in the tests of the engine
+# shows it with our engine inside (ADR 0046). It stands apart from our workspace, because a game does, and its path has
+# no name of a crate of ours, because the test searches the program for those.
+[package]
+name = "yard"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+avian3d = "0.8.0"
+bevy = "0.20.1"
+bevy_hanabi = "0.20.0"
+bevy_mod_outline = "0.14.0"
+wrensmith_game = { path = "../../crates/wrensmith_game", optional = true }
+wrensmith_loader = { path = "../../crates/wrensmith_loader" }
+
+[features]
+wrensmith = ["dep:wrensmith_game", "wrensmith_game/bevy_audio"]
+
+# The profiles are the ones of our template, without what only helps to look for a mistake.
+[profile.dev]
+opt-level = 1
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[workspace]

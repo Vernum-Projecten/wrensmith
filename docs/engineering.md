@@ -55,6 +55,7 @@ flowchart LR
   SCENE["wrensmith_scene"]
   BSN["wrensmith_bsn"]
   LOAD["wrensmith_loader"]
+  GAME["wrensmith_game"]
   ROOM["wrensmith_desk"]
   APP --> TERM
   TERM --> OPEN
@@ -78,6 +79,7 @@ flowchart LR
   ROOM --> SCENE
   SCENE --> BSN
   ENG --> LOAD
+  GAME --> ENG
   LOAD --> BSN
   SCENE --> PLA
   SCENE -->|saving| PRJ
@@ -102,7 +104,7 @@ An arrow that follows from two others is left out. So `wrensmith` uses `wrensmit
 shows that only by the crates between them.
 
 - Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
-  Only `wrensmith_engine` and `wrensmith_loader` use Bevy. The two sides never depend on each other.
+  Only `wrensmith_engine`, `wrensmith_game` and `wrensmith_loader` use Bevy. The two sides never depend on each other.
 - `wrensmith_place` holds the paths of a project, the mark of the folder that the person trusted, where the
   app keeps its files, and how a text of a project is safe to show. It uses none of our crates and stays
   small, because the engine becomes a part of a game. The engine, the link and the scenes use only this
@@ -122,6 +124,8 @@ shows that only by the crates between them.
 - `wrensmith_loader` reads the scenes in a game, and makes values of Bevy from their text for the engine too. It
   goes into the games of other people, so it uses only `wrensmith_bsn` of our crates, and only the parts of
   Bevy for assets and scenes ([ADR 0049](adr/0049-scenes-in-games.md)).
+- `wrensmith_game` is the engine inside a game, with one function, `view`. A game has it behind a feature, and never
+  in the program that it gives to others ([ADR 0046](adr/0046-engine-with-the-game.md)).
 - `wrensmith_scene` holds scenes, every edit of them and undo. `wrensmith_bsn` reads the text of a
   scene. A game uses that one too, so it stays small and uses none of our crates
   ([ADR 0042](adr/0042-scene-document.md)).

@@ -19,8 +19,8 @@ decide() {
       # The tool stands apart from the app. The app holds our list of what Bevy has.
       tools/bevy-values/* | data/bevy/*.md) bevy=1 parts=1 ;;
       data/bevy/*) bevy=1 parts=1 rust=1 ;;
-      # Nothing uses the engine as a library. It uses these two itself.
-      crates/wrensmith_engine/*) engine=1 ;;
+      # Only the library for games uses the engine.
+      crates/wrensmith_engine/* | crates/wrensmith_game/* | tools/yard/*) engine=1 ;;
       # Both programs get their version on Windows from these.
       crates/wrensmith/build/number.rs | crates/wrensmith/build/resource.rs | crates/wrensmith/build/version.rc) rust=1 engine=1 ;;
       # The engine is made from these, and its tests from the last one.
@@ -69,6 +69,8 @@ if [[ "${1:-}" = "--self-test" ]]; then
   expect true false false false docs/roadmap.md crates/wrensmith/src/lib.rs
   expect true false false false crates/wrensmith/README.md
   expect false false false true crates/wrensmith_engine/src/lib.rs
+  expect false false false true crates/wrensmith_game/src/lib.rs
+  expect false false false true tools/yard/src/looks.rs
   expect true false false true crates/wrensmith_link/src/lib.rs
   for crate in place scene bsn project; do
     expect true false false true "crates/wrensmith_$crate/src/lib.rs"

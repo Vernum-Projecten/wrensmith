@@ -757,6 +757,7 @@ sequenceDiagram
 | `wrensmith_place` | Project paths, files that are opened only in the folder that the person trusted, the folders of the app, and texts from a project that are safe to show. The engine needs it in a game too | No |
 | `wrensmith_project` | Safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_git` | The state, commits, branches and servers of a repository | No |
+| `wrensmith_game` | The engine inside a game, so that its own components and plugins show in the view. Nothing starts a game that way yet | Yes |
 | `wrensmith_loader` | The scenes of a game, as Bevy assets. A game uses it, and the engine makes its values with it | Yes |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |

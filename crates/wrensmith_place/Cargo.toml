@@ -6,7 +6,8 @@ name = "wrensmith_place"
 description = "The folder of a project, safe paths in it, files that are opened only in the folder that a person trusted, and the folders of the app"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# A game builds this with the oldest Rust that its Bevy takes, and the rest of Wrensmith needs a newer one.
+rust-version = "1.97.1"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true

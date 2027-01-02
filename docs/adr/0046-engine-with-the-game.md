@@ -52,7 +52,8 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
    }
    ```
 
-   `view` returns at once when the app did not start the program as a view, and the game goes on. As a view it runs our engine with
+   `view` returns at once when the app did not start the program as a view, and the game goes on. The app says it with the variable
+   `WRENSMITH_VIEW`, because a game can read its arguments itself. As a view it runs our engine with
    the plugins that you name, and ends the program.
 
    **The game stands in `src/lib.rs`.** Android and iOS start a library, and Bevy's own example for phones has it this way. A project
@@ -242,7 +243,9 @@ It asks which crates are built again when somebody builds the game with the feat
 An estimate before the change, with a stand-in that had only the dependencies, gave 38 on macOS and 66 on Windows. The app itself always builds with
 the feature, so nobody who works in Wrensmith waits for this.
 
-The search of point 8 comes with the library itself. One build that draws on each system stays necessary.
+The search of point 8 and a build that draws run each night on the three systems. `game.rs` in the tests of the engine builds a small game with `avian3d`,
+`bevy_mod_outline`, `bevy_hanabi`, states and a sound, once without the feature and once with it. It counts the points of each part in the picture, and sees that
+time stands still. The particles of `bevy_hanabi` need time, so only its plugin is tried.
 
 ## The wait after a change
 

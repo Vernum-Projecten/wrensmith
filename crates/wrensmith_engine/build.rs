@@ -8,5 +8,8 @@ mod resource;
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
-    resource::put_in();
+    // In a game that version belongs to the game.
+    if std::env::var_os("CARGO_FEATURE_OWN").is_some() {
+        resource::put_in();
+    }
 }
