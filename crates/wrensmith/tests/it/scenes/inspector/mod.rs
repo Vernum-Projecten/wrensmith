@@ -702,7 +702,8 @@ fn a_change_moves_nothing(cx: &mut TestAppContext) {
     for (width, height, text) in [
         (1440., 900., 100),
         (800., 500., 100),
-        (1440., 900., 200),
+        // Windows and Linux have their menus in the window, and the rooms have to be in sight there too.
+        (1440., 1000., 200),
         (800., 500., 200),
     ] {
         size_text(text, &desk, window, cx);
