@@ -11,6 +11,9 @@ use wrensmith_desktop::look::{ChosenColours, Contrast, SystemLook};
 use super::*;
 use crate::theme;
 
+/// The name that GPUI Kit gives to the button with the tabs that have no room. It comes in the language of the app.
+const HIDDEN_TABS: &str = "All tabs";
+
 #[gpui_kit::test]
 fn the_mouse_moves_an_edge_and_a_tab(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
@@ -587,7 +590,12 @@ fn a_menu_of_hidden_tabs_in_a_narrow_part_comes_to_rest(cx: &mut TestAppContext)
     resize_window(window, 1440., 900., cx);
     for tab in ["Game", "Tools", "File", "Edit"] {
         let tab = tab_at(tab, window, cx);
-        drag(window, tab, point(px(188.), px(500.)), cx);
+        // The bottom goes on below this side until its last panel leaves, and then the side is higher.
+        let side = workspace(cx)
+            .read_with(cx, |it, _| it.extent(Side::Left))
+            .unwrap();
+        let middle = cx.read(workspace_bounds).top() + side.height / 2.;
+        drag(window, tab, point(px(188.), middle), cx);
     }
     for _ in 0..20 {
         act(window, panels::Narrower, cx);
@@ -601,10 +609,13 @@ fn a_menu_of_hidden_tabs_in_a_narrow_part_comes_to_rest(cx: &mut TestAppContext)
     };
     // Windows and Linux have a row with menus, which are such items too.
     let menus = items(cx);
-    let front = tab_at("Edit", window, cx);
-    // The button stands at the end of the tabs, after the bar with the places and the side.
-    let end = px(48.) + width(Side::Left, cx).unwrap();
-    let arrow = point(end - px(26.), front.y);
+    let arrow = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let buttons = window.find_all_by_role(Role::Button);
+        let button = buttons.iter().find(|it| it.label() == Some(HIDDEN_TABS));
+        button.unwrap().bounds().center()
+    });
+    let arrow = arrow.unwrap();
     drag(window, arrow, arrow, cx);
     assert_eq!(items(cx), menus + 5, "the menu is open");
     cx.update_window(window, |_, window, cx| {
@@ -686,8 +697,9 @@ fn the_button_for_hidden_tabs_is_there_only_when_some_are_hidden(cx: &mut TestAp
         // Without a drawing of the test, because the app has to ask for it.
         cx.update_window(window, |_, window, _| {
             let buttons = window.find_all_by_role(Role::Button);
-            // GPUI Kit gives this button no name.
-            buttons.iter().any(|button| button.label().is_none())
+            buttons
+                .iter()
+                .any(|button| button.label() == Some(HIDDEN_TABS))
         })
         .unwrap()
     };

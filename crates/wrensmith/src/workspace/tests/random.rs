@@ -19,6 +19,7 @@ enum Act {
     /// Drags the edge after a panel.
     Edge(usize, bool, f32),
     Resize(bool, bool),
+    Below(BottomPlace),
     Window(f32, f32),
     Text(u16),
 }
@@ -39,6 +40,7 @@ fn an_act() -> impl Strategy<Value = Act> {
         2 => (0..6_usize, any::<bool>(), -200_f32..200.)
             .prop_map(|(at, is_wide, by)| Act::Edge(at, is_wide, by)),
         1 => (any::<bool>(), any::<bool>()).prop_map(|(wide, grows)| Act::Resize(wide, grows)),
+        1 => prop::sample::select(BottomPlace::ALL.to_vec()).prop_map(Act::Below),
         2 => prop::sample::select(window).prop_map(|(width, height)| Act::Window(width, height)),
         1 => prop::sample::select(vec![75_u16, 100, 200]).prop_map(Act::Text),
     ]
@@ -87,6 +89,7 @@ fn perform(act: &Act, window: AnyWindowHandle, cx: &mut TestAppContext) {
             }
             return;
         }
+        Act::Below(place) => place.action(),
         Act::Resize(true, true) => Box::new(panels::Wider),
         Act::Resize(true, false) => Box::new(panels::Narrower),
         Act::Resize(false, true) => Box::new(panels::Taller),

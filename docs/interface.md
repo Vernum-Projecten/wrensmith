@@ -503,9 +503,10 @@ same.
 
 **Panels**
 
-- They stand at the left, at the right, at the bottom, and in the middle. The left and right
-  side have the full height, and the bottom is as wide as the middle. In the pictures the assets
-  also lie under the tree. A side of its own can close, open and keep its size.
+- They stand at the left, at the right, at the bottom, and in the middle. The bottom
+  goes on below the left side, because the files need the width, and the right side has the full height for the
+  inspector. In the View menu you can also put the bottom below the middle only, or below everything. That belongs to
+  the layout. A side of its own can close, open and keep its size.
 - You drag a tab or the title of a panel to another place, or an edge to make a side larger. A right-click on the
   title or the tab, or `Shift+F10`, has the same as commands: fill the window, move, and hide or close. In the tree of a scene
   and in a field the keys open the menu of those. The commands stand in the menus too, and the palette has all of them with their [keys](menus.md#only-in-the-command-palette). Only the mouse
@@ -720,8 +721,8 @@ five panels need 541 pixels at 100%, or 671 with names. The smallest window has 
 menus stand in the window. When not even three places and "…" fit, such as in the smallest window with text at 200%,
 the button at the top takes the place of the bar.
 
-**What GPUI Kit has for it.** `DockArea` holds the panels. In 1.2.0 its bottom stands below the middle or below
-everything. The way that we need, from the left bar to the inspector, comes with a later release
+**What GPUI Kit has for it.** `DockArea` holds the panels. Its `BottomDockSpan` says
+what the bottom stands below. It is not in a release yet, so we take one exact commit of its `main`
 ([#166](https://github.com/Vernum-Projecten/wrensmith/issues/166)). The bars stand outside the dock, so a layout never
 moves them.
 
@@ -810,7 +811,7 @@ Planned for 0.5.0. Wrensmith shows the real program of your AI tool and draws no
   The focus stays in the field. The arrow keys move among the pictures, and the left one goes from the first picture of a
   row to the groups. Enter adds what is chosen. Tab goes from the field to the groups and then to the pictures, and a
   letter searches from everywhere. Space chooses a picture too, once Tab reached it. In a small window one button has the groups: the up arrow goes to it from the first
-  row, and Enter or the down arrow opens it.
+  row, Enter opens it, and the down arrow goes back to the pictures.
   While you type, what is blue is what Enter adds. It stays the same thing when the files of the project arrive and its
   row moves. A group with a name that begins with your letters comes before one that has them only inside a word. A
   screen reader hears what is chosen, from the opening on. A name has two lines below its picture, and a longer one has

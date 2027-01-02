@@ -66,8 +66,8 @@ Renzora, an editor that is also made with Bevy, has five such places. Opening a 
 - The bottom goes from the bar at the left to the inspector
   ([#166](https://github.com/Vernum-Projecten/wrensmith/issues/166)). `DockArea` of GPUI Kit 1.2.0 cannot do that.
   The owner's change to it ([longbridge/gpui-kit#5343](https://github.com/longbridge/gpui-kit/pull/5343)) was merged on
-  31 December 2026 and has `LeftAndCenter` for it. We wait for the release that has it. Until then the bottom stays
-  below the middle.
+  31 December 2026 and has `LeftAndCenter` for it. The owner decided on 2 January 2027 to take it
+  from one exact commit of their `main` until the release that has it. People can also choose the two other ways.
 - `Sidebar` of GPUI Kit 1.2.0 folds to 48 pixels at every text size and cuts its icons at 200%
   ([components](../components.md)). We use it when a release repairs that. Otherwise the bar is a column of its buttons.
 - The names are hidden at the first start too, which the owner decided on 1 January 2027. So a beginner learns an icon

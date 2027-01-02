@@ -9,6 +9,7 @@
 )]
 
 mod bars;
+mod below;
 mod mouse;
 mod random;
 mod saved;
@@ -34,7 +35,7 @@ use crate::menus::{Menus, State};
 use crate::messages::Topic;
 use crate::messages::tests::{live_words, open_topics};
 use crate::panels::tests::{add_all, kinds};
-use crate::panels::{self, Side, Toggle};
+use crate::panels::{self, BottomPlace, Side, Toggle};
 use crate::process::tests::{folders, open_window, project, start_app_with, start_in_front};
 use crate::theme::{InterfaceSize, Look, set_look};
 use crate::window::questions;

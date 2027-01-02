@@ -25,7 +25,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::Theme;
-use gpui_kit::component::dock::{BottomDockSpan, DockArea, DockEvent, DockSkin, NodeId, PanelId, PanelStyle};
+use gpui_kit::component::dock::{DockArea, DockEvent, DockSkin, NodeId, PanelId, PanelStyle};
 use gpui_kit::{
     App, AppContext, Context, Entity, FocusHandle, Pixels, SharedString, Subscription, Task, Window,
 };
@@ -34,7 +34,7 @@ use wrensmith_project::layout::{Layout, LayoutOwner};
 use crate::layouts::fit::{Fitted, Room, Sides, Wanted};
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Known};
-use crate::panels::{Content, PanelKind, Side};
+use crate::panels::{BottomPlace, Content, PanelKind, Side};
 use crate::preferences::Preferences;
 use crate::{bars, theme};
 use parts::Splits;
@@ -57,6 +57,8 @@ pub(crate) struct Workspace {
     start: Content,
     /// What the person wants of the sides, also when there is no room for it.
     sides: Sides,
+    /// What the bottom stands below.
+    bottom_place: BottomPlace,
     /// What the window has now. A difference comes from the mouse.
     applied: Option<Fitted>,
     /// What the panels share.
@@ -125,10 +127,6 @@ impl Workspace {
             };
             DockArea::new("panels", Some(shape::VERSION), window, cx).with_renderer(Rc::new(skin))
         });
-        // The files need the width, and the inspector the height.
-        area.update(cx, |area, cx| {
-            area.set_bottom_dock_span(BottomDockSpan::LeftAndCenter, cx);
-        });
         if let Some(kit) = look {
             // The menu, the palette and the bars open and close a side, and the
             // keyboard reaches them. It does not reach the buttons of GPUI Kit for this.
@@ -143,6 +141,7 @@ impl Workspace {
             owner,
             name: name.map(SharedString::from),
             sides: wanted(&Arrangement::default()),
+            bottom_place: BottomPlace::default(),
             applied: None,
             room: None,
             splits: Splits::new(),
@@ -207,6 +206,7 @@ impl Workspace {
         let open = self.slots.documents(cx);
         state.panels = shape::complete(state.panels, self.slots.kinds(), &open);
         self.sides = wanted(&state);
+        self.bottom_place = state.bottom_place;
         self.applied = None;
         let loaded = self
             .area
@@ -231,6 +231,7 @@ impl Workspace {
             panels: shape::to_keep(state),
             left_first: self.sides.first == Side::Left,
             bottom_first: self.sides.bottom_first,
+            bottom_place: self.bottom_place,
         }
     }
 

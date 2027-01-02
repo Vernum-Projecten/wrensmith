@@ -319,6 +319,43 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     five_in_a_side(&mut cx, window, to)
 }
 
+/// Draws every place that the bottom can have, and the smallest window with the left side and the bottom.
+#[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+pub(crate) fn bottom(to: &Path) -> Made {
+    let (mut cx, window) = open(fill)?;
+    for (brightness, look) in [(Brightness::Light, "light"), (Brightness::Dark, "dark")] {
+        show(brightness, 100, &mut cx);
+        resize(&mut cx, window, size(px(1440.), px(900.)))?;
+        for (action, name) in [
+            ("panel::BelowMiddle", "middle"),
+            ("panel::BelowEverything", "everything"),
+            ("panel::BelowLeftAndMiddle", "left"),
+        ] {
+            run(&mut cx, window, action, None)?;
+            picture(
+                &mut cx,
+                window,
+                &to.join(format!("bottom-{name}-{look}.png")),
+            )?;
+        }
+        resize(&mut cx, window, size(px(800.), px(500.)))?;
+        picture(
+            &mut cx,
+            window,
+            &to.join(format!("bottom-small-{look}.png")),
+        )?;
+        run(&mut cx, window, "panel::ToggleLeftSide", None)?;
+        run(&mut cx, window, "panel::ToggleBottom", None)?;
+        picture(
+            &mut cx,
+            window,
+            &to.join(format!("bottom-small-left-{look}.png")),
+        )?;
+        run(&mut cx, window, "layout::Reset", None)?;
+    }
+    Ok(())
+}
+
 /// Drops more panels beside each other than the smallest window has room for.
 #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
 fn five_in_a_side(cx: &mut HeadlessAppContext, window: AnyWindowHandle, folder: &Path) -> Made {

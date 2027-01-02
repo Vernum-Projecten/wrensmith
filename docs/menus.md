@@ -125,6 +125,7 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Find a command… | `Mod+Shift+P` | DSK-6 | 1, in the app |
 | Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, with the first panel. Mixer later |
 | Left side, Right side, Bottom | | DSK-7 | 1, with the first panel |
+| Place of the bottom: Below the left side and the middle, Below the middle only, Below everything | | DSK-7 | 1, in the app |
 | Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel | `Shift+Escape` for the first | DSK-7 | 1, in the app |
 | Places, with each place and its name, and a line above Git | | DSK-7 | 1 |
 | Show names, for the bars at the left and the right. Off at first | | DSK-7 | 1, in the app |

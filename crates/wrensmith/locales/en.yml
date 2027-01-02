@@ -41,6 +41,11 @@ menu:
     left_side: "Left side"
     right_side: "Right side"
     bottom: "Bottom"
+    # A menu with three places for the bottom. A side that is not named has the full height.
+    bottom_place: "Place of the bottom"
+    below_left_and_middle: "Below the left side and the middle"
+    below_middle: "Below the middle only"
+    below_everything: "Below everything"
     # Names below the icons of the bars at the left and the right.
     show_names: "Show names"
     # Why nobody can open that side now.

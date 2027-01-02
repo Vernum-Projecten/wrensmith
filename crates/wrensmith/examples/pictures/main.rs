@@ -180,6 +180,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 /// Draws the pictures with this name, or nothing when there are none.
 fn draw_only(name: &str, folder: &Path) -> Option<Result<(), Box<dyn Error>>> {
     Some(match name {
+        "bottom" => frame::bottom(folder),
         "projects" => projects::draw_all(folder),
         "library" => projects::library(folder),
         "project-menu" => projects::menu(folder),
