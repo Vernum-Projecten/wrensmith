@@ -770,10 +770,10 @@ from the type, so the components of a game work the same way. The design has
 | Special signs of a font | Switches for the common ones, and rows with a code for the others |
 | Colours that flow | A bar with points that move, and a row for each point |
 | On or off | A switch |
-| Choice | A menu. A choice with values of its own shows them below it |
-| Optional value | A switch between "not set" and a value |
+| Choice | A menu. A choice with values of its own shows them below it. Only their names are moved in, so all fields begin at the same line |
+| Optional value | "Not set" and a switch. The value comes in the same row, and the switch stays in its place |
 | Lists, and pairs of name and value | Rows you can add, move and remove |
-| Range | Two fields, from and to |
+| Range | Two fields, with "From" and "To" inside them |
 | Part of a picture | Place and size as numbers, and a button to draw it on the picture |
 | Four sides or corners | One field when they are equal, four when they differ |
 | Text | A field of more lines |

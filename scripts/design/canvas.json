@@ -2144,6 +2144,16 @@
    "is_interactive": true,
    "radius": 12,
    "page": "updated"
+  },
+  "ValueStatesV2.dc.html": {
+   "x": 38640,
+   "y": 2880,
+   "w": 1600,
+   "h": 1000,
+   "title": "3.24 Choices with values, ranges and values that are not set",
+   "is_interactive": true,
+   "radius": 12,
+   "page": "updated"
   }
  },
  "order": [
@@ -2359,7 +2369,8 @@
   "SceneDeleteStatesV2.dc.html",
   "CameraThroughV2.dc.html",
   "CameraStatesV2.dc.html",
-  "CameraPlaceV2.dc.html"
+  "CameraPlaceV2.dc.html",
+  "ValueStatesV2.dc.html"
  ],
  "notes": {
   "t0u": {
@@ -2383,7 +2394,7 @@
    "y": 2620,
    "text": "Make things for the game",
    "kind": "title1",
-   "maxW": 38560,
+   "maxW": 40240,
    "page": "updated"
   },
   "t3u": {

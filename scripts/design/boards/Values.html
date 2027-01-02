@@ -183,6 +183,10 @@
 							<icon name="more" size="18" color="currentColor"/></button>
 						<icon name="up" size="14" color="#a8a8a8"/></div>
 					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
+						<span style="width: 100px; flex: none; color: #a8a8a8; display: flex; align-items: center; gap: 5px">On</span>
+						<button type="button" role="switch" aria-checked="true" aria-label="On" style="width: 32px; height: 18px; flex: none; padding: 2px; border: 0; border-radius: 9px; background: #2563eb; display: inline-flex; align-items: center; justify-content: flex-end">
+							<span style="width: 14px; height: 14px; border-radius: 50%; background: #ffffff"></span></button></div>
+					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
 						<span style="width: 100px; flex: none; color: #a8a8a8; display: flex; align-items: center; gap: 5px">Kind</span>
 						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
 							<button type="button" style="flex: 1; height: 22px; display: flex; align-items: center; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f; text-align: left">
@@ -309,22 +313,26 @@
 								<span style="flex: 1">World, Mini map</span>
 								<icon name="down" size="14" color="#a8a8a8"/></button></div></div>
 					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
-						<span style="width: 100px; flex: none; color: #a8a8a8; display: flex; align-items: center; gap: 5px">From</span>
+						<span style="width: 100px; flex: none; color: #a8a8a8; display: flex; align-items: center; gap: 5px">Appears</span>
 						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
-								<input type="text" aria-label="From" value="0" onChange="{{ keep }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
+								<span style="color: #a8a8a8; font-size: 12px">From</span>
+								<input type="text" aria-label="Appears from" value="0" onChange="{{ keep }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
 								<span style="color: #a8a8a8; font-size: 12px">m</span></label>
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
-								<input type="text" aria-label="From, fully seen" value="5" onChange="{{ keep }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
+								<span style="color: #a8a8a8; font-size: 12px">To</span>
+								<input type="text" aria-label="Appears to" value="5" onChange="{{ keep }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
 								<span style="color: #a8a8a8; font-size: 12px">m</span></label></div></div>
 					<div style="height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px">
-						<span style="width: 100px; flex: none; color: #a8a8a8; display: flex; align-items: center; gap: 5px">Until</span>
+						<span style="width: 100px; flex: none; color: #a8a8a8; display: flex; align-items: center; gap: 5px">Goes away</span>
 						<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px">
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
-								<input type="text" aria-label="Until" value="90" onChange="{{ keep }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
+								<span style="color: #a8a8a8; font-size: 12px">From</span>
+								<input type="text" aria-label="Goes away from" value="90" onChange="{{ keep }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
 								<span style="color: #a8a8a8; font-size: 12px">m</span></label>
 							<label style="flex: 1; min-width: 0; height: 22px; box-sizing: border-box; display: flex; align-items: center; gap: 5px; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 4px; background: #0f0f0f">
-								<input type="text" aria-label="Until, gone" value="100" onChange="{{ keep }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
+								<span style="color: #a8a8a8; font-size: 12px">To</span>
+								<input type="text" aria-label="Goes away to" value="100" onChange="{{ keep }}" style="flex: 1; width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
 								<span style="color: #a8a8a8; font-size: 12px">m</span></label></div></div></section>
 				<section style="flex: none; border-bottom: 1px solid #2e2e2e; padding-bottom: 6px">
 					<div style="height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px">

@@ -194,6 +194,10 @@ A changed value has a name in the normal colour, and a button beside it that bri
 
 ![The inspector in the dark and the light: the same lamp as at the start and changed, with everything in the same place, no number, several things, what you can only see, and a scene that the 3D view does not have](inspector-states.jpg)
 
+A value that can be left out says "Not set" and has a switch. The switch stays in its place, and the field comes in the same row. Values inside a choice stand below it with their names moved in, and every field begins at the same line. Only what stands below makes room for them. Requirements: SCN-37 to SCN-41.
+
+![Choices with values, ranges and values that are not set, in the dark and the light: the same part with and without its values, two choices of fog, values without a name in the code, and a range that Bevy does not take](value-states.jpg)
+
 ### Every kind of value
 
 The fields of the inspector for each kind of value in Bevy, with units, optional values, lists, links and locked values. Requirements: SCN-37 to SCN-41.
