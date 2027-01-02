@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use gpui_kit::assets;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::button::Button;
@@ -200,6 +201,15 @@ impl Slot {
         self.abilities.has_title
     }
 
+    pub(super) fn icon(&self) -> Option<assets::IconName> {
+        match &self.what {
+            What::Panel(kind) => Some(kind.its_icon()),
+            // Only scenes open in tabs until there is an editor for code.
+            What::Document(_) => Some(assets::IconName::Mountain),
+            What::Gone(_) => None,
+        }
+    }
+
     /// Returns what the x in the tab of a file does. A panel has none.
     pub(super) fn words_to_close(&self) -> Option<SharedString> {
         match &self.what {
@@ -315,16 +325,16 @@ impl Slot {
         cx: &mut App,
     ) {
         Self::go_to(slot, window, cx);
-        // The menu gets the focus on Linux, so the press may not take it back.
-        if cfg!(target_os = "linux") {
-            window.prevent_default();
-        }
         slot.read(cx).menu().show(at, window, cx);
     }
 
+    /// Puts the focus in the panel after a press of the mouse.
     pub(super) fn go_to(slot: &Entity<Self>, window: &mut Window, cx: &mut App) {
-        if !slot.read(cx).has_focus(window, cx) {
-            slot.focus_handle(cx).focus(window, cx);
+        // The press would give the focus to what is around the title and the tabs.
+        window.prevent_default();
+        let focus = slot.focus_handle(cx);
+        if !focus.contains_focused(window, cx) {
+            focus.focus(window, cx);
         }
     }
 

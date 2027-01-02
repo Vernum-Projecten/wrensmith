@@ -5,6 +5,8 @@
 
 use std::sync::Arc;
 
+use gpui_kit::test::TestEventExt;
+
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::identity;
 
@@ -56,14 +58,21 @@ fn a_tab_closes_only_when_its_work_is_safe_or_given_up(cx: &mut TestAppContext) 
     start(&desk, cx);
     let window = open_it(&folder, cx);
     for ways in ["escape", "stay"] {
-        // The x asks in the same way as the command.
+        // The x and a middle click ask in the same way as the command.
+        let cross = look(window, cx, |window| {
+            window.find_by_label("Close herd.bsn").bounds().center()
+        });
+        let cross = cross.unwrap();
         if ways == "escape" {
-            let cross = look(window, cx, |window| {
-                window.find_by_label("Close herd.bsn").bounds().center()
-            });
-            click_at(window, cross.unwrap(), cx);
+            click_at(window, cross, cx);
         } else {
-            act(window, "panel::CloseTab", cx);
+            cx.update_window(window, |_, window, cx| {
+                let tab = cross - point(px(40.), px(0.));
+                window.pointer_down(tab, MouseButton::Middle, cx);
+                window.pointer_up(tab, MouseButton::Middle, cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
         }
         wait_id("unsaved-question", cx);
         if ways == "escape" {
@@ -213,6 +222,10 @@ fn a_copy_never_takes_the_place_of_the_copy_of_another_scene(cx: &mut TestAppCon
     start(&desk, cx);
     let window = open_it(&folder, cx);
     let second = open_beside(&other, window, "herd.bsn", cx);
+    // The list has the file before the app read what it kept of it.
+    wait_so("the kept work", cx, |cx| {
+        words(second, cx).iter().any(|one| one == NOT_SAVED)
+    });
     choose(NOT_SAVED, second, cx);
     wait_so("the work of both", cx, |cx| {
         [window, second].map(|it| words(it, cx).iter().any(|one| one == "● herd.bsn")) == [true; 2]

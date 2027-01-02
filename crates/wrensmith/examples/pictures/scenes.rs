@@ -782,5 +782,13 @@ pub(crate) fn places(to: &Path) -> Made {
         Ok::<_, Box<dyn std::error::Error>>(())
     })??;
     scene.settle()?;
-    scene.draw("places-names", to)
+    scene.draw("places-names", to)?;
+    // Something that no file has yet, for the dot.
+    scene.run("scene::Add", None)?;
+    scene.wait_for("add")?;
+    super::frame::type_keys(&mut scene.cx, window, "enter");
+    scene.wait("the dot", &|window| {
+        window.try_find("bar-undo").is_some() && window.try_find("add").is_none()
+    })?;
+    scene.draw("places-unsaved", to)
 }

@@ -19,8 +19,8 @@ use gpui_kit::component::{ActiveTheme, Icon, Selectable, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Axis, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Rems, Render, Role, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Window, actions, deferred, div, rems,
+    ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, actions, deferred, div, rems,
 };
 
 use crate::language::Text;
@@ -43,11 +43,13 @@ actions!(
 
 /// The width of a bar in pixels at a text size of 100%, without and with names.
 const WIDTHS: [f32; 2] = [48., 72.];
-/// The width and the height of a button, in root sizes.
-const BUTTON: (Rems, Rems) = (Rems(2.5), Rems(2.25));
+/// The width and the height of a button in pixels at a text size of 100%.
+const BUTTON: [f32; 2] = [40., 36.];
 /// The same with its name below the icon.
-const BUTTON_WITH_NAME: (Rems, Rems) = (Rems(4.), Rems(2.875));
-const ICON: Rems = Rems(1.25);
+const BUTTON_WITH_NAME: [f32; 2] = [64., 46.];
+const ICON: f32 = 20.;
+/// The dot of unsaved work with the ring around it, and that ring.
+const DOT: [f32; 2] = [10., 1.5];
 
 /// Shows the names, or hides them.
 pub(crate) fn turn_names(cx: &mut App) {
@@ -162,11 +164,12 @@ impl SideBar {
 
     fn draw(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let shows_names = preferences::current(cx).shows_bar_names();
-        let (width, height) = if shows_names {
+        let size = if shows_names {
             BUTTON_WITH_NAME
         } else {
             BUTTON
         };
+        let [width, height] = size.map(|length| scaled(length, cx));
         let is_place = &*item.id == PLACE;
         let focus = if is_place {
             self.workspace.read(cx).bar().clone()
@@ -198,6 +201,9 @@ impl SideBar {
             .p_0()
             .accessibility_label(words.clone())
             .selected(item.is_open)
+            .when(!item.is_open, |it| {
+                it.text_color(cx.theme().muted_foreground)
+            })
             .when(item.has_work, |it| it.bg(fill).text_color(text))
             // The fill of an open button is close to the background there.
             .when(is_chosen_by_windows, |it| it.border_1().border_color(edge))
@@ -213,7 +219,7 @@ impl SideBar {
                     .items_center()
                     .max_w_full()
                     .gap_0p5()
-                    .child(Icon::new(item.icon).size(ICON))
+                    .child(Icon::new(item.icon).size(scaled(ICON, cx)))
                     .when(shows_names, |it| {
                         let name = div().max_w_full().truncate().text_small();
                         it.child(name.child(item.name.clone()))
@@ -233,12 +239,15 @@ impl SideBar {
                 }
             });
         let dot = item.is_unsaved.then(|| {
+            let [size, ring] = DOT.map(|length| scaled(length, cx));
             div()
                 .absolute()
-                .top_0()
-                .inset_e(rems(0.), cx)
-                .size(rems(0.5))
+                .top(scaled(4., cx) - ring)
+                .inset_e(scaled(5., cx) - ring, cx)
+                .size(size)
                 .rounded_full()
+                .border(ring)
+                .border_color(cx.theme().sidebar)
                 .bg(cx.theme().foreground)
         });
         // GPUI shows a tip for the pointer only.
@@ -250,9 +259,10 @@ impl SideBar {
     /// Draws the name beside a button, towards the middle of the window.
     fn tip(&self, words: SharedString, window: &mut Window, cx: &mut App) -> AnyElement {
         let tip = div().id("bar-tip").test_support().role(Role::Tooltip);
+        let beside = scaled(BUTTON[0], cx);
         let tip = tip.absolute().top(rems(-0.5)).map(|it| match self.side {
-            Side::Right => it.inset_e(BUTTON.0, cx),
-            _ => it.inset_s(BUTTON.0, cx),
+            Side::Right => it.inset_e(beside, cx),
+            _ => it.inset_s(beside, cx),
         });
         deferred(tip.child(Tooltip::new(words).build(window, cx)))
             .with_priority(1)
@@ -317,7 +327,9 @@ impl Render for SideBar {
                 v_flex()
                     .items_center()
                     .gap_1()
-                    .when(line, |it| it.child(Separator::horizontal().w(rems(1.5))))
+                    .when(line, |it| {
+                        it.child(Separator::horizontal().w(scaled(24., cx)))
+                    })
                     .children(panels),
             )
             .on_mouse_down(MouseButton::Right, |event, window, cx| {

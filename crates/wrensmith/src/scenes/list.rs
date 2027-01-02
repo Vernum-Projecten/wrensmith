@@ -425,7 +425,7 @@ impl ListDelegate for Rows {
                         .items_start()
                         .gap_2()
                         .child(
-                            Icon::new(IconName::Clapperboard)
+                            Icon::new(IconName::Mountain)
                                 .small()
                                 .mt(rems(0.125))
                                 .flex_shrink_0(),

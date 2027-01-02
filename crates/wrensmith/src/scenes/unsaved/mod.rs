@@ -669,7 +669,7 @@ impl Question {
             How::Waits if says_gone => mark(IconName::TriangleAlert)
                 .text_color(theme.warning)
                 .into_any_element(),
-            How::Waits => mark(IconName::Clapperboard)
+            How::Waits => mark(IconName::Mountain)
                 .text_color(theme.muted_foreground)
                 .into_any_element(),
             How::IsSaving => div()

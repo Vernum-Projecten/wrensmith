@@ -16,7 +16,6 @@ icon_assets!(
         ChartNoAxesColumnIncreasing,
         Circle,
         CircleQuestionMark,
-        Clapperboard,
         Clock,
         CodeXml,
         Cone,

@@ -118,7 +118,7 @@ pub(super) fn row(
     let this = tree.read(cx);
     let theme = cx.theme();
     let (icon, colour) = match thing.map(|thing| this.rows.look(thing)) {
-        None => (IconName::Clapperboard, theme.blue),
+        None => (IconName::Mountain, theme.blue),
         Some(look) => (
             look.icon(),
             match look {

@@ -10,12 +10,12 @@ use gpui_kit::base::{LayoutDirection, LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dock::{DragPanel, PanelHandle, PanelId, TabGroupContext};
 use gpui_kit::component::tab::{Tab, TabBar, TabVariant};
-use gpui_kit::component::{ActiveTheme, IconName, Selectable, Sizable, h_flex};
+use gpui_kit::component::{ActiveTheme, Icon, IconName, Selectable, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, App, AppContext, ClickEvent, Context, Entity, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, ParentElement, Pixels, Rems, Render, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, rems,
+    AnyElement, App, AppContext, ClickEvent, Context, Entity, FontWeight, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Rems, Render, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, rems,
 };
 
 use super::Slots;
@@ -106,15 +106,22 @@ fn tabs(group: &TabGroupContext, slots: &Slots, window: &mut Window, cx: &mut Ap
     let row = window.use_keyed_state("row", cx, |_, _| Row::default());
     let scroll = row.read(cx).scroll.clone();
     if row.read(cx).front != front {
-        // No notice, because this drawing shows it already.
-        row.as_mut(cx).front = front;
+        // Without a notice, because this drawing shows it already.
+        row.update(cx, |row, _| row.front = front);
         if let Some(at) = shown.iter().position(|(_, id)| Some(*id) == front) {
             // In a language from right to left the tabs stand in the other order behind the empty place.
             let is_rtl = LayoutDirection::global(cx).is_rtl();
             scroll.scroll_to_item(if is_rtl { shown.len() - at } else { at });
         }
     }
+    // The answer is that of the last drawing. The next one asks again, because the window can have another size now.
     let has_hidden = scroll.max_offset().x > Pixels::ZERO;
+    let (after, view) = (scroll.clone(), window.current_view());
+    window.on_next_frame(move |_, cx| {
+        if (after.max_offset().x > Pixels::ZERO) != has_hidden {
+            cx.notify(view);
+        }
+    });
     let all: Vec<_> = shown
         .iter()
         .filter_map(|(index, id)| {
@@ -134,7 +141,7 @@ fn tabs(group: &TabGroupContext, slots: &Slots, window: &mut Window, cx: &mut Ap
                 .id("after-the-tabs")
                 .self_stretch()
                 .flex_grow_1()
-                .min_w_16()
+                .min_w_2()
                 .when(group.is_droppable(), |it| takes(it, group)),
         )
         .suffix(
@@ -166,7 +173,15 @@ fn tab(
     let menu = slot.clone();
     Tab::new()
         .label(name.clone())
+        // `Tab` sets its own height after ours, but not these.
+        .min_h(theme::tab_bar_height(cx))
+        .max_h(theme::tab_bar_height(cx))
         .selected(is_front)
+        .when_some(slot.read(cx).icon(), |it, icon| {
+            // The name has room before it, for a tab without an icon.
+            let icon = Icon::new(icon).small();
+            it.prefix(icon.ms(rems(0.75), cx).me(rems(-0.5), cx))
+        })
         .on_click(move |_, window, cx| select.select_tab(index, window, cx))
         .on_mouse_down(
             MouseButton::Right,
@@ -248,8 +263,9 @@ fn title(
         .min_w_0()
         .h_full()
         .ps(rems(0.75), cx)
+        .font_weight(FontWeight::SEMIBOLD)
         .child(div().truncate().child(name.clone()))
-        .on_click({
+        .on_mouse_down(MouseButton::Left, {
             let slot = slot.clone();
             move |_, window, cx| Slot::go_to(&slot, window, cx)
         })

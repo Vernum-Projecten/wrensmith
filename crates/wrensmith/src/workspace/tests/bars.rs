@@ -268,6 +268,20 @@ fn a_file_at_the_right_belongs_to_the_place(cx: &mut TestAppContext) {
     act(window, panels::MoveRight, cx);
     assert_eq!(side(&tab, cx), Some(Side::Right));
     assert_eq!(looks(window, cx).0, ["place-scene"]);
+    // No icon leads to the file, so this side has its tabs again.
+    let tabs = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let tabs = window.find_all_by_role(Role::Tab).into_iter();
+        tabs.filter_map(|tab| Some(tab.label()?.to_owned()))
+            .collect::<Vec<_>>()
+    });
+    let tabs = tabs.unwrap();
+    assert!(
+        ["one", "Edit"]
+            .iter()
+            .all(|name| tabs.iter().any(|tab| tab == name)),
+        "{tabs:?}"
+    );
     click("inspector", window, cx);
     assert_eq!(looks(window, cx).0, ["inspector"]);
     click("inspector", window, cx);
@@ -350,4 +364,75 @@ fn the_names_are_still_there_after_a_restart(cx: &mut TestAppContext) {
     let mut cx = cx.new_app();
     start(around.path(), &mut cx);
     assert!(cx.read(|cx| preferences::current(cx).shows_bar_names()));
+}
+
+/// The sizes of the design, which nobody sees by eye.
+#[gpui_kit::test]
+fn the_buttons_and_the_heads_have_the_sizes_of_the_design(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 2400., 1300., cx);
+    for (percent, scale) in [(100, 1.), (200, 2.)] {
+        let look = Look {
+            size: InterfaceSize::new(percent),
+            ..Look::default()
+        };
+        for (bar, width, height) in [(48., 40., 36.), (72., 64., 46.)] {
+            // A change of a setting brings back the look of the settings.
+            cx.update(|cx| set_look(look, cx));
+            cx.run_until_parked();
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                let is = |one: Pixels, other: f32| (one - px(other * scale)).abs() < px(0.1);
+                assert!(is(bar_width(cx), bar), "{percent}");
+                for name in ALL {
+                    let size = button(name, window).unwrap().size;
+                    assert!(is(size.width, width) && is(size.height, height), "{size:?}");
+                }
+                let heads = heads(window).into_iter();
+                let heads: Vec<_> = heads.map(|head| head.bounds().size.height).collect();
+                // A title stands over a line of one pixel.
+                let fits = |head: &Pixels| is(*head, 32.) || is(*head + px(1.), 32.);
+                assert!(heads.iter().all(fits), "{percent}: {heads:?}");
+            })
+            .unwrap();
+            act(window, ShowNames, cx);
+        }
+    }
+}
+
+/// On Linux GPUI Kit draws the menu of the system in the window, so a test can use it there.
+#[cfg(target_os = "linux")]
+#[gpui_kit::test]
+fn a_right_click_on_a_bar_shows_the_names(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let shows = |cx: &TestAppContext| cx.read(|cx| preferences::current(cx).shows_bar_names());
+    for (bar, is_by_keys) in [("right-bar", false), ("left-bar", true)] {
+        let before = shows(cx);
+        if is_by_keys {
+            cx.simulate_keystrokes(window, "f6 shift-f10");
+        } else {
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                let at = window.find(bar).bounds().center();
+                window.pointer_down(at, MouseButton::Right, cx);
+                window.pointer_up(at, MouseButton::Right, cx);
+            })
+            .unwrap();
+        }
+        cx.run_until_parked();
+        let at = cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.find_by_label("Show names").bounds().center()
+        });
+        let at = at.unwrap();
+        cx.update_window(window, |_, window, cx| {
+            window.pointer_down(at, MouseButton::Left, cx);
+            window.pointer_up(at, MouseButton::Left, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert_ne!(shows(cx), before, "{bar}");
+    }
 }

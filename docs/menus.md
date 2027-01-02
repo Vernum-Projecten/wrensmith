@@ -124,6 +124,7 @@ in its place, such as a material in Materials ([ADR 0057](adr/0057-places-at-the
 | Find a command… | `Mod+Shift+P` | DSK-6 | 1, in the app |
 | Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, with the first panel. Mixer later |
 | Left side, Right side, Bottom | | DSK-7 | 1, with the first panel |
+| Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel | `Shift+Escape` for the first | DSK-7 | 1, with the title of a panel |
 | Places, with each place and its name, and a line above Git | | DSK-7 | 1 |
 | Show names, for the bars at the left and the right. Off at first | | DSK-7 | 1, in the app |
 | Save the layout…, Reset the layout, Delete the layout… | | DSK-7 | 1, with the first panel |
@@ -155,9 +156,6 @@ shows them with their keys. They come with the first panel.
 | --- | --- | --- |
 | Go to the next or previous panel | `F6`, `Shift+F6` | DSK-7 |
 | Go to the next or previous tab | macOS: `Option+Command+Right`, `Option+Command+Left`. Windows and Linux: `Ctrl+Page Down`, `Ctrl+Page Up` | DSK-7 |
-| Fill the window with this panel, and go back | `Shift+Escape` | DSK-7 |
-| Move this panel to the left side, the right side, the bottom or the middle | | DSK-7 |
-| Hide this panel | | DSK-7 |
 | Make this panel wider or narrower | `Mod+Shift+F8`, `Mod+Shift+F7` | DSK-7 |
 | Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
@@ -343,10 +341,11 @@ In the bars at the sides `Shift+F10` opens the menu of the system at the top of 
 | A project in the start screen | Open, Show the folder, Remove from the list. In the app |
 | A scene in the list | Open, Rename, Duplicate, Delete, Show the file |
 | The bar with the places | Show names |
+| The title or the tab of a panel | Fill the window with this panel, Move this panel to the left side, the right side, the bottom or the middle, Hide this panel. Where it stands already is not in the list. Also with `Shift+F10` |
 | A tab of the terminal | New terminal, Rename, End |
 | A thing in the scene, in the 3D view and in the tree | Cut, Copy, Paste, Duplicate, Group, Ungroup, Focus on the selection, Put on the ground, Hide or show, Lock or unlock, Rename, Delete. In the app. Add a component, Ask about this and Open its code are planned |
 | A place without a thing in the 3D view | Paste, Add something…. In the app. Play from here and Reset the view are planned |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
 | An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |
 | A task | Show the proof, Accept, Go back, Stop |
-| A tab | Close, Close the others, Move to a second screen |
+| The tab of a file | Fill the window with this panel, Move this panel to another side, Close tab, Close the others, Move to a second screen |

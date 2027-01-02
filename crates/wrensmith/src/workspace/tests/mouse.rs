@@ -641,3 +641,177 @@ fn the_focus_leaves_a_part_without_room(cx: &mut TestAppContext) {
     let now = focused(window, cx).unwrap();
     assert!(on_screen(cx).contains(&now), "{now} has the focus");
 }
+
+/// The menus and the keys act on the panel that the person pressed, and not on what is around its name.
+#[gpui_kit::test]
+fn a_press_on_a_title_or_a_tab_goes_to_its_panel(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    act(window, toggle("agent"), cx);
+    act(window, panels::MoveLeft, cx);
+    let is_in = |name: &str, cx: &mut TestAppContext| {
+        let slot = workspace(cx)
+            .read_with(cx, |it, _| it.slots.get(name))
+            .unwrap();
+        cx.update_window(window, |_, window, cx| {
+            slot.focus_handle(cx).contains_focused(window, cx)
+        })
+        .unwrap()
+    };
+    // "Add" is behind "Task" now.
+    for (title, name, press) in [
+        ("File", "assets", MouseButton::Left),
+        ("Add", "scene", MouseButton::Right),
+        ("Edit", "inspector", MouseButton::Right),
+    ] {
+        act(window, toggle("inspector"), cx);
+        act(window, toggle("inspector"), cx);
+        go_to("view", window, cx);
+        let at = tab_at(title, window, cx);
+        cx.update_window(window, |_, window, cx| {
+            window.pointer_down(at, press, cx);
+            window.pointer_up(at, press, cx);
+        })
+        .unwrap();
+        cx.simulate_keystrokes(window, "escape");
+        cx.run_until_parked();
+        assert!(on_screen(cx).contains(&name), "{title}");
+        assert!(is_in(name, cx), "{title}");
+    }
+}
+
+/// The button for hidden tabs comes and goes with the room, also when the window jumps to another size.
+#[gpui_kit::test]
+fn the_button_for_hidden_tabs_is_there_only_when_some_are_hidden(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    for tab in ["Tools", "File", "Edit", "Task"] {
+        let tab = tab_at(tab, window, cx);
+        drag(window, tab, point(px(600.), px(400.)), cx);
+    }
+    let is_there = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        // Without a drawing of the test, because the app has to ask for it.
+        cx.update_window(window, |_, window, _| {
+            let buttons = window.find_all_by_role(Role::Button);
+            // GPUI Kit gives this button no name.
+            buttons.iter().any(|button| button.label().is_none())
+        })
+        .unwrap()
+    };
+    assert_eq!(width(Side::Middle, cx), None);
+    assert!(!is_there(cx), "the five fit");
+    for (wide, some_are_hidden) in [(640., true), (1440., false)] {
+        resize_window(window, wide, 900., cx);
+        assert_eq!(is_there(cx), some_are_hidden, "{wide}");
+    }
+}
+
+/// A person can put two panels of the bottom beside each other.
+#[gpui_kit::test]
+fn the_minus_leaves_the_part_beside_it(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    act(window, toggle("console"), cx);
+    act(window, toggle("assets"), cx);
+    let bottom = places(window, cx)["File"];
+    let tools = tab_at("Tools", window, cx);
+    drag(
+        window,
+        tools,
+        point(bottom.right() - px(20.), bottom.center().y),
+        cx,
+    );
+    act(window, toggle("assets"), cx);
+    if !on_screen(cx).contains(&"assets") {
+        act(window, toggle("assets"), cx);
+    }
+    assert!(
+        ["assets", "console"]
+            .iter()
+            .all(|it| on_screen(cx).contains(it))
+    );
+    click_label("Hide Tools", window, cx);
+    assert!(on_screen(cx).contains(&"assets"));
+    assert!(!on_screen(cx).contains(&"console"));
+    click_label("Hide File", window, cx);
+    assert_eq!(width(Side::Bottom, cx), None);
+}
+
+#[gpui_kit::test]
+fn the_view_menu_has_what_a_title_has(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let _window = start(around.path(), cx);
+    let shown: Vec<_> = cx.read(|cx| {
+        let items = cx.global::<Menus>().items().iter();
+        let items = items.filter(|item| item.is_in_menu() && item.menu() == "View");
+        items.map(|item| item.name().to_string()).collect()
+    });
+    for name in [
+        "Fill the window with this panel",
+        "Move this panel to the left side",
+        "Move this panel to the right side",
+        "Move this panel to the bottom",
+        "Move this panel to the middle",
+        "Hide this panel",
+    ] {
+        assert!(shown.iter().any(|it| it == name), "{name}: {shown:?}");
+    }
+}
+
+/// On Linux GPUI Kit draws the menu of the system in the window, so a test can read and use it there. The same list goes
+/// to macOS and Windows.
+#[cfg(target_os = "linux")]
+#[gpui_kit::test]
+fn a_right_click_or_the_keys_open_the_menu_of_a_panel(cx: &mut TestAppContext) {
+    fn items(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            // The row with the menus of the app has such items too, at the very top.
+            let menu = window.find_all_by_role(Role::Menu).into_iter().next_back();
+            let place = menu.map_or_else(Bounds::default, |menu| menu.bounds());
+            let items = window.find_all_by_role(Role::MenuItem).into_iter();
+            let inside = items.filter(|item| place.contains(&item.bounds().center()));
+            inside
+                .filter_map(|item| Some(item.label()?.to_owned()))
+                .collect()
+        })
+        .unwrap()
+    }
+    let of_a_panel = |away: &str| {
+        let all = [
+            "Fill the window with this panel",
+            "Move this panel to the left side",
+            "Move this panel to the right side",
+            "Move this panel to the bottom",
+            "Move this panel to the middle",
+            "Hide this panel",
+        ];
+        all.into_iter()
+            .filter(|item| !item.ends_with(away))
+            .collect::<Vec<_>>()
+    };
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    for (title, name, away) in [("File", "assets", "bottom"), ("Add", "scene", "left side")] {
+        let at = tab_at(title, window, cx);
+        cx.update_window(window, |_, window, cx| {
+            window.pointer_down(at, MouseButton::Right, cx);
+            window.pointer_up(at, MouseButton::Right, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert_eq!(items(window, cx), of_a_panel(away), "{title}");
+        cx.simulate_keystrokes(window, "escape");
+        cx.run_until_parked();
+        assert_eq!(items(window, cx), [""; 0]);
+        assert_eq!(focused(window, cx), Some(name));
+        cx.simulate_keystrokes(window, "shift-f10");
+        cx.run_until_parked();
+        assert_eq!(items(window, cx), of_a_panel(away), "{title}");
+        click_label("Hide this panel", window, cx);
+        assert!(!on_screen(cx).contains(&name), "{title}");
+    }
+}
